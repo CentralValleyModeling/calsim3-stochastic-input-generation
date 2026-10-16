@@ -142,9 +142,8 @@ Rept pathway (`Constant_Rept = T` in the master inventory).
   accounting (shared with Product A).
 - `<module>/reference/qmap_pairs.csv` -- QM target/predictor pairs
   (shared with Product A; same file drives both pipelines).
-- `mod_hydrology/rim_inflow/reference/CalSim3_VIC_name_mapping.csv`,
-  `RimInflowAnchor.xlsx` -- rim QM pairing + anchor/tributary mass
-  balance (shared with Product A).
+- `mod_hydrology/rim_inflow/reference/RimInflowAnchor.xlsx` -- anchor/tributary
+  mass balance (shared with Product A).
 - `BASE/WGEN/resampled.dates_Product_B_1000yr.csv` -- WGEN day-to-history
   mapping consumed by closure_terms and day_volume_fractions.
 - `.github/copilot-instructions.md` -- per-module script tables and the

@@ -124,8 +124,8 @@ upper_watershed.
   filtering and the final compiler's expected/missing/constant-rept
   accounting.
 - `<module>/reference/qmap_pairs.csv` -- QM target/predictor pairs.
-- `mod_hydrology/rim_inflow/reference/CalSim3_VIC_name_mapping.csv`,
-  `RimInflowAnchor.xlsx` -- rim QM pairing + anchor/tributary mass balance.
+- `mod_hydrology/rim_inflow/reference/RimInflowAnchor.xlsx` -- anchor/tributary
+  mass balance.
 - `.github/copilot-instructions.md` -- per-module script tables and the
   numbered-script convention enforced by `utils/check_scripts.py`.
 
