@@ -5,17 +5,17 @@ Builds every CalSim3 rim-inflow SV from the monthly arc flows of the rim-inflow 
 (mod_forcing/inflows, the model the config names), with no bias correction. Each SV has a
 method in reference/CalSim3_inflow_mapping.csv (CS3_Inflow, Source, Method):
 
-- arc  : the 196 arcs the model simulates, as they are.
+- arc  : the 199 arcs the model simulates, as they are.
 - sum  : the UNIMP anchors, as the sum of their arcs (UNIMP_SRBB adds the Sacramento valley
          node I_SRBB_VAL), and their _UHH twins, equal to the anchor as in CalSim3. The
          anchor arcs are those of RimInflowAnchor.xlsx; a single-arc system sums one arc.
          The alias I422 equals I_LOSVQ in every month of CalSim3, so it copies the model's
          I_LOSVQ; a quantile map would bend that identity in its tails.
-- qmap : the other aliases and the gap arcs, by pass-through quantile mapping. The map is
-         fitted from the CalSim3 source series to the CalSim3 series over WY1950-2018 and
-         applied to the model's source series, so the SV carries the model's error like the
-         arcs it comes from. A source that is a sum is fitted on the CalSim3 sum of the same
-         arcs (the series the model is trained to), not on CalSim3's UNIMP series.
+- qmap : the other aliases, by pass-through quantile mapping. The map is fitted from the
+         CalSim3 source series to the CalSim3 series over WY1950-2018 and applied to the
+         model's source series, so the SV carries the model's error like the arcs it comes
+         from. A source that is a sum is fitted on the CalSim3 sum of the same arcs (the
+         series the model is trained to), not on CalSim3's UNIMP series.
 - zero : I_RUB002, zero in CalSim3.
 - wyt  : I_JBP006, a San Joaquin year-type average; mod_other/miscellaneous builds it once
          the year types exist.
@@ -166,7 +166,7 @@ def to_frame(values: pd.Series) -> pd.DataFrame:
 
 def build(product: str, mapping: pd.DataFrame, part_c: dict):
     """The SVs of every method built here, per chunk: ``{chunk: {SV: series}}``, with the one
-    chunk ``None`` for A and historical; and the qmap fits."""
+    chunk ``None`` for A and historical; the qmap fits; and the mapping."""
     arcs = pd.read_csv(get_arc_inflows(product), parse_dates=["date"])
     out_index = wy_index(PRODUCT_WY[product])
     chunks = sorted(arcs["chunk"].unique()) if "chunk" in arcs else [None]
@@ -212,7 +212,7 @@ def build(product: str, mapping: pd.DataFrame, part_c: dict):
             "product_source_taf_yr": basis_sim.sum() / n_out,
             "product_ratio": mapped.sum() / basis_sim.sum(),
         })
-    return built, pd.DataFrame(fits)
+    return built, pd.DataFrame(fits), mapping
 
 
 def sv_frames(mapping: pd.DataFrame, built: dict) -> dict:
@@ -246,7 +246,7 @@ def main():
     manifest = require_pinned_run(get_arc_inflows(args.product).parent)
     paths = get_rim_inflow_outputs(args.product)
     remove_tree(paths["dir"])          # first, so a failed build leaves no old SVs behind
-    built, fits = build(args.product, mapping, part_c)
+    built, fits, mapping = build(args.product, mapping, part_c)
     paths["dir"].mkdir(parents=True)
     (paths["dir"] / INFLOW_PROVENANCE).write_text(json.dumps(manifest, indent=1))
 
