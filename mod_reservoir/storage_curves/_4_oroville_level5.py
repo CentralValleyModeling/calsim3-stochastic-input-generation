@@ -2,64 +2,51 @@
 """
 Compute Oroville Rule-Curve Level 5 Storage
 ===========================================
-Computes Oroville rule-curve Level 5 storage from the wetness index for
-Product A and/or Product B.
+Oroville rule-curve Level 5 storage S_OROVLLEVEL5/STORAGE-LEVEL (TAF, end of month) from a daily
+wetness index of basin precipitation, for Historical_Unsplit, Product A or Product B.
 
-Usage:
+Method
+------
+- Wetness index x_t = 0.97 x_(t-1) + p_t (p in inches), x = 3.5 on the day before the record
+  (Oct 1915 for a single series, the first day of each Product B chunk).
+- Flood reservation: linear in x between (3.5, 368.2 TAF) and (11.0, 737.3 TAF), constant outside.
+- Smax = 3425.2 TAF, Smin(x_t) = Smax - reservation(x_t). Daily target: Sep 15 - Oct 14 ramps
+  from Smax to Smin(x_t); Oct 15 - Mar 30 holds Smin(x_t); Mar 31 - Sep 14 is
+  min(Smax, Smin(x_t) + 10 TAF/day x days since Mar 31).
+- Monthly value: the target of the month's last day.
+
+Inputs
+------
+- <generated>/mod_reservoir/storage_curves/output/_3_oroville_daily_precip/:
+  Oroville_Daily_Precip_<Historical_Unsplit|Product_A>.csv, or
+  oroville_daily_precip_productB_n01.csv ... _n10.csv (_3_oroville_daily_precip.py)
+- <base>/CalSim3/__calsim_sv_default__.dss: S_OROVLLEVEL5/STORAGE-LEVEL for the comparison
+  (Historical_Unsplit, Product A)
+
+Outputs
+-------
+Under <generated>/mod_reservoir/storage_curves/output/, <set> being Historical_Unsplit or
+Product_A:
+- _historical_unsplit_validation/S_OROVLLEVEL5_historicalUnsplit_1922_2018.csv,
+  _product_a_validation/S_OROVLLEVEL5_productA_1922_2018.csv
+- _4_oroville_level5/<set>/oroville_level5.xlsx: sheets daily, monthly, compare_level5
+- _4_oroville_level5/<set>/figures/S_OROVLLEVEL5_timeseries.png (TS+CDF, R2, NSE and PBIAS vs
+  CalSim 3 from WY1922), S_OROVLLEVEL5_monthly_error.png, S_OROVLLEVEL5_monthly_pct_error.png
+- _product_b_final/S_OROVLLEVEL5_productB_n01.csv ... _n10.csv (--product B)
+
+Delivery and chunk CSVs: Part B, Part C, Year, Month, Value.
+
+Dependencies
+------------
+utils.paths, utils.csv_io, utils.dss_io, utils.validation_plots, utils.wgen, utils.wgen_calendar;
+pydsstools, openpyxl
+
+Usage
+-----
+    python mod_reservoir/storage_curves/_4_oroville_level5.py --product historical
     python mod_reservoir/storage_curves/_4_oroville_level5.py --product A
     python mod_reservoir/storage_curves/_4_oroville_level5.py --product B
     python mod_reservoir/storage_curves/_4_oroville_level5.py --product B --chunks 1 2 3
-
-Inputs:
-  Product A:
-    <GENERATED>/mod_reservoir/storage_curves/output/_3_oroville_daily_precip/
-      Oroville_Daily_Precip_ProductA_Scenario1.csv  (year, month, day, precip_inches)
-  Product B:
-    <GENERATED>/mod_reservoir/storage_curves/output/_3_oroville_daily_precip/
-      oroville_daily_precip_productB_n01.csv ... n10.csv  (year, month, day, precip_inches)
-  Historical comparison (Product A only):
-    <BASE>/CalSim3/__calsim_sv_default__.dss
-      Part B: S_OROVLLEVEL5, Part C: STORAGE-LEVEL (monthly end-of-month series)
-
-Outputs:
-  Product A:
-    _product_a_validation/S_OROVLLEVEL5_productA_<WY1>_<WY2>.csv
-      columns: Part B, Part C, Year, Month, Value
-    _4_oroville_level5/oroville_level5.xlsx
-      sheets: daily, monthly, compare_level5
-    _4_oroville_level5/figures/product_a/S_OROVLLEVEL5_timeseries.png
-      Product A vs Historical: monthly time series + non-exceedance CDF
-      with R2 / NSE / PBIAS over WY 1972 - <wy_max>.
-    _4_oroville_level5/figures/product_a/S_OROVLLEVEL5_monthly_error.png
-      WY-ordered (Oct-Sep) monthly box plot of error (Product A - Historical, TAF).
-    _4_oroville_level5/figures/product_a/S_OROVLLEVEL5_monthly_pct_error.png
-      WY-ordered (Oct-Sep) monthly box plot of percent error.
-  Product B:
-    _product_b_final/S_OROVLLEVEL5_productB_n01.csv ... n10.csv
-      columns: Part B, Part C, Year, Month, Value
-
-Wetness index:
-  x_t = 0.97 * x_{t-1} + p_t
-  where x_init_prevday is x on the day BEFORE the first record.
-  So, first day uses: x[0] = 0.97 * x_init_prevday + precip[0]
-
-Storage rule curve (Eq. interpretation with fixed dates):
-  Let Smax = summer_pool_taf (constant)
-  Let Smin(x_t) = Smax - reservation_TAF(x_t)
-
-  For each day t (using season-year boundaries Sep15/Oct15/Mar31):
-    - Sep15 <= t < Oct15: ramp from Smax down to Smin(x_t)
-    - Oct15 <= t < Mar31: Smin(x_t)
-    - Mar31 <= t < Sep15: min(Smax, Smin(x_t) + b*(t - Mar31))
-
-Wetness-to-reservation method:
-  Endpoints-only interpolation:
-    compute reservation using ONLY endpoints:
-      (3.5, 368.2) and (11.0, 737.3)
-    i.e., linearly interpolate for wetness in (3.5, 11) and clamp outside.
-
-Dependencies:
-  _3_oroville_daily_precip.py (produces the daily precip input CSVs)
 """
 
 from __future__ import annotations
@@ -75,14 +62,15 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
-from utils.paths import get_base_dir, get_module_generated_dir
+from utils.csv_io import write_delivery_csv
+from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
 from utils.validation_plots import Series, plot_monthly_box, plot_ts_cdf
-from utils.wgen_calendar import N_CHUNKS
+from utils.wgen import set_name
+from utils.wgen_calendar import N_CHUNKS, water_year
 
 _gen = get_module_generated_dir("mod_reservoir/storage_curves")
 INPUT_DIR = _gen / "output" / "_3_oroville_daily_precip"
 OUTPUT_DIR = _gen / "output" / "_4_oroville_level5"
-VALIDATION_DIR = _gen / "output" / "_product_a_validation"
 PRODUCT_B_DIR = _gen / "output" / "_product_b_final"
 DEFAULT_DSS = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
 
@@ -225,18 +213,17 @@ def _process_one_chunk(csv_path: Path, smax: float, b_taf_per_day: float,
     return str(out_csv)
 
 
-def _plot_product_a_vs_historical(dates, actual_vals, qmap_vals, target_b,
-                                  out_path: Path) -> None:
-    """Two-panel monthly time series + non-exceedance CDF for Product A vs Historical.
+def _plot_set_vs_calsim(dates, actual_vals, set_vals, target_b, set_label,
+                        out_path: Path) -> None:
+    """Two-panel monthly time series + non-exceedance CDF of a climate set's series vs CalSim 3.
 
-    Thin wrapper over :func:`utils.validation_plots.plot_ts_cdf` that supplies
-    the canonical Historical / Product A pairing and lets the helper compute
-    R2 / NSE / PBIAS from the Historical baseline (``compute_metrics_from=0``).
+    Thin wrapper over :func:`utils.validation_plots.plot_ts_cdf` that lets the helper compute
+    R2 / NSE / PBIAS from the CalSim 3 baseline (``compute_metrics_from=0``).
     """
     plot_ts_cdf(
         series=[
             Series("Historical", dates, actual_vals, linewidth=0.8),
-            Series("Product A", dates, qmap_vals),
+            Series(set_label, dates, set_vals),
         ],
         title=f"{target_b} (TAF)",
         unit="TAF",
@@ -250,8 +237,8 @@ def main() -> None:
         description="Compute Oroville rule-curve level5 storage from wetness index.",
     )
     parser.add_argument(
-        "--product", choices=["A", "B"], required=True,
-        help='Product to generate: A (historical 1921-2018) or B (stochastic 1000-yr chunks).',
+        "--product", choices=["historical", "A", "B"], required=True,
+        help='Climate set: historical (Historical_Unsplit), A or B',
     )
     parser.add_argument(
         "--chunks", nargs="+", type=int,
@@ -262,18 +249,18 @@ def main() -> None:
     args = parser.parse_args()
 
     input_dir = INPUT_DIR
-    output_dir = OUTPUT_DIR
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = OUTPUT_DIR / set_name(args.product)
 
     smax = 3425.2
     b_taf = 10.0
     x_init = 3.5
 
     # =====================
-    # Product A
+    # Historical_Unsplit, Product A
     # =====================
-    if args.product == "A":
-        daily_path = input_dir / "Oroville_Daily_Precip_ProductA_Scenario1.csv"
+    if args.product in DELIVERY:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        daily_path = input_dir / f"Oroville_Daily_Precip_{set_name(args.product)}.csv"
         dss_path = DEFAULT_DSS
 
         for p in [daily_path, dss_path]:
@@ -286,27 +273,22 @@ def main() -> None:
         # Merge with historical Level-5
         monthly = monthly.merge(level5, on="month_end", how="left")
 
-        # Water year range
-        monthly["WY"] = monthly["month_end"].dt.year + (monthly["month_end"].dt.month >= 10).astype(int)
-        wy_max = int(monthly["WY"].max())
+        monthly["WY"] = water_year(monthly["month_end"].dt.year, monthly["month_end"].dt.month)
 
-        # Product A format: Part B, Part C, Year, Month, Value (from WY 1972)
-        start_wy = 1972
-        val_mask = monthly["WY"] >= start_wy
-        val_monthly = monthly.loc[val_mask]
+        # Delivery format: Part B, Part C, Year, Month, Value over DELIVERY_WY
+        start_wy = DELIVERY_WY[0]
         val_df = pd.DataFrame({
             "Part B": "S_OROVLLEVEL5",
             "Part C": "STORAGE-LEVEL",
-            "Year": val_monthly["month_end"].dt.year.values,
-            "Month": val_monthly["month_end"].dt.month.values,
-            "Value": val_monthly["S_target_eom_TAF"].values,
+            "Year": monthly["month_end"].dt.year.values,
+            "Month": monthly["month_end"].dt.month.values,
+            "Value": monthly["S_target_eom_TAF"].values,
         })
         val_df = val_df.dropna(subset=["Value"])
         val_df = val_df.sort_values(["Part B", "Part C", "Year", "Month"]).reset_index(drop=True)
 
-        VALIDATION_DIR.mkdir(parents=True, exist_ok=True)
-        out_csv = VALIDATION_DIR / f"S_OROVLLEVEL5_productA_{start_wy}_{wy_max}.csv"
-        val_df.to_csv(out_csv, index=False)
+        out_csv = write_delivery_csv(val_df, delivery_dir(_gen / "output", args.product),
+                                     "S_OROVLLEVEL5", args.product)
 
         # Excel workbook
         compare = monthly.dropna(subset=["S_OROVLLEVEL5"]).copy()
@@ -319,8 +301,8 @@ def main() -> None:
             monthly.drop(columns=["WY"]).to_excel(writer, sheet_name="monthly", index=False)
             compare.drop(columns=["WY"]).to_excel(writer, sheet_name="compare_level5", index=False)
 
-        # Product A vs Historical comparison figure (timeseries + CDF)
-        figures_dir = output_dir / "figures" / "product_a"
+        # The set vs CalSim 3 (timeseries + CDF)
+        figures_dir = output_dir / "figures"
         figures_dir.mkdir(parents=True, exist_ok=True)
         cmp = compare.dropna(subset=["S_OROVLLEVEL5", "S_target_eom_TAF"])
         cmp = cmp.loc[cmp["WY"] >= start_wy]
@@ -329,8 +311,8 @@ def main() -> None:
             actual_vals = cmp["S_OROVLLEVEL5"].to_numpy(dtype=float)
             qmap_vals = cmp["S_target_eom_TAF"].to_numpy(dtype=float)
             fig_path = figures_dir / "S_OROVLLEVEL5_timeseries.png"
-            _plot_product_a_vs_historical(
-                dates, actual_vals, qmap_vals, "S_OROVLLEVEL5", fig_path,
+            _plot_set_vs_calsim(
+                dates, actual_vals, qmap_vals, "S_OROVLLEVEL5", CLIMATE_SETS[args.product]["label"], fig_path,
             )
             print(f"Wrote: {fig_path}")
 
@@ -373,7 +355,7 @@ def main() -> None:
             csv_path = input_dir / f"oroville_daily_precip_productB_{chunk_tag}.csv"
             if not csv_path.exists():
                 raise FileNotFoundError(f"{csv_path}: no daily precipitation for chunk {chunk_tag}; "
-                                        "run _3_oroville_daily_precip.py --source Product_B")
+                                        "run _3_oroville_daily_precip.py --product B")
             out_csv = PRODUCT_B_DIR / f"S_OROVLLEVEL5_productB_{chunk_tag}.csv"
             jobs.append((chunk_tag, csv_path, out_csv))
 

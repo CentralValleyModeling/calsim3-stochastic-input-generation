@@ -1,32 +1,42 @@
 """
-Postprocess CalSimHydro Product A DSS Outputs
-=============================================
-Extracts, merges, and compares scenario time series from CalSimHydro DSS
-files (CS3L2015V0Hydro_SV, RiceOutput, HydroRebalanceSJRdemands). Produces
-merged-scenario CSVs + summary statistics + boxplots (comparison mode) and
-Part B / Part C / Year / Month / Value validation CSVs.
+Postprocess CalSimHydro DSS Outputs of a Single Weather Series
+==============================================================
+Monthly SVs of the external CalSimHydro and Rebalance runs of Historical_Unsplit or Product A
+(sources cshydro, rice, rebalance) as delivery CSVs, and per source a merged CSV of the set's run
+and of its baseline run on CalSim 3 historical weather. Only rebalance has a baseline run
+(Rebalance_Historical_1921-2018), and only a source with one gets summary statistics and boxplots.
 
 Inputs
 ------
-- [EXTERNAL] CalSimHydro Product A scenario DSS (per the SOURCES dict)
-- Master inventory xlsx
+Under <generated>/mod_hydrology/calsimhydro/, per run <Historical_Unsplit|Product_A>_1921-2018
+(and Historical_1921-2018 for rebalance):
+- CalSimHydro_Runs/CalSimHydro_<run>/CS3L2015V0Hydro_SV.dss (cshydro) and RiceOutput.dss (rice)
+- CalSimHydro_Rebalance_Runs/Rebalance_<run>/DSS/HydroRebalanceSJRdemands.dss (rebalance)
+- inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER: the
+  CalSimHydro SVs of each DSS
 
 Outputs
 -------
-- output/_3_postprocess_product_a/  (merged + summary CSVs, boxplots)
-- output/_3_postprocess_product_a/_product_a_validation/  (CalSim-format CSVs)
+Under <generated>/mod_hydrology/calsimhydro/output/_3_postprocess_single/:
+- <Historical_Unsplit|Product_A>/<source>/: merged CSV (columns Historical and the set name; the
+  set's column is read by _4_postprocess_product_b.py --compare-a); with a baseline also
+  summary statistics by Part C and Boxplot_<PartC>_with_mean.png (all skipped with
+  --skip-compare)
+- _historical_unsplit_validation/ or _product_a_validation/:
+  _cshydro_<sv|rice|rebalance>_<historicalUnsplit|productA>_<first WY>_<last WY>.csv, the
+  run's water years within utils.paths.DELIVERY_WY (skipped with --skip-validate)
 
 Dependencies
 ------------
-- utils/dss_io.py, utils/csv_io.py  (DSS read + validation conversion)
-- utils/paths.py                    (data-dir resolution)
+utils.paths, utils.dss_io, utils.csv_io; pydsstools, seaborn, matplotlib
 
 Usage
 -----
-    python _3_postprocess_product_a.py                     # run everything
-    python _3_postprocess_product_a.py --sources cshydro   # single source
-    python _3_postprocess_product_a.py --skip-compare      # validation only
-    python _3_postprocess_product_a.py --skip-validate     # comparison only
+    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product historical
+    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A
+    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --sources cshydro
+    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --skip-compare    # delivery only
+    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --skip-validate   # comparison only
 """
 
 import os
@@ -43,69 +53,70 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import csv_io, dss_io
-from utils.paths import get_module_generated_dir, get_inventory_dir
+from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_module_generated_dir, get_inventory_dir
 
 
 # -- CONSTANTS -----------------------------------------------------------------
 _GEN_DIR = get_module_generated_dir("mod_hydrology/calsimhydro")
-COMPARE_DIR = str(_GEN_DIR / "output" / "_3_postprocess_product_a")
-VALIDATE_DIR = str(_GEN_DIR / "output" / "_3_postprocess_product_a" / "_product_a_validation")
+OUTPUT_ROOT = _GEN_DIR / "output" / "_3_postprocess_single"
 
 EXCEL_PATH = str(get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx")
 SHEET_NAME = "MASTER"
 
-SCENARIO_LABELS = ['Historical', 'VIC_Precip', 'QM_ET', 'Product_A']
-START_WY = 1972
-END_WY = 2018
+# A set's run is <set name>_RUN_SPAN; a source's "baseline" is its run on CalSim 3 historical
+# weather, None where there is none
+RUN_SPAN = "1921-2018"
 
 # DSS source definitions
 _cshydro_runs = _GEN_DIR / "CalSimHydro_Runs"
 _rebalance_runs = _GEN_DIR / "CalSimHydro_Rebalance_Runs"
 
+# Each source's run folder is <runs>/<prefix>_<run>/<dss>
 SOURCES = {
     "cshydro": {
         "label": "CS3L2015V0Hydro_SV",
         "inv_filter": "CS3L2015V0Hydro_SV.dss",
-        "compare_dss": [
-            _cshydro_runs / "CalSimHydro_Historical_1972-2018" / "CS3L2015V0Hydro_SV.dss",
-            _cshydro_runs / "CalSimHydro_VICPrecip_1972-2018" / "CS3L2015V0Hydro_SV.dss",
-            _cshydro_runs / "CalSimHydro_QMET_1972-2018" / "CS3L2015V0Hydro_SV.dss",
-            _cshydro_runs / "CalSimHydro_Product_A" / "CS3L2015V0Hydro_SV.dss",
-        ],
-        "validate_dss": _cshydro_runs / "CalSimHydro_Product_A" / "CS3L2015V0Hydro_SV.dss",
-        "compare_csv": "calsimHydro_1972-2018_SV_DSS.csv",
+        "runs": _cshydro_runs, "prefix": "CalSimHydro", "dss": Path("CS3L2015V0Hydro_SV.dss"),
+        "baseline": None,
+        "compare_csv": "calsimHydro_SV_DSS.csv",
         "summary_csv": "calsimHydro_summary_statistics_by_PartC.csv",
-        "validate_csv": f"_cshydro_sv_productA_{START_WY}_{END_WY}.csv",
+        "validate_stem": "_cshydro_sv",
     },
     "rebalance": {
         "label": "HydroRebalanceSJRdemands",
         "inv_filter": "RebalancedSJR_AW_TW_DP.dss",
-        "compare_dss": [
-            _rebalance_runs / "Rebalance_Historical_1972-2018" / "DSS" / "HydroRebalanceSJRdemands.dss",
-            _rebalance_runs / "Rebalance_VICPrecip_1972-2018" / "DSS" / "HydroRebalanceSJRdemands.dss",
-            _rebalance_runs / "Rebalance_QMET_1972-2018" / "DSS" / "HydroRebalanceSJRdemands.dss",
-            _rebalance_runs / "Rebalance_Product_A" / "DSS" / "HydroRebalanceSJRdemands.dss",
-        ],
-        "validate_dss": _rebalance_runs / "Rebalance_Product_A" / "DSS" / "HydroRebalanceSJRdemands.dss",
-        "compare_csv": "HydroRebalanceSJRdemands_1972-2018_DSS.csv",
+        "runs": _rebalance_runs, "prefix": "Rebalance", "dss": Path("DSS") / "HydroRebalanceSJRdemands.dss",
+        "baseline": "Historical_1921-2018",
+        "compare_csv": "HydroRebalanceSJRdemands_DSS.csv",
         "summary_csv": "HydroRebalanceSJRdemands_summary_statistics_by_PartC.csv",
-        "validate_csv": f"_cshydro_rebalance_productA_{START_WY}_{END_WY}.csv",
+        "validate_stem": "_cshydro_rebalance",
     },
     "rice": {
         "label": "RiceOutput",
         "inv_filter": "RiceOutput.dss",
-        "compare_dss": [
-            _cshydro_runs / "CalSimHydro_Historical_1972-2018" / "RiceOutput.dss",
-            _cshydro_runs / "CalSimHydro_VICPrecip_1972-2018" / "RiceOutput.dss",
-            _cshydro_runs / "CalSimHydro_QMET_1972-2018" / "RiceOutput.dss",
-            _cshydro_runs / "CalSimHydro_Product_A" / "RiceOutput.dss",
-        ],
-        "validate_dss": _cshydro_runs / "CalSimHydro_Product_A" / "RiceOutput.dss",
+        "runs": _cshydro_runs, "prefix": "CalSimHydro", "dss": Path("RiceOutput.dss"),
+        "baseline": None,
         "compare_csv": "RiceOutput_DSS.csv",
         "summary_csv": "RiceOutput_summary_statistics_by_PartC.csv",
-        "validate_csv": f"_cshydro_rice_productA_{START_WY}_{END_WY}.csv",
+        "validate_stem": "_cshydro_rice",
     },
 }
+
+
+def run_dss(src, run):
+    """DSS file of a source in run folder ``<prefix>_<run>``."""
+    return src["runs"] / f"{src['prefix']}_{run}" / src["dss"]
+
+
+def set_run(product):
+    """Run folder suffix of a set: <set name>_RUN_SPAN."""
+    return f"{CLIMATE_SETS[product]['name']}_{RUN_SPAN}"
+
+
+def scenarios(src, product):
+    """(label, DSS) of the source's baseline run, when it has one, then of the set's run."""
+    base = [("Historical", run_dss(src, src["baseline"]))] if src["baseline"] else []
+    return base + [(CLIMATE_SETS[product]["name"], run_dss(src, set_run(product)))]
 
 
 # -- HELPER FUNCTIONS ----------------------------------------------------------
@@ -138,18 +149,13 @@ def load_inventory(inv_filter):
     return excel_partcs, desired_order
 
 
-# -- DSS extraction via pydsstools ---------------------------------------------
-# Long-path directory-junction handling, the catalog read loop, and the
-# start-of-period -> end-of-month shift now live in utils/dss_io (shared with
-# the qmap engine and the sv_compile compiler).
+# -- DSS extraction (utils.dss_io) ---------------------------------------------
 
 def extract_dss_data(dss_path, excel_partcs):
     """Extract monthly time series from a DSS file, filtered to inventory parts.
 
-    Opens via ``utils.dss_io.open_dss`` (auto directory-junction for paths
-    over the Fortran 256-char limit) and reads with ``read_monthly_frame``.
-    Opened with ``catalog_flag=False`` to match this script's historical
-    ``HecDss.Open(dss_path, version=6)`` call.
+    Opens through ``utils.dss_io.open_dss`` (a directory junction for a path over the
+    Fortran 256-character limit, catalog_flag=False) and reads with ``read_monthly_frame``.
     """
     dss_path = Path(dss_path).resolve()
     print(f"    Reading DSS: {dss_path.name}")
@@ -159,8 +165,8 @@ def extract_dss_data(dss_path, excel_partcs):
 
 # -- COMPARISON MODE -----------------------------------------------------------
 
-def run_comparison(source_key, src):
-    """Extract all scenarios, merge, compute stats, and generate boxplots."""
+def run_comparison(source_key, src, product):
+    """Merge the baseline and set runs; with a baseline, also summary statistics and boxplots."""
     print(f"\n{'-' * 60}")
     print(f"  Comparison: {src['label']}")
     print(f"{'-' * 60}")
@@ -168,9 +174,11 @@ def run_comparison(source_key, src):
     excel_partcs, desired_order = load_inventory(src["inv_filter"])
     print(f"  Inventory: {len(excel_partcs)} SVs from master spreadsheet")
 
-    # Read all 4 scenario DSS files (Historical, VIC_Precip, QM_ET, Product_A)
+    # Read the baseline run (if any) and the set's run
+    runs = scenarios(src, product)
+    labels = [label for label, _ in runs]
     dss_data_by_file = []
-    for dss_path, label in zip(src["compare_dss"], SCENARIO_LABELS):
+    for label, dss_path in runs:
         if not dss_path.exists():
             print(f"  WARNING: DSS not found, skipping source: {dss_path}")
             return
@@ -180,7 +188,7 @@ def run_comparison(source_key, src):
     # Convert each scenario DataFrame to long format and merge on Date/PartB/PartC
     long_dfs = []
     included_labels = []
-    for df, label in zip(dss_data_by_file, SCENARIO_LABELS):
+    for df, label in zip(dss_data_by_file, labels):
         if df.empty:
             print(f"  WARNING: {label} returned no data, skipping in merge")
             continue
@@ -210,12 +218,15 @@ def run_comparison(source_key, src):
     merged_df = merged_df.drop(columns=['PartBC', 'SortOrder'])
 
     # -- Save merged CSV -----------------------------------------------------------
-    out_dir = os.path.join(COMPARE_DIR, source_key)
+    out_dir = os.path.join(OUTPUT_ROOT, CLIMATE_SETS[product]["name"], source_key)
     os.makedirs(out_dir, exist_ok=True)
 
     merged_csv = os.path.join(out_dir, src["compare_csv"])
     merged_df.to_csv(merged_csv, index=False)
     print(f"  Merged CSV saved: {merged_csv}")
+    if len(included_labels) < 2:
+        print("  No baseline run: merged CSV only")
+        return
 
     # -- Summary statistics (monthly/quarterly/annual mean & median) ------------
     merged_df['Date'] = pd.to_datetime(merged_df['Date'])
@@ -286,22 +297,21 @@ def run_comparison(source_key, src):
 
 def to_validation_csv(df, start_wy, end_wy):
     """Convert wide DataFrame to validation format (Part B, Part C, Year,
-    Month, Value).  Delegates to ``utils.csv_io.to_validation_df`` (faithful
-    copy; this function was its seed)."""
+    Month, Value) through ``utils.csv_io.to_validation_df``."""
     return csv_io.to_validation_df(df, start_wy, end_wy)
 
 
-def run_validation(source_key, src):
-    """Extract Product A data and write a standard validation CSV.
+def run_validation(source_key, src, product):
+    """Extract the set's data and write its delivery CSV.
 
     Output format: Part B, Part C, Year, Month, Value
-    Filtered to the WY range [START_WY, END_WY].
+    Filtered to utils.paths.DELIVERY_WY.
     """
     print(f"\n{'-' * 60}")
     print(f"  Validation: {src['label']}")
     print(f"{'-' * 60}")
 
-    dss_path = src["validate_dss"]
+    dss_path = run_dss(src, set_run(product))
     if not dss_path.exists():
         print(f"  WARNING: DSS not found, skipping: {dss_path}")
         return
@@ -309,20 +319,19 @@ def run_validation(source_key, src):
     excel_partcs, _ = load_inventory(src["inv_filter"])
     print(f"  Inventory SVs: {len(excel_partcs)}")
 
-    # Read Product A DSS file
+    # Read the set's DSS file
     df = extract_dss_data(str(dss_path), excel_partcs)
     print(f"  Extracted: {df.shape[1]} variables, "
           f"{df.index.min().strftime('%Y-%m')} - {df.index.max().strftime('%Y-%m')}")
 
     # Convert to long format and filter to water year window
-    val_df = to_validation_csv(df, START_WY, END_WY)
+    val_df = to_validation_csv(df, *DELIVERY_WY)
     if val_df.empty:
         print("  WARNING: No data found in validation period.")
         return
 
-    os.makedirs(VALIDATE_DIR, exist_ok=True)
-    out_file = os.path.join(VALIDATE_DIR, src["validate_csv"])
-    val_df.to_csv(out_file, index=False)
+    out_file = csv_io.write_delivery_csv(val_df, delivery_dir(OUTPUT_ROOT, product),
+                                         src["validate_stem"], product)
 
     n_vars = val_df.groupby(['Part B', 'Part C']).ngroups
     print(f"  Written: {out_file}")
@@ -333,7 +342,11 @@ def run_validation(source_key, src):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Postprocess CalSimHydro Product A DSS outputs.",
+        description="Postprocess the CalSimHydro DSS outputs of a climate set.",
+    )
+    parser.add_argument(
+        "--product", choices=list(DELIVERY), required=True,
+        help="Climate set: historical (Historical_Unsplit) or A",
     )
     parser.add_argument(
         "--sources", nargs="+",
@@ -342,7 +355,7 @@ def parse_args():
     )
     parser.add_argument(
         "--skip-compare", action="store_true", default=False,
-        help="Skip scenario comparison (merged CSV, summary, boxplots)",
+        help="Skip the merged CSV, summary statistics and boxplots",
     )
     parser.add_argument(
         "--skip-validate", action="store_true", default=False,
@@ -355,19 +368,19 @@ def main():
     args = parse_args()
 
     print("=" * 80)
-    print("CalSimHydro -- Product A Postprocessing")
+    print(f"CalSimHydro -- {CLIMATE_SETS[args.product]['name']} Postprocessing")
     print(f"Sources: {', '.join(args.sources)}")
     print(f"Compare: {'yes' if not args.skip_compare else 'skip'}")
     print(f"Validate: {'yes' if not args.skip_validate else 'skip'}")
-    print(f"Period: WY {START_WY}-{END_WY}")
+    print(f"Period: WY {DELIVERY_WY[0]}-{DELIVERY_WY[1]}")
     print("=" * 80)
 
     for key in args.sources:
         src = SOURCES[key]
         if not args.skip_compare:
-            run_comparison(key, src)
+            run_comparison(key, src, args.product)
         if not args.skip_validate:
-            run_validation(key, src)
+            run_validation(key, src, args.product)
 
     print(f"\n{'=' * 80}")
     print("Postprocessing complete.")

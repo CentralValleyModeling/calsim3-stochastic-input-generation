@@ -1,69 +1,77 @@
 """
-Consolidated Product A Historical-Validation Compiler
-=====================================================
+Single-Series SV Compiler
+=========================
+Compiles the delivery CSVs of Historical_Unsplit (``--product historical``) or Product A
+(``--product A``) into one CalSim SV DSS: the CalSim 3 baseline with every delivered SV
+replaced over ``utils.paths.DELIVERY_WY`` (Oct 1921 to Sep 2018). Cross-checks the result
+against the master inventory and compares it with the baseline.
 
-Workflow
---------
-1. Scan each module's ``output/_product_a_validation/`` for data CSVs
-2. Copy those CSVs into ``compiled_input_files/<module>/``
-3. For each module, build an intermediate DSS by overriding the baseline
-   ``__calsim_sv_default__.dss`` with the CSV values
-4. Merge all intermediate DSS records into a single ``ProductA_Historical_Validation_SV.dss``
-5. Cross-reference against the master inventory to report:
-   - Expected (Part B, C) that were successfully modified
-   - Expected (Part B, C) that are MISSING (not provided by any module)
-   - Unexpected (Part B, C) modifications (not in the inventory)
+1. Reads each module's delivery folder of the set (``utils.paths.delivery_dirs``, in that
+   order) and copies its CSVs to compiled_input_files/<module>/. Stops when no module has
+   CSVs, and, when rim inflows are delivered, unless their run comes from the configured
+   model at its pin (``utils.paths.require_pinned_run``).
+2. Writes per module a DSS of the baseline records of its SVs with its values over the
+   window; a NaN keeps the baseline value. Stops when a module has two rows for one SV and
+   month, or when two modules provide one SV. An SV absent from the baseline is reported.
+3. Fills each Constant/Rept SV of the inventory that no module provides with the baseline's
+   last complete water year, repeated over the window.
+4. Copies the baseline to the compiled DSS and writes the module layers onto it.
+5. Cross-references the inventory (sheet MASTER): expected SVs modified or missing, and
+   modified SVs it does not expect; SVs flagged Missing = T or Used in DCR = F are skipped.
+6. Writes the diagnostics, then the statistics of every modified SV against the baseline,
+   their report and the figures.
 
-Inventory flags
----------------
-- **Missing = T** -> SV does not exist in the baseline; skip entirely
-- **Used in DCR = F** -> SV not used in the DCR study; skip entirely
-- **Constant/Rept = T** -> repeat the last 12 WY months of the baseline across
-  the full overwrite window (auto-generated, no CSV needed)
+A compile waits until the inventory workbook is closed in Excel.
 
-Diagnostic outputs  (all written to ``_product_a_validation/``)
-------------------------------------------------------------------------
-- ``compiled_input_files/<module>/*.csv``  - local copies of source CSVs
-- ``<module>__productA.dss``               - per-module intermediate DSS
-- ``_constant_rept__productA.dss``         - auto-filled Constant/Rept DSS
-- ``ProductA_Historical_Validation_SV.dss``           - final compiled DSS
-- ``paths_modified.csv``                   - every (Part B/C, module) modified
-- ``paths_unchanged.csv``                  - baseline paths untouched by any module
-- ``paths_not_in_baseline.csv``            - module paths absent from the baseline
-- ``inventory_expected_modified.csv``      - inventory SVs successfully modified
-- ``inventory_expected_missing.csv``       - inventory SVs that should have been
-                                             modified but were not
-- ``inventory_constant_rept.csv``          - auto-filled Constant/Rept SVs
-- ``inventory_skipped_missing.csv``        - SVs skipped (Missing = T)
-- ``inventory_skipped_not_in_dcr.csv``     - SVs skipped (Used in DCR = F)
-- ``inventory_unexpected.csv``             - modifications not in the inventory
-- ``modification_statistics.csv``          - per-path monthly & annual comparison
-                                             stats (base vs modified) when enabled
-- ``modification_statistics_report.txt``   - summary report by input category
-- ``figures/r2_nse_by_category.png``       - R2/NSE box plots by category
-- ``figures/pctchange_monthly_by_category.png`` - monthly % change heatmap
-- ``figures/abschange_annual_by_category.png``  - annual abs-change box plots
-- ``figures/r2_nse_scatter.png``           - R2 vs NSE scatter by category
-- ``figures/all-terms/``                   - per-variable plots (regular terms)
-- ``figures/all-terms-constant-rept/``     - per-variable plots (12-month repeat)
-- ``figures/all-terms-constant/``          - per-variable plots (constant value)
-- ``compilation_summary.txt``              - full statistics
-- ``summary_tables.csv``                   - per-category summary table
-                                             (R2, NSE, annual averages)
+Inputs
+------
+- Delivery CSVs (Part B, Part C, Year, Month, Value) of each module in
+  <generated>/<module output>/_historical_unsplit_validation/ or _product_a_validation/
+  (``utils.paths.DELIVERY_ROOTS``); the rim inflows' in
+  <generated>/mod_hydrology/rim_inflow/output/_1_build_rim_inflow/<wgen folder>/, beside the
+  run_manifest.json of their run
+- <base>/CalSim3/__calsim_sv_default__.dss
+- inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx
 
-CLI flags
----------
-- ``--compute-stats``  Skip compilation; compute per-path modification
-  statistics from an existing compiled DSS and ``paths_modified.csv``.
-  Errors out if the compiled DSS has not been created yet.
-- ``--stats-report``   Generate summary report and figures from an existing
-  ``modification_statistics.csv``.  Can be combined with ``--compute-stats``
-  or run independently after stats have already been computed.
-- ``--no-term-plots``  Skip per-variable diagnostic plots (time series + scatter).
-- ``--summary-tables``  Generate per-category summary Excel workbook
-  (``summary_tables.csv``) from ``modification_statistics.csv``.  Produces
-  one section per input category with R2, NSE, and annual-average columns.
-  Standalone mode -- exits after writing.
+Outputs
+-------
+In <generated>/postprocessing/sv_compile/<historical_unsplit|product_a>_validation/, <tag>
+historicalUnsplit or productA:
+
+- <HistoricalUnsplit|ProductA>_Historical_Validation_SV.dss: the compiled DSS
+- compiled_input_files/<module>/*.csv: copies of the source CSVs
+- <module>__<tag>.dss, _constant_rept__<tag>.dss: the layers
+- paths_modified.csv, paths_unchanged.csv, paths_not_in_baseline.csv, paths_partial_window.csv
+  (SVs that cover part of the window; the baseline fills the rest)
+- inventory_expected_modified.csv, inventory_expected_missing.csv, inventory_constant_rept.csv,
+  inventory_skipped_missing.csv, inventory_skipped_not_in_dcr.csv, inventory_unexpected.csv
+- compilation_summary.txt
+- modification_statistics.csv: per SV, monthly and annual R2, NSE, means and changes of the
+  compiled values against the baseline; modification_statistics_report.txt: by input category
+- figures/r2_monthly_by_category.png, nse_monthly_by_category.png, r2_annual_by_category.png,
+  nse_annual_by_category.png, pctchange_monthly_by_category.png, annual_scatter/<category>.png
+- figures/all-terms*/<category>/<B>__<C>*.png: monthly, annual and monthly-average figures per
+  SV, in separate folders for regular, Constant/Rept and constant terms
+- summary_tables.csv (``--summary-tables``): R2, NSE and annual means by category
+
+Dependencies
+------------
+utils.dss_io, utils.paths, utils.wgen_calendar; numpy, pandas, matplotlib, openpyxl, pydsstools
+
+Usage
+-----
+    python postprocessing/sv_compile/single_series_compilation.py --product historical
+    python postprocessing/sv_compile/single_series_compilation.py --product A
+    python postprocessing/sv_compile/single_series_compilation.py --product A --no-term-plots
+    python postprocessing/sv_compile/single_series_compilation.py --product A --compute-stats --stats-report
+    python postprocessing/sv_compile/single_series_compilation.py --product A --stats-report
+    python postprocessing/sv_compile/single_series_compilation.py --product A --summary-tables
+
+``--compute-stats`` recomputes modification_statistics.csv from the compiled DSS and
+paths_modified.csv of an earlier compile (with ``--stats-report`` also the report and
+figures); ``--stats-report`` alone redraws the report and figures from
+modification_statistics.csv; ``--summary-tables`` writes summary_tables.csv from it. Each
+skips the compile. ``--no-term-plots`` leaves out the per-SV figures.
 """
 
 import os
@@ -80,8 +88,10 @@ from collections import OrderedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
-from utils.paths import (get_base_dir, get_generated_dir, get_module_generated_dir, get_inventory_dir,
-                         get_rim_inflow_outputs)
+from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dirs, get_base_dir,
+                         get_module_generated_dir, get_inventory_dir, get_rim_inflow_outputs,
+                         require_pinned_run)
+from utils.wgen_calendar import water_year
 
 # Suppress noisy warnings from empty slices (e.g. all-NaN columns in stats)
 warnings.filterwarnings("ignore", message="Mean of empty slice")
@@ -89,62 +99,13 @@ warnings.filterwarnings("ignore", message="All-NaN slice encountered")
 from pydsstools.core import TimeSeriesContainer
 
 
-# ------------------------------------------------------------------------------
-# Configuration
-# ------------------------------------------------------------------------------
-_base = get_base_dir()
-_gen  = get_module_generated_dir("postprocessing/sv_compile")
-
-BASELINE_DSS = _base / "CalSim3" / "__calsim_sv_default__.dss"
-OUTPUT_DIR   = _gen / "product_a_validation"
-OUTPUT_DSS   = OUTPUT_DIR / "ProductA_Historical_Validation_SV.dss"
-COMPILED_CSV = OUTPUT_DIR / "compiled_input_files"
-
-INVENTORY_XLSX = get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx"
-
-DSS_PATTERN = "/*/*/*/*/1MON/*"
-
-# Overwrite window (inclusive end-of-month timestamps)
-OVERWRITE_START = pd.Timestamp(1971, 10, 31)
-OVERWRITE_END   = pd.Timestamp(2018,  9, 30)
-
-# -- Junction helper for long DSS paths ----------------------------------------
-# The Fortran HEC-DSS library inside pydsstools limits path names to 256 chars.
-# The data directory may live on OneDrive with a very long path, so we create a
-# temporary Windows directory junction under the repo root to shorten it.
-# All GENERATED paths in this script are under OUTPUT_DIR, so a single junction
-# covers all long paths.  BASELINE_DSS (under BASE/) is short enough as-is.
-
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_DSS_LINK = _REPO_ROOT / "_dss_link"
-_PATH_LIMIT = 200  # conservative limit vs Fortran's 256-char CNAME
-
-# The junction primitives now come from utils.dss_io (identical
-# implementation; deduplicated).  dss_io._DSS_LINK resolves to the same
-# <repo_root>/_dss_link path, so _DSS_LINK / _PATH_LIMIT above remain valid
-# for _dss_str and _USE_JUNCTION.
-
-_USE_JUNCTION = len(str(OUTPUT_DSS)) > _PATH_LIMIT
-if _USE_JUNCTION:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    dss_io.create_junction(OUTPUT_DIR)
-    atexit.register(dss_io.remove_junction)
-
-
-def _dss_str(path):
-    """Return a DSS-safe string path, shortened via junction if active."""
-    s = str(path)
-    if not _USE_JUNCTION or len(s) <= _PATH_LIMIT:
-        return s
-    try:
-        rel = Path(path).relative_to(OUTPUT_DIR)
-        return str(_DSS_LINK / rel)
-    except ValueError:
-        return s
-
 # -- CLI arguments ------------------------------------------------------------
 _parser = argparse.ArgumentParser(
-    description="Product A Historical Validation - DSS Compilation",
+    description="Historical Validation of a single weather series - DSS Compilation",
+)
+_parser.add_argument(
+    "--product", choices=list(DELIVERY), required=True,
+    help="Climate set: historical (Historical_Unsplit) or A.",
 )
 _parser.add_argument(
     "--compute-stats", action="store_true", default=False,
@@ -163,40 +124,77 @@ _parser.add_argument(
 )
 _parser.add_argument(
     "--summary-tables", action="store_true", default=False,
-    help="Generate per-category summary Excel workbook from "
-         "modification_statistics.csv.  Standalone mode - exits after writing.",
+    help="Write summary_tables.csv (R2, NSE and annual means by category) from "
+         "modification_statistics.csv and exit.",
 )
 CLI_ARGS = _parser.parse_args()
+PRODUCT = CLI_ARGS.product
+SET_NAME = CLIMATE_SETS[PRODUCT]["name"]      # Historical_Unsplit, Product_A
+SET_LABEL = CLIMATE_SETS[PRODUCT]["label"]    # figure and table label
+SET_TAG = DELIVERY[PRODUCT]["tag"]            # historicalUnsplit, productA
+
+
+# ------------------------------------------------------------------------------
+# Configuration
+# ------------------------------------------------------------------------------
+_base = get_base_dir()
+_gen  = get_module_generated_dir("postprocessing/sv_compile")
+
+BASELINE_DSS = _base / "CalSim3" / "__calsim_sv_default__.dss"
+OUTPUT_DIR   = _gen / f"{CLIMATE_SETS[PRODUCT]['slug']}_validation"
+OUTPUT_DSS   = OUTPUT_DIR / f"{SET_NAME.replace('_', '')}_Historical_Validation_SV.dss"
+COMPILED_CSV = OUTPUT_DIR / "compiled_input_files"
+
+INVENTORY_XLSX = get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx"
+
+DSS_PATTERN = "/*/*/*/*/1MON/*"
+
+# Overwrite window (inclusive end-of-month timestamps): utils.paths.DELIVERY_WY
+OVERWRITE_START = pd.Timestamp(DELIVERY_WY[0] - 1, 10, 31)
+OVERWRITE_END   = pd.Timestamp(DELIVERY_WY[1],  9, 30)
+WINDOW_MONTHS   = 12 * (DELIVERY_WY[1] - DELIVERY_WY[0] + 1)
+
+# -- Junction for long DSS paths -----------------------------------------------
+# Every GENERATED DSS path of this script is under OUTPUT_DIR, so one junction to it
+# (utils.dss_io) shortens them all. BASELINE_DSS (under BASE/) is short enough as-is.
+
+_DSS_LINK = None
+if dss_io.needs_junction(OUTPUT_DSS):
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    _DSS_LINK = dss_io.create_junction(OUTPUT_DIR)
+    atexit.register(dss_io.remove_junction, _DSS_LINK)
+
+
+def _dss_str(path):
+    """Return a DSS-safe string path, shortened via junction if active."""
+    s = str(path)
+    if _DSS_LINK is None or not dss_io.needs_junction(s):
+        return s
+    try:
+        rel = Path(path).relative_to(OUTPUT_DIR)
+        return str(_DSS_LINK / rel)
+    except ValueError:
+        return s
 
 # -- Module definitions -------------------------------------------------------
-# label -> (absolute path to validation dir, inventory Input_Category name)
-_gen_dir = get_generated_dir()
-MODULE_CONFIG = OrderedDict([
-    ("calsimhydro",              (_gen_dir / "mod_hydrology/calsimhydro/output/_3_postprocess_product_a/_product_a_validation", 
-        "CalSimHydro")),
-    ("calsimhydro_ee",           (_gen_dir / "mod_hydrology/calsimhydro_ee/output/_2_postprocess_product_a/_product_a_validation",  
-        "CalSimHydroEE")),
-    ("evaporation",              (_gen_dir / "mod_reservoir/evaporation/output/_2_run_reservoir_evap/_product_a_validation",   
-        "Reservoir Evaporation")),
-    ("rim_inflow",               (get_rim_inflow_outputs("A")["sv_dir"],
-        "Rim Inflow")),
-    ("delta_channel_depletion",  (_gen_dir / "mod_hydrology/delta_channel_depletion/output/_2_postprocess_product_a/_product_a_validation", 
-        "Delta Channel Depletion")),
-    ("small_watersheds",         (_gen_dir / "mod_hydrology/small_watersheds/output/_2_postprocess_product_a/_product_a_validation", 
-        "Small Watersheds")),
-    ("storage_curves",           (_gen_dir / "mod_reservoir/storage_curves/output/_product_a_validation",  
-        "Reservoir Storage Curves")),
-    ("instream_flows",           (_gen_dir / "mod_other/instream_flows/output/_product_a_validation", 
-        "Instream Flows")),
-    ("tulare_gw_terms",          (_gen_dir / "mod_hydrology/tulare_gw_terms/output/_1_wyt_monthlyavg/_product_a_validation", 
-        "Tulare Groundwater Terms")),
-    ("climate",                  (_gen_dir / "mod_forcing/climate/output/_product_a_validation",
-        "Climate")),
-    ("miscellaneous",            (_gen_dir / "mod_other/miscellaneous/output/_product_a_validation", 
-            "Other")),
-    ("upper_watershed",          (_gen_dir / "mod_other/upper_watershed/output/_product_a_validation",
-        "Upper Watershed Modules")),
-])
+# module label -> inventory Input_Category name
+INPUT_CATEGORY = {
+    "calsimhydro": "CalSimHydro",
+    "calsimhydro_ee": "CalSimHydroEE",
+    "evaporation": "Reservoir Evaporation",
+    "rim_inflow": "Rim Inflow",
+    "delta_channel_depletion": "Delta Channel Depletion",
+    "small_watersheds": "Small Watersheds",
+    "storage_curves": "Reservoir Storage Curves",
+    "instream_flows": "Instream Flows",
+    "tulare_gw_terms": "Tulare Groundwater Terms",
+    "climate": "Climate",
+    "miscellaneous": "Other",
+    "upper_watershed": "Upper Watershed Modules",
+}
+# label -> (the set's delivery dir, utils.paths.delivery_dirs; inventory Input_Category name)
+MODULE_CONFIG = OrderedDict((label, (folder, INPUT_CATEGORY[label]))
+                            for label, folder in delivery_dirs(PRODUCT).items())
 
 # Inventory categories that are NOT expected to have validation modules
 CATEGORIES_WITHOUT_VALIDATION = {"Closure Terms", "Day-Volume Fraction", "Salinity"}
@@ -307,11 +305,11 @@ def _extract_wy_pattern(ser_clean):
     WY_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
     # Assign each timestamp a water year (Oct = start of next WY)
-    wy = ser_clean.index.year + (ser_clean.index.month >= 10).astype(int)
+    wy = water_year(ser_clean.index.year, ser_clean.index.month)
 
     # Try to find the last complete WY (has all 12 months)
-    for water_year in sorted(wy.unique(), reverse=True):
-        wy_slice = ser_clean[wy == water_year]
+    for year in sorted(set(wy), reverse=True):
+        wy_slice = ser_clean[wy == year]
         months_present = set(wy_slice.index.month)
         if months_present == set(WY_MONTHS):
             pattern = {}
@@ -546,7 +544,7 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
 
         # Left: time series
         ax_ts.plot(b_x, b_y, color="#1f77b4", lw=0.5, label="Baseline", alpha=0.8)
-        ax_ts.plot(m_x, m_y, color="#d62728", lw=0.5, label="Product A", alpha=0.8)
+        ax_ts.plot(m_x, m_y, color="#d62728", lw=0.5, label=SET_LABEL, alpha=0.8)
         ax_ts.set_ylabel(units if units else "Value")
         ax_ts.set_title(title)
         ax_ts.legend(loc="best", framealpha=0.7)
@@ -577,9 +575,9 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
         ax_sc.set_ylim(lims)
 
         ax_sc.set_xlabel(f"Baseline ({units})" if units else "Baseline")
-        ax_sc.set_ylabel(f"Product A ({units})" if units else "Product A")
+        ax_sc.set_ylabel(f"{SET_LABEL} ({units})" if units else SET_LABEL)
 
-        r2_str  = f"R\u00b2 = {r2_val:.3f}"  if np.isfinite(r2_val)  else "R\u00b2 = n/a"
+        r2_str  = f"$R^2$ = {r2_val:.3f}"  if np.isfinite(r2_val)  else "$R^2$ = n/a"
         nse_str = f"NSE = {nse_val:.3f}" if np.isfinite(nse_val) else "NSE = n/a"
         ax_sc.text(0.05, 0.95, f"{r2_str}\n{nse_str}",
                    transform=ax_sc.transAxes, va="top", ha="left",
@@ -604,7 +602,7 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
         x_pos = np.arange(12)
         w = 0.35
         ax_bar.bar(x_pos - w/2, b_mavg, w, color="#1f77b4", alpha=0.8, label="Baseline")
-        ax_bar.bar(x_pos + w/2, m_mavg, w, color="#d62728", alpha=0.8, label="Product A")
+        ax_bar.bar(x_pos + w/2, m_mavg, w, color="#d62728", alpha=0.8, label=SET_LABEL)
         ax_bar.set_xticks(x_pos)
         ax_bar.set_xticklabels(_MONTH_LABELS)
         ax_bar.set_ylabel(units if units else "Value")
@@ -634,11 +632,11 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
         ax_sc.set_ylim(lims)
 
         ax_sc.set_xlabel(f"Baseline ({units})" if units else "Baseline")
-        ax_sc.set_ylabel(f"Product A ({units})" if units else "Product A")
+        ax_sc.set_ylabel(f"{SET_LABEL} ({units})" if units else SET_LABEL)
 
         r2_val  = _r2(b_mavg, m_mavg)
         nse_val = _nse(b_mavg, m_mavg)
-        r2_str  = f"R\u00b2 = {r2_val:.3f}"  if np.isfinite(r2_val)  else "R\u00b2 = n/a"
+        r2_str  = f"$R^2$ = {r2_val:.3f}"  if np.isfinite(r2_val)  else "$R^2$ = n/a"
         nse_str = f"NSE = {nse_val:.3f}" if np.isfinite(nse_val) else "NSE = n/a"
         ax_sc.text(0.05, 0.95, f"{r2_str}\n{nse_str}",
                    transform=ax_sc.transAxes, va="top", ha="left",
@@ -760,7 +758,7 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
 
         # -- 2) Annual time-series + scatter --------------------------
         idx = b_ser.index
-        wy_labels = np.where(idx.month >= 10, idx.year + 1, idx.year)
+        wy_labels = water_year(idx.year, idx.month)
         df_wy = pd.DataFrame({"base": b_ser.values, "mod": m_ser.values},
                              index=wy_labels)
         wy_counts = df_wy.groupby(level=0).size()
@@ -1182,7 +1180,7 @@ def generate_stats_report(stats_csv: Path, cached_series: dict = None):
     if _has_cols:
 
         def _scatter_base_vs_mod(sub, title, out_path):
-            """Scatter: Mean Annual Baseline (x) vs Mean Annual Product A (y).
+            """Scatter: Mean Annual Baseline (x) vs Mean Annual of the set (y).
             Linear axes, 1:1 line plus +/-10% reference lines."""
             x = sub["Base-Ann-Avg"].values.astype(float)
             y = sub["Mod-Ann-Avg"].values.astype(float)
@@ -1208,12 +1206,12 @@ def generate_stats_report(stats_csv: Path, cached_series: dict = None):
             ax.plot(ref, ref, "k-", lw=0.8, alpha=0.5, zorder=1, label="1:1")
             # +/-10 % deviation lines
             ax.plot(ref, ref * 1.10, color="#d62728", ls="--", lw=0.7,
-                    alpha=0.6, zorder=1, label="\u00b110%")
+                    alpha=0.6, zorder=1, label=r"$\pm$10%")
             ax.plot(ref, ref * 0.90, color="#d62728", ls="--", lw=0.7,
                     alpha=0.6, zorder=1)
 
             ax.set_xlabel("Mean Annual Baseline")
-            ax.set_ylabel("Mean Annual Product A")
+            ax.set_ylabel(f"Mean Annual {SET_LABEL}")
             ax.set_title(f"{title} (n={len(x)})")
             ax.legend(loc="upper left", framealpha=0.7)
 
@@ -1240,7 +1238,7 @@ def generate_stats_report(stats_csv: Path, cached_series: dict = None):
                 unit_label = f" [{unit}]" if unit else ""
                 _scatter_base_vs_mod(
                     unit_sub,
-                    f"{cat}{unit_label} - Baseline vs Product A",
+                    f"{cat}{unit_label} - Baseline vs {SET_LABEL}",
                     _scatter_dir / f"{safe_cat}{suffix}.png",
                 )
                 _n_scatter += 1
@@ -1268,7 +1266,7 @@ def generate_summary_tables(stats_csv: Path):
     - CalSimHydro, CalSimHydroEE, ResEvap, DCD, SWS, Tulare GW, Climate
           Grouped by Part C.  R2/NSE are averaged; annual totals are summed
           across terms (except Climate and ResEvap, which use mean).  Absolute
-          and percent differences between Historical and Product A are included.
+          and percent differences between Historical and the set are included.
     - Rim - Unimpaired
           Individual rows for each UNIMP_* flow.
     - Rim - Total
@@ -1292,13 +1290,13 @@ def generate_summary_tables(stats_csv: Path):
     METRIC_COLS = ["R2-Monthly", "NSE-Monthly"]
     ANN_COLS    = ["Base-Ann-Avg", "Mod-Ann-Avg"]
     DST_METRICS = ["R2 (Monthly)", "NSE (Monthly)"]
-    DST_ANN     = ["Historical (Ann Avg)", "Product A (Ann Avg)"]
+    DST_ANN     = ["Historical (Ann Avg)", f"{SET_LABEL} (Ann Avg)"]
     rename_map  = dict(zip(METRIC_COLS + ANN_COLS, DST_METRICS + DST_ANN))
 
     def _add_diffs(tbl):
         """Append Abs Diff and Pct Diff columns in-place."""
         h = tbl["Historical (Ann Avg)"]
-        p = tbl["Product A (Ann Avg)"]
+        p = tbl[f"{SET_LABEL} (Ann Avg)"]
         tbl["Abs Diff (Ann Avg)"] = p - h
         tbl["Pct Diff (Ann Avg)"] = ((p - h) / h.replace(0, np.nan)) * 100.0
         return tbl
@@ -1389,7 +1387,7 @@ def generate_summary_tables(stats_csv: Path):
         "R2 (Monthly)":         [total_sub["R2-Monthly"].mean()],
         "NSE (Monthly)":        [total_sub["NSE-Monthly"].mean()],
         "Historical (Ann Avg)": [total_sub["Base-Ann-Avg"].sum()],
-        "Product A (Ann Avg)":  [total_sub["Mod-Ann-Avg"].sum()],
+        f"{SET_LABEL} (Ann Avg)":  [total_sub["Mod-Ann-Avg"].sum()],
     }, index=["TOTAL"])
     total_row["Count"] = n_total
     _add_diffs(total_row)
@@ -1592,8 +1590,7 @@ def compute_modification_statistics(all_modified_keys, baseline_bucket):
             row["R2-Monthly"]  = _r2(b_v.values, m_v.values)
             row["NSE-Monthly"] = _nse(b_v.values, m_v.values)
 
-            wy_labels = np.where(eom_v.month >= 10,
-                                 eom_v.year + 1, eom_v.year)
+            wy_labels = water_year(eom_v.year, eom_v.month)
             df_wy = pd.DataFrame({"base": b_v.values, "mod": m_v.values},
                                  index=wy_labels)
             wy_counts = df_wy.groupby(level=0).size()
@@ -1659,7 +1656,7 @@ def compute_modification_statistics(all_modified_keys, baseline_bucket):
 # -- Compute-stats-only mode --------------------------------------------------
 if CLI_ARGS.compute_stats:
     print("=" * 72)
-    print("  Product A Historical Validation - Compute Statistics Only")
+    print(f"  {SET_LABEL} Historical Validation - Compute Statistics Only")
     print("=" * 72)
 
     if not OUTPUT_DSS.exists():
@@ -1714,7 +1711,7 @@ if CLI_ARGS.compute_stats:
 # -- Stats-report-only mode (no compilation, no stats recompute) --------------
 if CLI_ARGS.stats_report:
     print("=" * 72)
-    print("  Product A Historical Validation - Generate Stats Report")
+    print(f"  {SET_LABEL} Historical Validation - Generate Stats Report")
     print("=" * 72)
 
     stats_csv = OUTPUT_DIR / "modification_statistics.csv"
@@ -1733,7 +1730,7 @@ if CLI_ARGS.stats_report:
 # -- Summary-tables-only mode -------------------------------------------------
 if CLI_ARGS.summary_tables:
     print("=" * 72)
-    print("  Product A Historical Validation - Summary Tables")
+    print(f"  {SET_LABEL} Historical Validation - Summary Tables")
     print("=" * 72)
 
     stats_csv = OUTPUT_DIR / "modification_statistics.csv"
@@ -1749,7 +1746,7 @@ if CLI_ARGS.summary_tables:
 
 
 print("=" * 72)
-print("  Product A Historical Validation - DSS Compilation")
+print(f"  {SET_LABEL} Historical Validation - DSS Compilation")
 print("=" * 72)
 
 if not BASELINE_DSS.exists():
@@ -1808,6 +1805,12 @@ if missing_modules:
     print(f"Modules skipped:  {', '.join(missing_modules)}")
 print()
 
+# The rim inflows come from the configured model at its pin, on inputs G2 passed
+# (utils.paths.require_pinned_run): a run of another model or version stops the compile.
+if "rim_inflow" in available_modules:
+    _run = require_pinned_run(get_rim_inflow_outputs(PRODUCT)["dir"])
+    print(f"Rim inflows: {_run['inflow_model']} at {_run['model_pin']}\n")
+
 
 # ------------------------------------------------------------------------------
 # STEP 1 - Copy CSVs into compiled_input_files/<module>/
@@ -1850,6 +1853,7 @@ print("-" * 72)
 module_dss_paths   = OrderedDict()   # label -> Path to intermediate DSS
 module_modified    = {}              # label -> set of (B,C) keys modified
 module_not_in_base = []              # records of (B,C) not found in baseline
+module_partial     = []              # records of (B,C) that cover part of the window
 
 for label, csvs in available_modules.items():
     t0 = time.time()
@@ -1859,7 +1863,7 @@ for label, csvs in available_modules.items():
     for f in csvs:
         df = pd.read_csv(f)
         df.columns = [c.strip() for c in df.columns]
-        frames.append(df)
+        frames.append(df.assign(_file=f.name))
     csv_df = pd.concat(frames, ignore_index=True)
 
     required = {"Part B", "Part C", "Year", "Month", "Value"}
@@ -1873,6 +1877,14 @@ for label, csvs in available_modules.items():
     csv_df["DATE"]  = [ym_to_eom(y, m) for y, m in zip(csv_df["Year"], csv_df["Month"])]
     csv_df["Value"] = pd.to_numeric(csv_df["Value"], errors="coerce")
 
+    # Two rows for one month would leave the DSS with whichever was written last.
+    dup = csv_df[csv_df.duplicated(["PARTB", "PARTC", "DATE"], keep=False)]
+    if not dup.empty:
+        files = dup.groupby(["PARTB", "PARTC"])["_file"].unique().head(5)
+        raise SystemExit(f"{label}: {dup.groupby(['PARTB', 'PARTC']).ngroups} SV(s) have more "
+                         f"than one row for a month, e.g. "
+                         + "; ".join(f"{b}/{c} in {sorted(fs)}" for (b, c), fs in files.items()))
+
     override_dict = {}
     for (partb, partc), g in csv_df.groupby(["PARTB", "PARTC"]):
         s = pd.Series(g["Value"].values, index=pd.DatetimeIndex(g["DATE"]))
@@ -1881,7 +1893,7 @@ for label, csvs in available_modules.items():
             override_dict[(partb, partc)] = s
 
     # -- 3b. Create intermediate DSS -----------------------------------------
-    int_dss = OUTPUT_DIR / f"{label}__productA.dss"
+    int_dss = OUTPUT_DIR / f"{label}__{SET_TAG}.dss"
     if int_dss.exists():
         int_dss.unlink()
     for ext in [".dsd", ".dsk", ".dsc"]:
@@ -1911,6 +1923,13 @@ for label, csvs in available_modules.items():
             ]
             if overrides.empty:
                 continue
+            if len(overrides) < WINDOW_MONTHS:
+                module_partial.append({
+                    "Part B": partb, "Part C": partc, "Module": label,
+                    "First": overrides.index[0].strftime("%Y-%m"),
+                    "Last": overrides.index[-1].strftime("%Y-%m"),
+                    "Months": len(overrides), "Window_Months": WINDOW_MONTHS,
+                })
 
             override_index  = overrides.index
             override_values = overrides.values.astype(float)
@@ -1957,6 +1976,18 @@ for label, csvs in available_modules.items():
 print("-" * 72)
 print()
 
+# One SV from two modules would leave the DSS with whichever module is layered last.
+_source_of = {}
+_clashes = []
+for label, keys in module_modified.items():
+    for k in sorted(keys):
+        if k in _source_of:
+            _clashes.append(f"{k[0]}/{k[1]} ({_source_of[k]}, {label})")
+        _source_of.setdefault(k, label)
+if _clashes:
+    raise SystemExit(f"{len(_clashes)} SV(s) come from more than one module, e.g. "
+                     + "; ".join(_clashes[:5]))
+
 
 # ------------------------------------------------------------------------------
 # STEP 3b - Auto-fill Constant/Rept SVs from baseline last-12-month pattern
@@ -1996,7 +2027,7 @@ for keys in module_modified.values():
     already_from_csv |= keys
 const_rept_to_fill = const_rept_keys - already_from_csv
 
-const_rept_dss = OUTPUT_DIR / "_constant_rept__productA.dss"
+const_rept_dss = OUTPUT_DIR / f"_constant_rept__{SET_TAG}.dss"
 if const_rept_dss.exists():
     const_rept_dss.unlink()
 for ext in [".dsd", ".dsk", ".dsc"]:
@@ -2042,7 +2073,7 @@ print()
 # ------------------------------------------------------------------------------
 # STEP 4 - Compile final DSS from intermediate DSS files
 # ------------------------------------------------------------------------------
-print("Step 4: Compiling final ProductA_Historical_Validation_SV.dss ...")
+print(f"Step 4: Compiling final {OUTPUT_DSS.name} ...")
 t_start = time.time()
 
 # Start from a copy of the baseline
@@ -2194,6 +2225,17 @@ fp = OUTPUT_DIR / "paths_not_in_baseline.csv"
 nib_df.to_csv(fp, index=False)
 print(f"  {fp.name:45s}  {len(nib_df):>6,} records")
 
+# -- paths_partial_window.csv ------------------------------------------------
+part_df = pd.DataFrame(module_partial, columns=["Part B", "Part C", "Module", "First", "Last",
+                                                "Months", "Window_Months"])
+part_df = part_df.sort_values(["Module", "Part B", "Part C"]).reset_index(drop=True)
+fp = OUTPUT_DIR / "paths_partial_window.csv"
+part_df.to_csv(fp, index=False)
+print(f"  {fp.name:45s}  {len(part_df):>6,} records")
+if not part_df.empty:
+    print(f"    keep the baseline outside their months: "
+          f"{part_df.groupby('Module').size().to_dict()}")
+
 # -- inventory_expected_modified.csv ------------------------------------------
 inv_mod_rows = expected_svs[
     expected_svs.apply(lambda r: (r["Part_B"], r["Part_C"]) in inv_expected_modified, axis=1)
@@ -2260,7 +2302,7 @@ n_nib_unique  = len(set((r["Part B"], r["Part C"]) for r in module_not_in_base))
 
 lines = [
     "=" * 65,
-    "  Product A Historical Validation - Compilation Summary",
+    f"  {SET_LABEL} Historical Validation - Compilation Summary",
     "=" * 65,
     "",
     f"  Baseline DSS:  {BASELINE_DSS.name}",

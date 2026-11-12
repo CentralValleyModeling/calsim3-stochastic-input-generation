@@ -1,36 +1,32 @@
 """
 Generate Product B Day-Volume Fractions
 =======================================
-For each Product B chunk (10 x 100 water years), match every synthetic
-water year to the nearest historical water year by annual flow index,
-then borrow the matched year's daily VOL-FRACTION pattern.
+Daily VOL-FRACTION patterns of each Product B chunk: every chunk water year takes the CalSim3
+baseline pattern of the donor water year (WY1955 or later, 12 complete months) with the nearest
+annual flow index, the water-year sum of the reference inflows.
 
-February leap-year handling: if source and target February have different
-day counts (28 vs 29), the daily fractions are resampled via cumulative-
-volume interpolation so the monthly sum stays 1.
-
-Dependencies
-------------
-Upstream scripts that must run first:
-  - mod_hydrology/rim_inflow/_1_build_rim_inflow.py  (Product B rim inflows)
+When donor and target February differ in day count, the February fractions are resampled by
+cumulative-volume interpolation so the month sums to 1. Days without a fraction get 0.
 
 Inputs
 ------
-- CalSim baseline DSS:  BASE/CalSim3/__calsim_sv_default__.dss
-    VOL-FRACTION records (Part C) and reference inflow series
-- Reference inflows:    reference/reference_inflows.csv
-    Part B / Part C pairs defining the annual flow index components
-- Product B rim inflows (utils.paths.get_rim_inflow_outputs):
-    <PartB>_qmo_n01.csv ... n10.csv (qmap_postAdj)
+- <base>/CalSim3/__calsim_sv_default__.dss: VOL-FRACTION series and the reference inflows
+- reference/reference_inflows.csv: Part B / Part C pairs of the annual flow index
+- Product B rim inflows (utils.paths.get_rim_inflow_outputs): <Part B>_qmo_n01.csv ... _n10.csv
+  of each reference inflow (qmap_postAdj), from
+  mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product B
 
 Outputs
 -------
-- GENERATED/mod_other/day_volume_fractions/output/_product_b_final/
-    vol_fraction_productB_n01.csv ... n10.csv
-        Columns: Part B, Part C, Year, Month, Value
-- GENERATED/mod_other/day_volume_fractions/output/_2_generate_product_b/
-    wy_matches_n01.csv ... n10.csv
-        Columns: WY, matched_historical_WY, annual_flow_synthetic, annual_flow_historical
+- <generated>/mod_other/day_volume_fractions/output/_product_b_final/
+  vol_fraction_productB_n01.csv ... _n10.csv: Part B, Part C, Year, Month, Value
+- <generated>/mod_other/day_volume_fractions/output/_2_generate_product_b/
+  wy_matches_n01.csv ... _n10.csv: WY, matched_historical_WY, annual_flow_synthetic,
+  annual_flow_historical
+
+Dependencies
+------------
+utils.paths, utils.dss_io, utils.wgen_calendar; pydsstools
 
 Usage
 -----
@@ -50,7 +46,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.paths import get_base_dir, get_module_generated_dir, get_rim_inflow_outputs
-from utils.wgen_calendar import N_CHUNKS
+from utils.wgen_calendar import N_CHUNKS, require_label_months, water_year
 
 # Paths
 _GEN_DIR = get_module_generated_dir("mod_other/day_volume_fractions")
@@ -128,7 +124,7 @@ def build_vf_by_wy(df_vf: pd.DataFrame, min_wy: int = DONOR_WY_MIN) -> dict:
     """
     df = df_vf.copy()
     df.index = pd.to_datetime(df.index)
-    df["WY"] = df.index.year + (df.index.month >= 10).astype(int)
+    df["WY"] = water_year(df.index.year, df.index.month)
     df["Month"] = df.index.month
 
     lookup = {}
@@ -173,7 +169,7 @@ def build_historical_annual_index(dss_path: Path, ref_csv: Path) -> pd.Series:
 
     df = pd.DataFrame(dss_monthly).sort_index()
     df.index = pd.to_datetime(df.index)
-    df["WY"] = df.index.year + (df.index.month >= 10).astype(int)
+    df["WY"] = water_year(df.index.year, df.index.month)
 
     annual = df.groupby("WY")[list(dss_monthly.keys())].sum().sum(axis=1)
     annual.name = "flow_index"
@@ -202,6 +198,7 @@ def load_chunk_inflows(rim_dir: Path, chunk: int, ref_csv: Path) -> pd.DataFrame
             continue
 
         df = pd.read_csv(csv_path, usecols=["Year", "Month", "qmap_postAdj"])
+        require_label_months(df["Year"], df["Month"], csv_path.name)
         series_dict[partb] = df.set_index(["Year", "Month"])["qmap_postAdj"].rename(partb)
 
     if missing:
@@ -219,7 +216,7 @@ def compute_chunk_annual_index(df_chunk: pd.DataFrame) -> pd.Series:
     """Sum all inflow columns by water year for a Product B chunk."""
     df = df_chunk.copy()
     df = df.reset_index()
-    df["WY"] = np.where(df["Month"] >= 10, df["Year"] + 1, df["Year"])
+    df["WY"] = water_year(df["Year"], df["Month"])
 
     flow_cols = [c for c in df.columns if c not in ("Year", "Month", "WY")]
     annual = df.groupby("WY")[flow_cols].sum().sum(axis=1)

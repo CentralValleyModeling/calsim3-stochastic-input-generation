@@ -1,37 +1,34 @@
 """
-Compare Water Year Type indices across products.
+Compare Water Year Types with CDEC
+==================================
+Sacramento and San Joaquin indices and year types of Product A against the CDEC record
+(matches, mismatched years with the nearest threshold, index plots), and CDFs of the indices of
+CDEC (WY1922-2021), Product A (utils.paths.DELIVERY_WY) and the 10 Product B chunks.
+Diagnostic; the comparison prints to the console.
 
-Provides:
-1. Basic comparison statistics (Product A vs Historical/CDEC)
-2. Detailed mismatch analysis with index values
-3. Visual plots comparing indices over time
-4. CDF comparison of Sac/SJ indices: Historical, Product A, Product B (10 chunks)
+Inputs
+------
+- reference/cdec_wyt.txt: CDEC index and year type per water year
+- <generated>/mod_hydrology/water_year_types/output/_1_calc_WYTs/Product_A/_SacWYT.csv,
+  _SJWYT.csv
+- <generated>/mod_hydrology/water_year_types/output/_1_calc_WYTs/Product_B/_SacWYT_n01.csv ...
+  _n10.csv, _SJWYT_n01.csv ... _n10.csv (--compare-cdf; a missing chunk is skipped)
 
-Inputs (auto-resolved via utils.paths):
-- reference/cdec_wyt.txt              -- Historical CDEC WYT index file
-- data/GENERATED/.../water_year_types/output/_1_calc_WYTs/Product_A/_SacWYT.csv
-- data/GENERATED/.../water_year_types/output/_1_calc_WYTs/Product_A/_SJWYT.csv
-- data/GENERATED/.../water_year_types/output/_1_calc_WYTs/Product_B/_SacWYT_n01..n10.csv
-- data/GENERATED/.../water_year_types/output/_1_calc_WYTs/Product_B/_SJWYT_n01..n10.csv
+Outputs
+-------
+<generated>/mod_hydrology/water_year_types/output/_2_compare_WYTs/:
+- wyt_index_comparison.png, wyt_index_difference.png (--compare-a)
+- wyt_index_cdf_comparison.png (--compare-cdf)
 
-Outputs:
-- data/GENERATED/.../water_year_types/output/_2_compare_WYTs/wyt_index_comparison.png
-- data/GENERATED/.../water_year_types/output/_2_compare_WYTs/wyt_index_difference.png
-- data/GENERATED/.../water_year_types/output/_2_compare_WYTs/wyt_index_cdf_comparison.png
+Dependencies
+------------
+utils.paths; matplotlib
 
-Examples
---------
-# Run all comparisons (default):
-    cd mod_hydrology/water_year_types && python _2_compare_wyts.py
-
-# Only Product A vs Historical comparison:
-    cd mod_hydrology/water_year_types && python _2_compare_wyts.py --compare-a
-
-# Only CDF distribution comparison (Hist + Product A + Product B):
-    cd mod_hydrology/water_year_types && python _2_compare_wyts.py --compare-cdf
-
-# Both:
-    cd mod_hydrology/water_year_types && python _2_compare_wyts.py --compare-a --compare-cdf
+Usage
+-----
+    python mod_hydrology/water_year_types/_2_compare_wyts.py                 # both comparisons
+    python mod_hydrology/water_year_types/_2_compare_wyts.py --compare-a
+    python mod_hydrology/water_year_types/_2_compare_wyts.py --compare-cdf
 """
 
 import sys
@@ -47,7 +44,8 @@ import matplotlib.pyplot as plt
 matplotlib.rcParams['font.size'] = 8
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_module_generated_dir
+from utils.paths import DELIVERY_WY, CLIMATE_SETS, get_module_generated_dir
+from utils.wgen_calendar import N_CHUNKS
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _wyt_gen = get_module_generated_dir("mod_hydrology/water_year_types")
@@ -55,9 +53,8 @@ _wyt_gen = get_module_generated_dir("mod_hydrology/water_year_types")
 # Directories
 INPUT_DIR = _SCRIPT_DIR / 'reference'
 OUTPUT_DIR = _wyt_gen / 'output' / '_2_compare_WYTs'
-PRODUCT_A_DIR = _wyt_gen / 'output' / '_1_calc_WYTs' / 'Product_A'
-PRODUCT_B_DIR = _wyt_gen / 'output' / '_1_calc_WYTs' / 'Product_B'
-N_CHUNKS = 10
+PRODUCT_A_DIR = _wyt_gen / 'output' / '_1_calc_WYTs' / CLIMATE_SETS['A']['name']
+PRODUCT_B_DIR = _wyt_gen / 'output' / '_1_calc_WYTs' / CLIMATE_SETS['B']['name']
 
 # WYT Thresholds (MAF)
 SAC_THRESH = {'c': 5.4, 'd': 6.5, 'bn': 7.8, 'an': 9.2}
@@ -386,11 +383,11 @@ def create_cdf_comparison(comparison):
     hist_sac = cdec_100['sac_index_hist'].dropna().values
     hist_sj = cdec_100['sj_index_hist'].dropna().values
 
-    # Product A (1972-2018)
+    # Product A (DELIVERY_WY)
     prod_a_sac_df = pd.read_csv(PRODUCT_A_DIR / '_SacWYT.csv')
     prod_a_sj_df = pd.read_csv(PRODUCT_A_DIR / '_SJWYT.csv')
-    pa_mask_sac = (prod_a_sac_df['water_year'] >= 1972) & (prod_a_sac_df['water_year'] <= 2018)
-    pa_mask_sj = (prod_a_sj_df['water_year'] >= 1972) & (prod_a_sj_df['water_year'] <= 2018)
+    pa_mask_sac = prod_a_sac_df['water_year'].between(*DELIVERY_WY)
+    pa_mask_sj = prod_a_sj_df['water_year'].between(*DELIVERY_WY)
     prod_a_sac_vals = prod_a_sac_df.loc[pa_mask_sac, 'index'].dropna().values
     prod_a_sj_vals = prod_a_sj_df.loc[pa_mask_sj, 'index'].dropna().values
     pa_n = len(prod_a_sac_vals)
@@ -442,7 +439,7 @@ def create_cdf_comparison(comparison):
         # Product A
         x, y = ecdf(pa_vals)
         ax.step(x, y, where="post", color="#ff7f0e", linewidth=1.5,
-                label=f"Product A (1972-2018)")
+                label="Product A ({}-{})".format(*DELIVERY_WY))
 
         # Threshold lines with labels inside plot at top-left of each line
         for label_t, val in thresholds.items():

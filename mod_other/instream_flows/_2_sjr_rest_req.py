@@ -1,27 +1,57 @@
 """
 SJR Restoration Flow Requirements
-==================================
-Reconstruct monthly REST_REQ_NP and REST_REQ_P from UNIMP_SJ unimpaired
-flow data, for historical comparison, Product A, and Product B.
+=================================
+Monthly San Joaquin River Restoration flow requirements REST_REQ_NP (non-pulse) and REST_REQ_P
+(pulse), Part C RELEASE-HYDROGRAPH (TAF), from unimpaired San Joaquin flow UNIMP_SJ.
+
+Method
+------
+- Restoration year RY runs Mar(RY) - Feb(RY+1). Its annual release follows the UNIMP_SJ total of
+  water year RY: two flat steps below 670 TAF, linear from 670 to 2500 TAF, flat from 2500 TAF.
+- The annual release interpolates between the alpha profiles (cfs in 12 periods) of
+  ALPHA_PROFILES, which give the monthly volumes.
+- REST_REQ_P is the April pulse, the Apr 16-30 rate over 16 days; REST_REQ_NP is the rest of
+  April and every other month.
+- Months whose restoration year has no complete water year of UNIMP_SJ take the CalSim3 baseline
+  values (Oct 1921 - Feb 1922 of each Product B chunk).
+
+Inputs
+------
+- <base>/CalSim3/__calsim_sv_default__.dss: UNIMP_SJ/FLOW-UNIMPAIRED (validation input) and
+  REST_REQ_NP, REST_REQ_P/RELEASE-HYDROGRAPH (validation actuals, month fill, figures)
+- Historical_Unsplit, Product A: UNIMP_SJ rows of the set's calsim_qmap_validation_TS.csv
+  (utils.paths.get_rim_inflow_outputs), the whole model run
+- Product B: UNIMP_SJ_qmo_n01.csv ... _n10.csv (qmap_postAdj; utils.paths.get_rim_inflow_outputs)
+
+Outputs
+-------
+Under <generated>/mod_other/instream_flows/output/:
+- _2_sjr_rest_req/actual_vs_reconstructed.csv (--product validation): baseline and reconstructed
+  REST_REQ_P and REST_REQ_NP from Oct 1921
+- _historical_unsplit_validation/, _product_a_validation/: _SJRRPreqPulse_<tag>_1922_2018.csv
+  and _SJRRPreqNonPulse_<tag>_1922_2018.csv, <tag> being historicalUnsplit or productA
+- figures/<historical_unsplit|product_a>/REST_REQ_NP.png, REST_REQ_P.png (April values): TS+CDF
+  vs the baseline, WY1922-2018
+- _product_b_final/_SJRRPreqPulse_productB_qmo_n01.csv ... _n10.csv and
+  _SJRRPreqNonPulse_productB_qmo_n01.csv ... _n10.csv
+
+Delivery and chunk CSVs: Part B, Part C, Year, Month, Value.
 
 Dependencies
 ------------
-- mod_hydrology/rim_inflow/_1_build_rim_inflow.py, files found through
-  utils.paths.get_rim_inflow_outputs:
-    Product A UNIMP_SJ is read from the CalSim-format validation CSV
-    ``_riminflow_productA_1972_2018.csv`` (filtered by Part B == UNIMP_SJ).
-    Product B UNIMP_SJ is read from per-chunk CSVs ``UNIMP_SJ_qmo_n*.csv``.
+utils.paths, utils.csv_io, utils.dss_io, utils.validation_plots, utils.wgen_calendar;
+pydsstools, matplotlib
 
 Usage
 -----
     python mod_other/instream_flows/_2_sjr_rest_req.py --product validation
+    python mod_other/instream_flows/_2_sjr_rest_req.py --product historical
     python mod_other/instream_flows/_2_sjr_rest_req.py --product A
     python mod_other/instream_flows/_2_sjr_rest_req.py --product B
 """
 from __future__ import annotations
 
 import math
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,8 +61,10 @@ import pandas as pd
 
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_base_dir, get_module_generated_dir, get_rim_inflow_outputs
-from utils.wgen_calendar import N_CHUNKS
+from utils.csv_io import write_delivery_csv
+from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+                         get_module_generated_dir, get_rim_inflow_outputs)
+from utils.wgen_calendar import N_CHUNKS, water_year, write_chunk_csvs
 from utils import dss_io
 
 # -----------------------------------------------------------------------------
@@ -41,13 +73,10 @@ from utils import dss_io
 DSS_FILE = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
 DEFAULT_DSS_READ_START = "1915-01-31"
 DEFAULT_DSS_READ_END = "2021-12-31"
-DEFAULT_PRODUCT_A = get_rim_inflow_outputs("A")["sv"]
 DEFAULT_PRODUCT_B_DIR = get_rim_inflow_outputs("B")["dir"]
 _gen = get_module_generated_dir("mod_other/instream_flows")
 DEFAULT_OUT_HIST = _gen / "output" / "_2_sjr_rest_req"
-DEFAULT_OUT_A = _gen / "output" / "_product_a_validation"
 DEFAULT_OUT_B = _gen / "output" / "_product_b_final"
-DEFAULT_OUT_FIG_A = _gen / "output" / "figures" / "product_a"
 
 #  Conversion Constants
 # -----------------------------------------------------------------------------
@@ -190,12 +219,8 @@ def read_calsim_monthly_pairs(
     if not requested:
         return {}
 
-    # Direct open (no junction; catalog_flag=True) + the shared faithful read
-    # loop in utils.dss_io. dss_io.read_monthly_series is a byte-equivalent
-    # copy of the prior inline loop: same "/*/*/*/*/1MON/*" catalog query,
-    # same case-insensitive (B, C) bucketing, same (D-part, path) sort,
-    # same -900 sentinel and end-of-month index shift, same master.update
-    # stitch onto a fixed month-end index.
+    # Direct open (no junction; catalog_flag=True); dss_io.read_monthly_series reads the
+    # requested (B, C) pairs onto a fixed month-end index.
     with dss_io.open_dss(str(dssfile), version=6, catalog_flag=True,
                          use_junction=False) as dss:
         return dss_io.read_monthly_series(
@@ -205,10 +230,6 @@ def read_calsim_monthly_pairs(
 # -----------------------------------------------------------------------------
 # Inflow input helpers
 # -----------------------------------------------------------------------------
-def water_year(dt: pd.Timestamp) -> int:
-    return int(dt.year + 1) if dt.month >= 10 else int(dt.year)
-
-
 def restoration_year_for_month(dt: pd.Timestamp) -> int:
     """
     Calendar month -> Restoration Year identifier.
@@ -222,8 +243,9 @@ def read_unimp_csv(path: str | Path) -> pd.Series:
     """Read UNIMP_SJ monthly flow from a rim-inflow output CSV.
 
     Supports two formats:
-    - Product A (CalSim format): columns ``Part B``, ``Year``, ``Month``, ``Value``
-    - Product B (qmap format):   columns ``CalSim``, ``Year``, ``Month``, ``qmap_postAdj``
+    - CalSim format: columns ``Part B``, ``Year``, ``Month``, ``Value``
+    - qmap format:   columns ``CalSim``, ``Year``, ``Month``, ``qmap_postAdj``
+      (the single-series tables and the Product B chunks)
     """
     path = Path(path)
     if not path.exists():
@@ -233,10 +255,8 @@ def read_unimp_csv(path: str | Path) -> pd.Series:
 
     # Detect format and normalise to common column names
     if "Part B" in df.columns:
-        # Product A CalSim format
         name_col, val_col = "Part B", "Value"
     elif "CalSim" in df.columns:
-        # Product B qmap format
         name_col, val_col = "CalSim", "qmap_postAdj"
     else:
         raise ValueError(
@@ -261,7 +281,7 @@ def read_unimp_csv(path: str | Path) -> pd.Series:
 
 def build_water_year_totals(monthly_unimp_sj: pd.Series) -> pd.Series:
     df = monthly_unimp_sj.rename("value").to_frame()
-    df["wy"] = [water_year(ts) for ts in df.index]
+    df["wy"] = water_year(df.index.year, df.index.month)
     grouped = df.groupby("wy")["value"]
     counts = grouped.count()
     wy_totals = grouped.sum().sort_index()
@@ -463,9 +483,10 @@ def get_default_calsim_rest_req(
 ) -> dict[str, pd.Series]:
     """Read default CalSim REST_REQ_NP and REST_REQ_P from DSS.
 
-    Used for leading-edge months (e.g. Oct 1971-Feb 1972 for Product A,
-    Oct 1921-Feb 1922 for Product B) where the input UNIMP_SJ data does
-    not cover a complete water year needed for reconstruction.
+    Used for leading-edge months (Oct 1921-Feb 1922 for Product B) where the
+    input UNIMP_SJ data does not cover a complete water year needed for
+    reconstruction. The single series start years before their first
+    delivered month.
     """
     series_map = read_calsim_monthly_pairs(
         dssfile,
@@ -556,17 +577,18 @@ def _fill_leading_edge(
     return np_series, p_series
 
 
-def plot_product_a_validation(
+def plot_single_validation(
     np_series: pd.Series,
     p_series: pd.Series,
     actual_rest_req: dict[str, pd.Series],
     figures_dir: Path,
+    label: str,
     pulse_bpart: str = "REST_REQ_P",
     nonpulse_bpart: str = "REST_REQ_NP",
-    plot_start: str | pd.Timestamp = "1971-10-01",
-    plot_end: str | pd.Timestamp = "2018-09-30",
+    plot_start: str | pd.Timestamp = f"{DELIVERY_WY[0] - 1}-10-01",
+    plot_end: str | pd.Timestamp = f"{DELIVERY_WY[1]}-09-30",
 ) -> list[Path]:
-    """Write the canonical TS+CDF validation figures for Product A.
+    """Write the canonical TS+CDF validation figures of a single series (``label``).
 
     One ``<part_b>.png`` per component comparing the reconstruction against
     the actual CalSim input, in the shared ``utils.validation_plots`` style.
@@ -596,7 +618,7 @@ def plot_product_a_validation(
         fig = plot_ts_cdf(
             series=[
                 Series("Historical", recon.index, actual.to_numpy(dtype=float)),
-                Series("Product A", recon.index, recon.to_numpy(dtype=float)),
+                Series(label, recon.index, recon.to_numpy(dtype=float)),
             ],
             title=title,
             unit="TAF",
@@ -611,41 +633,38 @@ def plot_product_a_validation(
     return written
 
 
-def run_product_a(
-    product_a_csv: Path,
-    outdir: Path,
+def run_single(
+    product: str,
     pulse_bpart: str,
     nonpulse_bpart: str,
     part_c: str,
     default_rest_req: dict[str, pd.Series] | None = None,
-    figures_dir: Path | None = None,
+    figures: bool = True,
 ) -> list[Path]:
-    inflow = read_unimp_csv(product_a_csv)
+    """Historical_Unsplit or Product A: reconstruct from the set's UNIMP_SJ and write the
+    delivery CSVs and figures."""
+    inflow = read_unimp_csv(get_rim_inflow_outputs(product)["ts"])
     recon = reconstruct_rest_req(inflow)
     np_series, p_series = _fill_leading_edge(
         inflow.index, recon, default_rest_req, pulse_bpart, nonpulse_bpart,
     )
-    outdir.mkdir(parents=True, exist_ok=True)
-    pulse_path = outdir / "_SJRRPreqPulse_productA_1972_2018.csv"
-    np_path = outdir / "_SJRRPreqNonPulse_productA_1972_2018.csv"
-    to_output_format(p_series, pulse_bpart, part_c).to_csv(pulse_path, index=False)
-    to_output_format(np_series, nonpulse_bpart, part_c).to_csv(np_path, index=False)
-    written = [pulse_path, np_path]
-    if figures_dir is not None and default_rest_req is not None:
+    outdir = delivery_dir(_gen / "output", product)
+    written = [
+        write_delivery_csv(to_output_format(p_series, pulse_bpart, part_c), outdir,
+                           "_SJRRPreqPulse", product),
+        write_delivery_csv(to_output_format(np_series, nonpulse_bpart, part_c), outdir,
+                           "_SJRRPreqNonPulse", product),
+    ]
+    if figures and default_rest_req is not None:
         written.extend(
-            plot_product_a_validation(
-                np_series, p_series, default_rest_req, figures_dir,
+            plot_single_validation(
+                np_series, p_series, default_rest_req,
+                _gen / "output" / "figures" / CLIMATE_SETS[product]["slug"],
+                CLIMATE_SETS[product]["label"],
                 pulse_bpart=pulse_bpart, nonpulse_bpart=nonpulse_bpart,
             )
         )
     return written
-
-
-def infer_b_suffix(path: Path) -> str:
-    match = re.search(r"_n(\d{2})\.csv$", path.name, flags=re.IGNORECASE)
-    if not match:
-        raise ValueError(f"Could not infer n## suffix from {path.name}")
-    return f"n{match.group(1)}"
 
 
 def run_product_b(
@@ -656,39 +675,33 @@ def run_product_b(
     part_c: str,
     default_rest_req: dict[str, pd.Series] | None = None,
 ) -> list[Path]:
-    if product_b_dir.is_file():
-        files = [product_b_dir]
-    else:
-        files = sorted(product_b_dir.glob("UNIMP_SJ_qmo_n*.csv"))
-        expected = [f"UNIMP_SJ_qmo_n{k:02d}.csv" for k in range(1, N_CHUNKS + 1)]
-        if [f.name for f in files] != expected:
-            raise FileNotFoundError(f"{product_b_dir}: expected {expected[0]} ... {expected[-1]}, "
-                                    f"found {[f.name for f in files] or 'none'}")
-
-    outdir.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
-    for f in files:
-        suffix = infer_b_suffix(f)
+    """Reconstruct each chunk ``UNIMP_SJ_qmo_n01.csv`` ... ``_n10.csv`` of ``product_b_dir`` and
+    write ``_SJRRPreq<Pulse|NonPulse>_productB_qmo_n01.csv`` ... ``_n10.csv`` to ``outdir``."""
+    pulse, nonpulse = [], []
+    for k in range(1, N_CHUNKS + 1):
+        f = product_b_dir / f"UNIMP_SJ_qmo_n{k:02d}.csv"
+        if not f.exists():
+            raise FileNotFoundError(f"{f} is missing; run "
+                                    "mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product B")
         inflow = read_unimp_csv(f)
         recon = reconstruct_rest_req(inflow)
         np_series, p_series = _fill_leading_edge(
             inflow.index, recon, default_rest_req, pulse_bpart, nonpulse_bpart,
         )
-        pulse_path = outdir / f"_SJRRPreqPulse_productB_qmo_{suffix}.csv"
-        np_path = outdir / f"_SJRRPreqNonPulse_productB_qmo_{suffix}.csv"
-        to_output_format(p_series, pulse_bpart, part_c).to_csv(pulse_path, index=False)
-        to_output_format(np_series, nonpulse_bpart, part_c).to_csv(np_path, index=False)
-        written.extend([pulse_path, np_path])
-    return written
+        pulse.append(to_output_format(p_series, pulse_bpart, part_c).assign(chunk=k))
+        nonpulse.append(to_output_format(np_series, nonpulse_bpart, part_c).assign(chunk=k))
+    return (write_chunk_csvs(pd.concat(pulse, ignore_index=True), outdir, "_SJRRPreqPulse_productB_qmo")
+            + write_chunk_csvs(pd.concat(nonpulse, ignore_index=True), outdir,
+                               "_SJRRPreqNonPulse_productB_qmo"))
 
 
 def main() -> None:
     import argparse
     ap = argparse.ArgumentParser(
         description="Reconstruct REST_REQ_NP and REST_REQ_P from UNIMP_SJ unimpaired flow.")
-    ap.add_argument("--product", choices=["validation", "A", "B"], required=True,
+    ap.add_argument("--product", choices=["validation", *CLIMATE_SETS], required=True,
                     help="Output to run: validation (historical-comparison CSV), "
-                         "A (Product A historical 1972-2018), or B (Product B 10 chunks).")
+                         "historical (Historical_Unsplit) or A (WY1922-2018), or B (10 chunks).")
     args = ap.parse_args()
 
     written: list[Path] = []
@@ -705,20 +718,18 @@ def main() -> None:
         )
     else:
         # Read default CalSim REST_REQ values once - used for leading-edge months
-        # (e.g. Oct 1971-Feb 1972, Oct 1921-Feb 1922) that lack complete WY data
-        # for reconstruction.
+        # (Product B's Oct 1921-Feb 1922) that lack complete WY data for
+        # reconstruction, and for the single-series plots.
         default_rest_req = get_default_calsim_rest_req(dssfile=DSS_FILE)
 
-        if args.product == "A":
+        if args.product in DELIVERY:
             written.extend(
-                run_product_a(
-                    product_a_csv=DEFAULT_PRODUCT_A,
-                    outdir=DEFAULT_OUT_A,
+                run_single(
+                    args.product,
                     pulse_bpart="REST_REQ_P",
                     nonpulse_bpart="REST_REQ_NP",
                     part_c="RELEASE-HYDROGRAPH",
                     default_rest_req=default_rest_req,
-                    figures_dir=DEFAULT_OUT_FIG_A,
                 )
             )
         else:

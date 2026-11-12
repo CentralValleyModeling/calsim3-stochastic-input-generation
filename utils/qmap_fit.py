@@ -1,7 +1,7 @@
 """
 Fit window and predictor sources of the quantile maps driven by the rim-inflow model
 ====================================================================================
-Shared by ``utils.qmap_product_a_from_pairs``, ``utils.qmap_product_b_from_pairs`` (the
+Shared by ``utils.qmap_single_from_pairs``, ``utils.qmap_product_b_from_pairs`` (the
 ``qmap_pairs.csv`` and hybrid-term pairs) and ``mod_hydrology/rim_inflow/_1_build_rim_inflow.py``.
 
 Every fit uses WY1950-2018 (``FIT_WY``). Each pair names its fit in a ``fit`` column:
@@ -17,6 +17,27 @@ Every fit uses WY1950-2018 (``FIT_WY``). Each pair names its fit in a ``fit`` co
 A predictor may be a sum of rim-inflow SVs, written ``I_DER001+I_DER004+I_SCOTF+I_SFD003``. It
 is summed on both sides: the CalSim3 series for a pass fit, the model's series for an absorb
 fit and for the series the map is applied to.
+
+- ``FITS``, ``FIT_WY``, ``FIT_START``, ``FIT_END``: the fit kinds and window.
+- ``read_fit_column``: the ``fit`` column of a pairs CSV, lower-cased; stops on a missing column
+  or a value other than pass or absorb.
+- ``predictor_parts``, ``predictor_label``, ``sum_parts``: the SVs of a ``+`` predictor, its
+  console label, and the sum of their series on common months.
+- ``read_historical_predictors``: the model's historical-unsplit series of the given SVs, read
+  only from a run at the configured pin (``utils.paths.require_pinned_run``).
+- ``training_basis``: the predictor series a pair is fitted on, by its fit.
+
+Inputs
+------
+- ``read_historical_predictors``: ``calsim_qmap_validation_TS.csv`` and ``run_manifest.json`` of
+  the historical rim-inflow SVs (``utils.paths.get_rim_inflow_outputs("historical")``)
+
+Usage
+-----
+    from utils.qmap_fit import predictor_parts, read_historical_predictors, training_basis
+    parts = predictor_parts(row["predictor_part_b"])
+    historical = read_historical_predictors(parts) if row["fit"] == "absorb" else {}
+    basis = training_basis(row["fit"], parts, row["predictor_part_c"], calsim3, historical)
 """
 from __future__ import annotations
 
@@ -33,8 +54,9 @@ FIT_END = f"{FIT_WY[1]}-09-30"
 
 
 def predictor_parts(part_b: str) -> list[str]:
-    """The rim-inflow SVs a predictor sums: ``"I_DER001+I_DER004"`` -> ``["I_DER001", "I_DER004"]``."""
-    return [p.strip() for p in str(part_b).split("+") if p.strip()]
+    """The rim-inflow SVs a predictor sums, upper-cased as every lookup of them matches:
+    ``"I_DER001+i_der004"`` -> ``["I_DER001", "I_DER004"]``."""
+    return [p.strip().upper() for p in str(part_b).split("+") if p.strip()]
 
 
 def predictor_label(part_b: str) -> str:
@@ -81,7 +103,8 @@ def read_historical_predictors(parts) -> dict[str, pd.Series]:
             "Run: python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product historical")
     require_pinned_run(out_files["dir"])
     ts = pd.read_csv(path)
-    ts = ts[ts["CalSim"].isin(set(parts))]
+    ts = ts.assign(CalSim=ts["CalSim"].str.upper())
+    ts = ts[ts["CalSim"].isin({p.upper() for p in parts})]
     out = {}
     for name, g in ts.groupby("CalSim"):
         dates = (pd.to_datetime(pd.DataFrame({"year": g["Year"], "month": g["Month"], "day": 1}))

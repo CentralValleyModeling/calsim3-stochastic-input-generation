@@ -1,48 +1,48 @@
-"""Pipeline script-convention gate.
+"""
+Pipeline Script Convention Check
+================================
+Checks the pipeline scripts against the repo's script convention; CI runs it on every push and
+pull request (.github/workflows/lint.yml). It checks the scripts of PRODUCT_A_SCRIPTS (the
+single-series and shared scripts) and PRODUCT_B_SCRIPTS, or the paths given; EXEMPT_SCRIPTS
+(diagnostics) are not checked.
 
-Single source of truth for the numbered-pipeline script convention,
-used both for a local pre-commit check and by CI
-(.github/workflows/lint.yml). For every script in the Product A and
-Product B pipelines it enforces five rules:
+Rules of each checked script:
 
-Per-file rules (run on every gated script):
+  1. ASCII only: no character above 0x7F.
+  2. No Jupyter cell markers (``# %%``, ``#%%``).
+  3. A module docstring with the ``===`` title underline.
+  4. pyflakes-clean.
+  5. No raw ``HecDss.Open``: DSS files open through ``utils.dss_io.open_dss``
+     (long-path junction, the 256-character Fortran path limit).
+  6. No hard-coded ``../data`` path: data locations come from utils.paths.
+  7. Every ``"reference" / "X.csv"`` the script names exists in its reference/ folder.
+  8. No deprecated pandas offset aliases in ``freq=`` or ``.resample(`` ('ME', 'YE',
+     'QE', 'YS-OCT', not 'M', 'A', 'AS-OCT'); a line marked ``# period-resample`` passes.
+  9. PBIAS as ``100 * sum(sim - obs) / sum(obs)``, never ``(obs - sim)``.
+ 10. No ``np.random.seed``: quantile-map determinism comes from
+     ``utils.quantile_mapping.QMAP_SEED``.
 
-  1. ASCII only         -- no byte >= 0x80 anywhere (CLAUDE.md hard rule).
-  2. No Jupyter cells   -- no ``# %%`` / ``#%%`` cell markers (scripts are
-                           CLI, not notebooks).
-  3. Header docstring   -- a module docstring containing the ``===``
-                           standardized title underline.
-  4. pyflakes-clean     -- no unused imports / undefined names, etc.
-  5. No raw HecDss.Open -- route DSS opens through ``utils.dss_io.open_dss``
-                           (handles Windows long-path junction + the
-                           256-char Fortran CNAME limit). Only
-                           ``utils/dss_io.py`` + ``utils/dss_pickle_builder.py``
-                           are sanctioned raw callers (neither is gated).
-  6. No hard-coded data paths -- resolve data locations via utils.paths
-                           helpers, never a literal ``../../data/``.
-  7. Reference CSVs exist -- any ``"reference" / "X.csv"`` a script names
-                           must exist on disk under the script's reference/.
-  8. No deprecated pandas freq aliases -- use the pandas 2.2 forms
-                           ('ME','YE','QE','YS-OCT', ...) not 'M'/'A'/'AS-OCT'.
-  9. PBIAS sign         -- PBIAS must be 100 * sum(sim - obs) / sum(obs)
-                           (positive = overestimation); reject (obs - sim).
- 10. No np.random.seed  -- QM determinism comes from the single QMAP_SEED
-                           in utils/quantile_mapping.py; do not re-seed.
+A run without paths also checks manifest drift: every numbered ``_N_*.py`` (or ``_Nb_*.py``)
+under mod_*/ and every ``*.py`` under postprocessing/ must be in one of the three lists, and
+every listed path under those roots must exist.
 
-Plus one cross-cutting check (only run during a full sweep):
+Inputs
+------
+- The scripts of PRODUCT_A_SCRIPTS and PRODUCT_B_SCRIPTS, or the paths given; the reference/
+  folder beside each
 
- 11. Manifest-drift cross-check -- every pipeline-shaped .py file on disk
-     (numbered ``_N_*.py`` under mod_*/, all ``*.py`` under postprocessing/)
-     must be listed in PRODUCT_A_SCRIPTS, PRODUCT_B_SCRIPTS, or
-     EXEMPT_SCRIPTS; conversely, no listed entry may be missing from disk.
+Outputs
+-------
+- A report on stdout; exit code 0 when every check passes, 1 otherwise
 
-Inputs       : the Product A + Product B script lists below
-               (or paths given as argv to check a subset; subset runs skip
-               the manifest-drift cross-check).
-Outputs      : a report on stdout; exit code 0 (clean) or 1 (violations).
-Dependencies : pyflakes (see environment.yml pip section).
-Usage        : python utils/check_scripts.py            # both lists + drift
-               python utils/check_scripts.py path ...   # subset (no drift)
+Dependencies
+------------
+Standard library; pyflakes, run as ``python -m pyflakes`` by the same interpreter
+
+Usage
+-----
+    python utils/check_scripts.py
+    python utils/check_scripts.py mod_hydrology/calsimhydro/_1_compile_precip.py
 """
 import ast
 import re
@@ -53,8 +53,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 
 # Canonical Product A pipeline (Product_A_Validation_Manifest.md
-# section A "End-to-end ordering"). Numbered pipeline scripts only -- shared
-# utils/ library modules are not CLI scripts and are exempt from rules 2-3.
+# section A "End-to-end ordering"). Numbered pipeline scripts only; utils/ library modules are
+# not CLI scripts and are not listed.
 PRODUCT_A_SCRIPTS = [
     "mod_reservoir/evaporation/_0_extract_reservoir_database.py",
     "mod_other/miscellaneous/_0_extract_others.py",
@@ -65,15 +65,16 @@ PRODUCT_A_SCRIPTS = [
     "mod_forcing/climate/_2_uhh_basin_averages.py",
     "mod_hydrology/calsimhydro/_1_compile_precip.py",
     "mod_hydrology/calsimhydro/_2_compile_et.py",
+    "mod_hydrology/calsimhydro/_2b_compile_pan_evap.py",
     "mod_hydrology/calsimhydro_ee/_1_compile_precip_EE.py",
     "mod_hydrology/delta_channel_depletion/_1_compile_precip_DETAW.py",
     "mod_hydrology/small_watersheds/_1_compile_precip_sws.py",
     "mod_hydrology/rim_inflow/_1_build_rim_inflow.py",
     "mod_hydrology/water_year_types/_1_calc_WYTs.py",
-    "mod_hydrology/calsimhydro/_3_postprocess_product_a.py",
-    "mod_hydrology/calsimhydro_ee/_2_postprocess_product_a.py",
-    "mod_hydrology/delta_channel_depletion/_2_postprocess_product_a.py",
-    "mod_hydrology/small_watersheds/_2_postprocess_product_a.py",
+    "mod_hydrology/calsimhydro/_3_postprocess_single.py",
+    "mod_hydrology/calsimhydro_ee/_2_postprocess_single.py",
+    "mod_hydrology/delta_channel_depletion/_2_postprocess_single.py",
+    "mod_hydrology/small_watersheds/_2_postprocess_single.py",
     "mod_hydrology/tulare_gw_terms/_1_wyt_monthlyavg.py",
     "mod_reservoir/evaporation/_2_run_reservoir_evap.py",
     "mod_reservoir/storage_curves/_1_wyt_index_curves.py",
@@ -92,7 +93,7 @@ PRODUCT_A_SCRIPTS = [
     "mod_other/upper_watershed/_4_pge_wy_allocation.py",
     "mod_other/upper_watershed/_5_dnp_evaporation.py",
     "mod_other/closure_terms/_1_ct_calculation.py",
-    "postprocessing/sv_compile/product_a_historical_validation.py",
+    "postprocessing/sv_compile/single_series_compilation.py",
     "postprocessing/calsim_runs/_productA_pickle_builder.py",
     "postprocessing/calsim_runs/_productA_postproc.py",
     "postprocessing/calsim_runs/_historical_modified_pickle_builder.py",
@@ -120,9 +121,8 @@ PRODUCT_B_SCRIPTS = [
 
 
 # Diagnostic / exploration / validation scripts tracked in the repo but NOT
-# part of either pipeline. Exempt from the convention checks (rules 1-4) and
-# accepted as "known" by the manifest-drift cross-check (rule 5) so they
-# don't trip the on-disk-but-unlisted detector.
+# part of either pipeline. Not checked against the rules; listed so that the manifest-drift
+# check knows them.
 EXEMPT_SCRIPTS = [
     "mod_hydrology/calsimhydro/_0_compare_et_cshydro_vic.py",       # diagnostic
     "mod_hydrology/rim_inflow/_0_stochastic_inflow_explore.py",     # exploration

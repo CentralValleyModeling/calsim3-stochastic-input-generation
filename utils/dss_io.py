@@ -1,41 +1,45 @@
 """
-Shared HEC-DSS I/O helpers
-==========================
-Centralizes the DSS-access boilerplate that was copy-pasted across the
-pipeline: the Windows long-path directory-junction lifecycle, the
-``HecDss.Open(..., catalog_flag=True)`` coupling, the start-of-period to
-end-of-month timestamp shift, the ``<= -900`` missing-value sentinel, and the
-``\\?\`` long-path-aware ``makedirs``.
+HEC-DSS Access Helpers
+======================
+The pipeline's route to DSS files: ``open_dss`` and two monthly readers that turn a DSS catalog
+into pandas series.
 
-pydsstools version coupling
----------------------------
-This module passes ``catalog_flag=True`` to ``HecDss.Open`` and uses
-``getPathnameList``.  Both require **pydsstools < 3** (pinned in
-``environment.yml``): pydsstools 3.0 made ``HecDss.Open`` reject
-``catalog_flag`` and removed ``getPathnameList``.  Keep the pin; do not
-"upgrade" this module to the 3.x API without migrating every call site.
+- ``open_dss(dss_path, version=6, catalog_flag=True, use_junction=None, **open_kwargs)``:
+  context manager over ``HecDss.Open``. A path longer than 200 characters (``needs_junction``;
+  the HEC-DSS Fortran library takes 256) opens through a directory junction
+  ``_dss_link_<pid>_<n>`` under the repo root, removed on exit; ``create_junction`` also removes
+  the junctions of processes no longer running. ``create_junction`` and ``remove_junction``
+  serve callers that keep one junction over many opens.
+- ``read_monthly_series(dss, requested, dss_read_start, dss_read_end)``: a dict of month-end
+  Series keyed by upper-cased (Part B, Part C), each on a fixed month-end index over the read
+  window; catalog ``/*/*/*/*/1MON/*``, records in D-part then path order; only keys with a value.
+  ``utils.qmap_single_from_pairs``, ``utils.wyt_monthlyavg_framework`` and the rim-inflow
+  builder read through it.
+- ``read_monthly_frame(dss, excel_partcs)``: a wide frame, one column per ``"B/C"`` key (Part C
+  case kept) of ``excel_partcs``, or of every monthly record when none matches; catalog
+  ``/*/*/*/*/1MON/*/``, records in D-part order. The CalSimHydro and CalSimHydroEE
+  postprocessors read through it.
+- ``eom_index`` (pydsstools start-of-period times to month ends), ``apply_sentinel`` (values
+  <= -900 to NaN), ``list_monthly_paths``, ``safe_makedirs`` (``os.makedirs`` with the Windows long-path
+  prefix stripped).
 
-Behavior-preservation note
---------------------------
-``read_monthly_series`` and ``read_monthly_frame`` are *faithful copies* of two
-pre-existing, deliberately different read loops:
+The two readers differ in key form, catalog pattern and record order, and each caller depends on
+its own form, so they stay separate.
 
-- ``read_monthly_series`` reproduces
-  ``utils/qmap_product_a_from_pairs.read_calsim_monthly_pairs`` exactly
-  (tuple ``(B_upper, C_upper)`` keys, pattern ``/*/*/*/*/1MON/*``, master
-  series reindexed onto a fixed month-end range, sort by D-part then path).
-- ``read_monthly_frame`` reproduces
-  ``mod_hydrology/calsimhydro/_3_postprocess_product_a._read_dss`` exactly
-  (string ``"B/C"`` keys with C-part case preserved, pattern
-  ``/*/*/*/*/1MON/*/`` with trailing slash, inventory filter with all-paths
-  fallback, sort by D-part only, wide DataFrame output).
+``catalog_flag`` and ``getPathnameList`` exist only in pydsstools 2.x; ``environment.yml`` pins
+``pydsstools<3``.
 
-They are intentionally NOT unified -- the differences are semantic and there
-are no tests to catch a regression.  Each caller keeps its exact prior
-contract.
+Usage
+-----
+    from utils import dss_io
+    with dss_io.open_dss(dss_path) as dss:
+        series = dss_io.read_monthly_series(dss, {("I_SHSTA", "FLOW-INFLOW")},
+                                            "1921-10-31", "2021-09-30")
 """
 from __future__ import annotations
 
+import ctypes
+import itertools
 import os
 import subprocess
 from contextlib import contextmanager
@@ -46,15 +50,17 @@ import pandas as pd
 from pydsstools.heclib.dss import HecDss
 
 # -- Windows long-path junction ------------------------------------------------
-# The Fortran HEC-DSS library inside pydsstools limits path names to 256 chars.
-# The data directory lives on OneDrive with a very long path, so for long paths
-# we create a temporary Windows directory junction under the repo root to
-# shorten it.  _DSS_LINK and _PATH_LIMIT are kept identical to the values that
-# were duplicated in the postprocessors and the sv_compile compiler.
+# The Fortran HEC-DSS library inside pydsstools limits path names to 256 chars,
+# and the data directory lives on OneDrive with a very long path, so a long path
+# is opened through a temporary directory junction under the repo root. Every
+# junction has its own name, _dss_link_<pid>_<n>, so runs in parallel and nested
+# opens in one run never re-point each other's link. create_junction removes the
+# junctions of processes that are no longer running (a killed run leaves its own).
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_DSS_LINK = _REPO_ROOT / "_dss_link"
+_LINK_PREFIX = "_dss_link_"
 _PATH_LIMIT = 200  # conservative limit vs Fortran's 256-char CNAME
+_link_numbers = itertools.count(1)
 
 
 def needs_junction(dss_path) -> bool:
@@ -62,26 +68,56 @@ def needs_junction(dss_path) -> bool:
     return len(str(dss_path)) > _PATH_LIMIT
 
 
-def create_junction(target_dir):
-    """Create (or re-create) a directory junction at _DSS_LINK -> target_dir."""
+def _process_running(pid: int) -> bool:
+    """True if process ``pid`` exists (a running process may refuse the query)."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() == 5             # ERROR_ACCESS_DENIED
+    try:
+        code = ctypes.c_ulong()
+        kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        return code.value == 259                        # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _unlink(link) -> None:
+    """Remove a junction; rmdir leaves the target's contents alone."""
+    subprocess.run(["cmd", "/c", "rmdir", str(link)], capture_output=True)
+
+
+def _remove_orphan_junctions() -> None:
+    """Remove the junctions of processes that are no longer running."""
+    for link in _REPO_ROOT.glob(f"{_LINK_PREFIX}*"):
+        pid = link.name[len(_LINK_PREFIX):].split("_")[0]
+        if pid.isdigit() and int(pid) != os.getpid() and not _process_running(int(pid)):
+            _unlink(link)
+
+
+def create_junction(target_dir) -> Path:
+    """Create a new directory junction under the repo root to ``target_dir`` and return
+    its path; remove it with :func:`remove_junction`."""
     target_str = str(target_dir)
     if target_str.startswith("\\\\?\\"):
         target_str = target_str[4:]  # mklink /J requires a plain path, not \\?\ prefix
-    # Use os.path.lexists so we also catch broken junctions (Path.exists follows
-    # the reparse point and returns False if the target is gone, which would
-    # leak a stale link and break the next mklink).
-    if os.path.lexists(str(_DSS_LINK)):
-        subprocess.run(["cmd", "/c", "rmdir", str(_DSS_LINK)], capture_output=True)
+    _remove_orphan_junctions()
+    link = _REPO_ROOT / f"{_LINK_PREFIX}{os.getpid()}_{next(_link_numbers)}"
+    # A dead process with this pid may have left the name behind, possibly broken:
+    # os.path.lexists sees a broken junction, Path.exists does not.
+    if os.path.lexists(str(link)):
+        _unlink(link)
     subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(_DSS_LINK), target_str],
+        ["cmd", "/c", "mklink", "/J", str(link), target_str],
         check=True, capture_output=True,
     )
+    return link
 
 
-def remove_junction():
-    """Remove the _DSS_LINK junction (does not affect target directory)."""
-    if os.path.lexists(str(_DSS_LINK)):
-        subprocess.run(["cmd", "/c", "rmdir", str(_DSS_LINK)], capture_output=True)
+def remove_junction(link) -> None:
+    """Remove a junction made by :func:`create_junction` (its target is untouched)."""
+    if os.path.lexists(str(link)):
+        _unlink(link)
 
 
 @contextmanager
@@ -102,9 +138,8 @@ def open_dss(dss_path, *, version=6, catalog_flag=True, use_junction=None,
         must pass ``catalog_flag=False`` to preserve their exact prior call.
     use_junction : bool or None
         ``None`` (default) decides automatically via :func:`needs_junction`.
-        Pass ``False`` to force a direct open (preserves the qmap engine's
-        historical behavior of opening the ``\\?\``-prefixed path directly),
-        or ``True`` to force a junction.
+        Pass ``False`` to open the path directly, or ``True`` to force a
+        junction.
     **open_kwargs
         Any additional keyword arguments are forwarded verbatim to
         ``HecDss.Open`` (e.g. ``window=(start, end)`` to pre-restrict a read
@@ -120,8 +155,8 @@ def open_dss(dss_path, *, version=6, catalog_flag=True, use_junction=None,
         use_junction = needs_junction(dss_path)
 
     if use_junction:
-        create_junction(dss_path.parent)
-        work_path = str(_DSS_LINK / dss_path.name)
+        link = create_junction(dss_path.parent)
+        work_path = str(link / dss_path.name)
     else:
         work_path = str(dss_path)
 
@@ -131,7 +166,7 @@ def open_dss(dss_path, *, version=6, catalog_flag=True, use_junction=None,
             yield dss
     finally:
         if use_junction:
-            remove_junction()
+            remove_junction(link)
 
 
 # -- Timestamp / sentinel helpers ---------------------------------------------
@@ -160,7 +195,7 @@ def _date_range_me(start, end=None, **kwargs) -> pd.DatetimeIndex:
 # -- Filesystem helper --------------------------------------------------------
 
 def safe_makedirs(path):
-    """Create directories, stripping the ``\\?\`` long-path prefix first.
+    r"""Create directories, stripping the ``\\?\`` long-path prefix first.
 
     On Python 3.8 + Windows, ``os.makedirs`` cannot resolve the root of a
     ``\\?\X:\`` path, causing infinite recursion.  Stripping the prefix
@@ -186,7 +221,12 @@ def list_monthly_paths(dss, pattern="/*/*/*/*/1MON/*"):
 # -- Reader variant A: qmap engine (dict of month-end Series) -----------------
 
 def read_monthly_series(dss, requested, dss_read_start, dss_read_end):
-    """Faithful copy of ``read_calsim_monthly_pairs``'s read loop.
+    """Monthly series of the requested (Part B, Part C) keys, matched upper-cased.
+
+    Every ``1MON`` record of a key is read in D-part, then pathname order onto one month-end
+    index, a later record overwriting the months it holds; values <= -900 become NaN. Callers:
+    ``utils.qmap_product_b_from_pairs.read_calsim_monthly_pairs``, ``utils.qmap_single_from_pairs``,
+    ``utils.wyt_monthlyavg_framework`` and the rim-inflow builder.
 
     Parameters
     ----------
@@ -237,7 +277,7 @@ def read_monthly_series(dss, requested, dss_read_start, dss_read_end):
 # -- Reader variant B: calsimhydro postprocessor (wide DataFrame) -------------
 
 def read_monthly_frame(dss, excel_partcs):
-    """Faithful copy of ``_3_postprocess_product_a._read_dss``'s read loop.
+    """Monthly series of an open DSS as a wide DataFrame (one column per inventory SV).
 
     Parameters
     ----------

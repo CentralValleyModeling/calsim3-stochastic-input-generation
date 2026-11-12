@@ -1,28 +1,52 @@
-"""Diagnose n03/n07 SJR cycle 14 infeasibility: extreme low-flow failure at Jul 1922.
+"""
+Chunks n03 and n07 Low-Flow Infeasibility Diagnostics, July 1922
+================================================================
+Compares the SJR SVs of the chunks that fail with those that pass, prints the inputs of
+Product B chunks n03 and n07 around their WRIMS failure at July 1922, cycle 14 (sjrbase,
+"Linear relaxation not feasible"), against the CalSim 3 historical SVs, and plots the
+Mokelumne and Pardee inflows of WY1922-1923. Diagnostic; not part of the pipeline.
 
+Constraints in the WRIMS error log:
 
-Error summary (from error_screenshots/)
-----------------------------------------
-n03 -- 1922_07_c14 Solve_c__ infeasible (Linear relaxation not feasible)
-  Two constraint groups:
-  1. Mokelumne allocation (mok ws.wresl):
-     - :232  setannalloc60n_na5adjusteddv = -4.8116
-     - :235  set_d_mok050_60n_na5 < -8.6777  (negative delivery upper bound)
-     - :236  set_d_mok039_60n_na5 < -0.6675
-     - :237  set_d_mok033_60n_na5 < -4.0051
-  2. Bear Creek / Deadman Creek seepage (constraints-seepage sjreast init.wresl):
-     - :128-131  setnegsg105_bck040_15 .. setnegsg108_bck024_15  (surplus_set*)
-     - :166-171  setnegsg93_ded044_13 .. setnegsg98_ded019_13   (surplus_set*)
-     Also: merced ops.wresl:611  setd_bck006_esc004_wr_2
-       d_bck006_esc004_wr - sg105..sg111_bck*_15 < 0
+- n03, Mokelumne allocation (mok ws.wresl): :232 setannalloc60n_na5adjusteddv = -4.8116;
+  negative delivery bounds :235 set_d_mok050_60n_na5 < -8.6777, :236 set_d_mok039_60n_na5
+  < -0.6675, :237 set_d_mok033_60n_na5 < -4.0051.
+- n03, Bear Creek and Deadman Creek seepage (constraints-seepage sjreast init.wresl):
+  :128-131 setnegsg105_bck040_15 .. setnegsg108_bck024_15 and :166-171
+  setnegsg93_ded044_13 .. setnegsg98_ded019_13 (surplus_set*); merced ops.wresl:611
+  setd_bck006_esc004_wr_2, d_bck006_esc004_wr - sg105..sg111_bck*_15 < 0.
+- n07, Mokelumne allocation only: :232 = -4.9599, :235 < -8.8135, :236 < -0.6780,
+  :237 < -4.0678.
 
-n07 -- 1922_07_c14 Solve_c__ infeasible (Linear relaxation not feasible)
-  Mokelumne allocation only (mok ws.wresl):
-     - :232  setannalloc60n_na5adjusteddv = -4.9599
-     - :235  set_d_mok050_60n_na5 < -8.8135
-     - :236  set_d_mok039_60n_na5 < -0.6780
-     - :237  set_d_mok033_60n_na5 < -4.0678
-  (No seepage group -- only the Mokelumne constraints fire for n07.)
+Sections printed: (1) failing chunks (n01, n03-n07) against passing chunks (n02, n08-n10)
+over all months of the SJR-related SVs, the SVs of the error constraints and the annual
+inflow statistics per chunk; (2) n03 and n07 against n02 and n08 at July 1922; (3) the
+Mokelumne SVs of n03, n07 and n02 from October 1921 to July 1922; (4) every chunk at July
+1922, and n03 against n02;
+(5) the WY1922 totals of n03 and n07 and their percentiles; (6) May-July drought severity
+against the historical record; (6b) the percentiles of the report's tables, from n03 and
+n07 values written into the script; (7) the figure.
+
+Inputs
+------
+- <generated>/postprocessing/sv_compile/product_b_compilation/_product_b_compiled_sv/
+  ProductB_SV_n01.csv ... _n10.csv
+- <generated>/postprocessing/sv_compile/product_b_compilation/compiled_input_files/rim_inflow/
+  <SV>_qmo_n01.csv ... _n10.csv
+- <base>/CalSim3/__calsim_sv_default__.dss
+
+Outputs
+-------
+- Tables on stdout
+- postprocessing/calsim_runs/infeasibilities/fig1_mok_parde_traces_wy1922.png
+
+Dependencies
+------------
+utils.dss_io, utils.paths, utils.wgen_calendar; numpy, pandas, matplotlib, pydsstools
+
+Usage
+-----
+    python postprocessing/calsim_runs/infeasibilities/n3_n7.py
 """
 # %% Imports and paths
 import sys
@@ -30,10 +54,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pydsstools.heclib.dss import HecDss
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from utils import dss_io
 from utils.paths import get_base_dir, get_generated_dir
+from utils.wgen_calendar import water_year
 COMPILED = (get_generated_dir() / "postprocessing" / "sv_compile"
             / "product_b_compilation" / "_product_b_compiled_sv")
 RIM_DIR = (get_generated_dir() / "postprocessing" / "sv_compile"
@@ -45,7 +70,7 @@ OUT_DIR = Path(__file__).resolve().parent
 def load_calsim_hist(wanted_vars):
     """Read monthly inflows from CalSim default DSS (WY1922-WY2021)."""
     full_idx = pd.date_range("1921-01-31", "2021-12-31", freq="ME")
-    with HecDss.Open(str(DSS_PATH), version=6, catalog_flag=True) as fid:
+    with dss_io.open_dss(DSS_PATH) as fid:
         paths = fid.getPathnameList("/*/*/*/*/1MON/*")
         buckets = {}
         for p in paths:
@@ -149,7 +174,7 @@ if not err_cmp.empty:
 # Per-chunk annual inflow stats
 print("\nPer-chunk SJR inflow annual stats:")
 inflow_df = big[big['Part B'].isin(SJR_INFLOW_VARS)].copy()
-inflow_df['WY'] = inflow_df['Year'] + (inflow_df['Month'] >= 10).astype(int)
+inflow_df['WY'] = water_year(inflow_df['Year'], inflow_df['Month'])
 wy_sums = inflow_df.groupby(['Part B', 'chunk', 'status', 'WY'])['Value'].sum().reset_index()
 chunk_stats = wy_sums.groupby(['Part B', 'chunk', 'status'])['Value'].agg(
     ann_min='min', ann_max='max', ann_mean='mean'
@@ -260,7 +285,7 @@ print("=" * 80)
 
 for chunk_id in [3, 7]:
     df_c = big[big['chunk'] == chunk_id].copy()
-    df_c['WY'] = df_c['Year'] + (df_c['Month'] >= 10).astype(int)
+    df_c['WY'] = water_year(df_c['Year'], df_c['Month'])
     wy_data = df_c[df_c['WY'] == FAIL_YEAR]
 
     print(f"\n--- n{chunk_id:02d}: WY {FAIL_YEAR} ---")
@@ -289,7 +314,7 @@ hist = load_calsim_hist(SJR_INFLOW_VARS + ['I_BCK040', 'I_DED044'])
 hist['date'] = pd.to_datetime(hist['date'])
 hist['Year'] = hist['date'].dt.year
 hist['Month'] = hist['date'].dt.month
-hist['WY'] = hist['Year'] + (hist['Month'] >= 10).astype(int)
+hist['WY'] = water_year(hist['Year'], hist['Month'])
 hist = hist.dropna(subset=['I_MLRTN'])
 
 # Historical May-Jul averages by WY
@@ -309,7 +334,7 @@ for var in SJR_INFLOW_VARS:
 # n03 and n07 May-Jul WY1922
 for chunk_id in [3, 7]:
     df_c = big[big['chunk'] == chunk_id].copy()
-    df_c['WY'] = df_c['Year'] + (df_c['Month'] >= 10).astype(int)
+    df_c['WY'] = water_year(df_c['Year'], df_c['Month'])
     mjj = df_c[(df_c['WY'] == FAIL_YEAR) & (df_c['Month'].isin([5, 6, 7]))]
     print(f"\nn{chunk_id:02d} May-Jul WY{FAIL_YEAR}:")
     total = 0.0
@@ -401,7 +426,7 @@ for v in SJR_INFLOW_VARS:
         all_wy_avgs = []
         for i in range(1, 11):
             df = pd.read_csv(RIM_DIR / f"{v}_qmo_n{i:02d}.csv")
-            df['WY'] = df['Year'] + (df['Month'] >= 10).astype(int)
+            df['WY'] = water_year(df['Year'], df['Month'])
             mjj = df[df['Month'].isin([5, 6, 7])]
             wy_avg = mjj.groupby('WY')['qmap_postAdj'].mean()
             all_wy_avgs.extend(wy_avg.tolist())

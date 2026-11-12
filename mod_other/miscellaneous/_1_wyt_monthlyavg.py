@@ -1,40 +1,45 @@
 """
 Miscellaneous Terms - WYT Monthly-Average Reconstruction
 ========================================================
-Runner that defines the miscellaneous term specs, calls the shared WYT
-monthly-average framework, and writes the Product A / Product B outputs.
+Each term of reference/wyt_avg_terms.csv as its CalSim3 baseline mean by water year type
+(W/AN/BN/D/C) and month, applied to the Sacramento or San Joaquin year types of the climate set
+(utils.wyt_monthlyavg_framework). Every run also writes the pattern and its check on the CalSim3
+year types.
 
-It also builds the rim-inflow SV I_JBP006 (James Bypass inflow) as a San
-Joaquin year-type average: the year types come from the rim inflows, so
-mod_hydrology/rim_inflow cannot build it itself.
+The terms include the rim-inflow SV I_JBP006 (James Bypass inflow): the San Joaquin year types it
+needs come from the rim inflows, so mod_hydrology/rim_inflow cannot build it.
 
 Inputs
 ------
-- CalSim baseline DSS (historical term series)
-- reference/wyt_avg_terms.csv (term specs + WYT basin per term)
-- water_year_types WYT indices (Product A / Product B)
+- reference/wyt_avg_terms.csv: term_part_b, term_part_c, basin_wyt (sac or sj)
+- <base>/CalSim3/__calsim_sv_default__.dss: the terms, Oct 1921 - Sep 2021
+- mod_hydrology/water_year_types/reference/_Historical_SacWYT.csv, _Historical_SJWYT.csv
+- <generated>/mod_hydrology/water_year_types/output/_1_calc_WYTs/<set name>/: _SacWYT.csv and
+  _SJWYT.csv, or _SacWYT_n01.csv ... _n10.csv and _SJWYT_n01.csv ... _n10.csv for Product_B
 
 Outputs
 -------
-- <generated>/output/_1_wyt_monthlyavg/monthly_avg_historical/
-    pattern CSV and actual-vs-reconstructed CSV
-- <generated>/output/_1_wyt_monthlyavg/figures/historical/
-    TS+CDF and monthly error box per term (historical method check)
-- <generated>/output/_1_wyt_monthlyavg/figures/product_a/
-    TS+CDF and monthly error box per term (--product A)
-- <generated>/output/_product_a_validation/
-    final Product A SV CSVs (--product A)
-- <generated>/output/_product_b_final/
-    final Product B per-chunk SV CSVs (--product B)
+Under <generated>/mod_other/miscellaneous/output/:
+- _1_wyt_monthlyavg/monthly_avg_historical/miscellaneous_pattern_by_WYT_month.csv and
+  miscellaneous_actual_vs_reconstructed.csv
+- _1_wyt_monthlyavg/figures/historical/<Part B>.png and <Part B>_monthly_error.png: baseline vs
+  the reconstruction on the CalSim3 year types, WY1922-2018
+- _1_wyt_monthlyavg/figures/<historical_unsplit|product_a>/<Part B>.png and
+  <Part B>_monthly_error.png: the set vs the baseline, WY1922-2018
+- _historical_unsplit_validation/<Part B>_historicalUnsplit_1922_2018.csv,
+  _product_a_validation/<Part B>_productA_1922_2018.csv
+- _product_b_final/<Part B>_product_b_n01.csv ... _n10.csv (--product B)
+
+Delivery and chunk CSVs: Part B, Part C, Year, Month, Value.
 
 Dependencies
 ------------
-- utils/wyt_monthlyavg_framework.py  (WYT reconstruction engine)
-- utils/validation_plots.py          (TS+CDF and monthly box helpers; transitive)
-- utils/paths.py                     (data-dir resolution)
+utils.paths, utils.csv_io, utils.wgen_calendar, utils.wyt_monthlyavg_framework (utils.dss_io,
+utils.validation_plots); pydsstools
 
 Usage
 -----
+    python mod_other/miscellaneous/_1_wyt_monthlyavg.py --product historical
     python mod_other/miscellaneous/_1_wyt_monthlyavg.py --product A
     python mod_other/miscellaneous/_1_wyt_monthlyavg.py --product B
 """
@@ -45,12 +50,13 @@ import argparse
 from pathlib import Path
 import sys
 
-import pandas as pd
 
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_base_dir, get_module_generated_dir
-from utils.wyt_monthlyavg_framework import compute_wyt_pattern, compute_product_targets, plot_wyt_hist_validation, plot_actual_vs_recon_validation, water_year
+from utils.paths import CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
+from utils.csv_io import write_delivery_csv
+from utils.wgen_calendar import write_chunk_csvs
+from utils.wyt_monthlyavg_framework import compute_wyt_pattern, compute_product_targets, product_b_target_table, plot_wyt_hist_validation, plot_actual_vs_recon_validation, target_sv
 
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -62,65 +68,32 @@ _wyt_gen = get_module_generated_dir("mod_hydrology/water_year_types")
 dss_file = str(get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss")
 terms_csv = str(_SCRIPT_DIR / "reference" / "wyt_avg_terms.csv")
 
-# Historical DSS date window used to build the monthly index.
 DSS_READ_START = "1921-10-31"
 DSS_READ_END = "2021-09-30"
 
-# Output prefix for filenames.
+# Prefix of the historical pattern files
 OUTPUT_PREFIX = "miscellaneous"
 
-# The term spec CSV now controls the WYT basin for each term.
-# Required columns in wyt_avg_terms.csv:
-#   - term_part_b
-#   - term_part_c
-#   - basin_wyt    (sj or sac; can vary by term)
-
-_WYT_INPUT_DIRS = {"A": "Product_A", "B": "Product_B"}
-
-# Where the historical WYT CSVs live
 wyt_hist_dir = str(_REPO_DIR / "mod_hydrology" / "water_year_types" / "reference")
 
 # -- RESULTS ROOT ------------------------------------------------------
 BASE_RESULTS_DIR = _gen / "output"/"_1_wyt_monthlyavg"
-PRODUCT_A_DIR = _gen / "output" / "_product_a_validation"
 PRODUCT_B_DIR = _gen / "output" / "_product_b_final"
-
-
-def _to_sv_format(df: pd.DataFrame) -> pd.DataFrame:
-    """Convert framework long-format target to Part B,Part C,Year,Month,Value."""
-    out = pd.DataFrame({
-        "Part B": df["part_b"],
-        "Part C": df["part_c"],
-        "Year": df["date"].dt.year,
-        "Month": df["date"].dt.month,
-        "Value": df["wyt_monthly_avg"],
-    })
-    return out
 
 
 def _write_targets(product_key: str, prefix: str, targets) -> None:
     """Write final SV-format CSVs (Part B, Part C, Year, Month, Value)."""
-    print(f"\nProduct {product_key} targets:")
+    print(f"\n{CLIMATE_SETS[product_key]['name']} targets:")
 
     if product_key == "B":
-        PRODUCT_B_DIR.mkdir(parents=True, exist_ok=True)
-        for name, df in targets.items():
-            sv = _to_sv_format(df)
-            tag = name.replace("product_b_", "")
-            for part_b, grp in sv.groupby("Part B"):
-                out = PRODUCT_B_DIR / f"{part_b}_product_b_{tag}.csv"
-                grp.to_csv(out, index=False)
+        for part_b, grp in product_b_target_table(targets).groupby("Part B"):
+            for out in write_chunk_csvs(grp, PRODUCT_B_DIR, f"{part_b}_product_b"):
                 print(f"  - {out}")
 
-    elif product_key == "A":
-        PRODUCT_A_DIR.mkdir(parents=True, exist_ok=True)
+    else:
         for name, df in targets.items():
-            sv = _to_sv_format(df)
-            wy_min = int(df["date"].apply(water_year).min())
-            wy_max = int(df["date"].apply(water_year).max())
-            for part_b, grp in sv.groupby("Part B"):
-                out = PRODUCT_A_DIR / f"{part_b}_product_a_{wy_min}_{wy_max}.csv"
-                grp.to_csv(out, index=False)
+            for part_b, grp in target_sv(df).groupby("Part B"):
+                out = write_delivery_csv(grp, delivery_dir(_gen / "output", product_key), part_b, product_key)
                 print(f"  - {out}")
 
 
@@ -128,14 +101,13 @@ def _write_targets(product_key: str, prefix: str, targets) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(
         description="Miscellaneous terms via WYT monthly-average reconstruction.")
-    ap.add_argument("--product", choices=["A", "B"], required=True,
-                    help='Product to generate: A (historical 1921-2018) or B (stochastic 1000-yr chunks).')
+    ap.add_argument("--product", choices=list(CLIMATE_SETS), required=True,
+                    help='Climate set: historical (Historical_Unsplit), A or B')
     args = ap.parse_args()
 
     prefix = OUTPUT_PREFIX.strip() if OUTPUT_PREFIX else Path(terms_csv).stem
     products = [args.product]
 
-    # Read DSS and compute pattern once
     print("Reading DSS and computing historical pattern...")
     pattern_df, hist_cmp_df, pat_wide, term_specs = compute_wyt_pattern(
         term_specs_csv=terms_csv,
@@ -148,7 +120,7 @@ def main() -> None:
     basin_tags = sorted({spec.wyt_tag for spec in term_specs})
     print(f"Using basin_wyt values from CSV: {', '.join(basin_tags)}")
 
-    # Write historical outputs (same for all products)
+    # Historical outputs, the same for every climate set
     hist_dir = BASE_RESULTS_DIR / "monthly_avg_historical"
     hist_dir.mkdir(parents=True, exist_ok=True)
 
@@ -166,11 +138,10 @@ def main() -> None:
     print(f"  - {hist_cmp_path}")
     print(f"  - {figures_dir}/ (TS+CDF per term)")
 
-    # Compute and write targets per product
     for prod_key in products:
-        print(f"\n{'='*60}\nComputing Product {prod_key} targets\n{'='*60}")
+        print(f"\n{'='*60}\nComputing {CLIMATE_SETS[prod_key]['name']} targets\n{'='*60}")
         wyt_product_dir = str(
-            _wyt_gen / "output" / "_1_calc_WYTs" / _WYT_INPUT_DIRS[prod_key]
+            _wyt_gen / "output" / "_1_calc_WYTs" / CLIMATE_SETS[prod_key]["name"]
         )
         targets = compute_product_targets(
             product=prod_key,
@@ -180,10 +151,11 @@ def main() -> None:
         )
         _write_targets(prod_key, prefix, targets)
 
-        if prod_key == "A":
-            prod_a_fig_dir = BASE_RESULTS_DIR / "figures" / "product_a"
-            plot_actual_vs_recon_validation(targets["product_a"], hist_cmp_df, term_specs, prod_a_fig_dir)
-            print(f"  - {prod_a_fig_dir}/ (TS+CDF per term)")
+        if prod_key != "B":
+            fig_dir = BASE_RESULTS_DIR / "figures" / CLIMATE_SETS[prod_key]["slug"]
+            plot_actual_vs_recon_validation(targets[prod_key], hist_cmp_df, term_specs, fig_dir,
+                                            label=CLIMATE_SETS[prod_key]["label"])
+            print(f"  - {fig_dir}/ (TS+CDF per term)")
 
 
 if __name__ == "__main__":
