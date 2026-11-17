@@ -1,31 +1,46 @@
 """
-dss_pickle_builder.py
+CalView-Style DSS Pickle Cache
+==============================
+Reads metrics from the DV DSS files of several CalSim 3 runs (scenarios) and writes them as a
+CalView-style pickle cache, the input of the ``postprocessing/calsim_runs`` postprocessors.
 
-Shared CalView-style "cache" builder for DSS time series used by both
-Product A and Product B post-processing.
+A metric is a row of a metrics CSV: Group, Metric, Key and ``Calsim Part B Construction``, a sum
+or difference of Part B names (``A + B - C``; a leading ``=`` and typographic minus signs are
+accepted), evaluated without ``eval``. Each Part B is read over all D parts with the A, C, E and
+F parts of its first catalog entry (catalog sorted by Part B, then D part), its timestamps
+shifted by ``shift_index_days`` (-1: DSS period ends to the data month); months where any Part B
+of the scenario is missing are dropped. With ``force_taf`` (default) every series is converted to
+TAF per month: CFS by the days of the month, AF / 1000, TAF and KAF as read.
 
-Artifacts created in an output directory:
-- values.pkl : pandas DataFrame with stacked monthly data for all scenarios
-- diffs.pkl  : pandas DataFrame of (scenario - baseline) for each metric column
-- units.pkl  : dict mapping metric_key -> units string (builder can force everything to "TAF")
-- fields.pkl : dict mapping metric_key -> human-friendly label
-- meta.json  : provenance (scenario paths, metric definitions, DSS pathnames selected, etc.)
+- ``Scenario(name, dss_path)``, ``load_metric_specs_from_csv``, ``build_pickles``,
+  ``build_pickles_from_metrics_csv``; ``single_scenario_pull`` reads one DSS file through
+  ``utils.dss_io.open_dss``.
 
-Key features:
-- Reads DSS using pydsstools (HEC-DSS).
-- Supports "Construction" formulas such as:
-      A + B - C
-  using a safe AST evaluator.
-- Forces all metrics to monthly TAF by default:
-    * CFS -> TAF/month using days_in_month
-    * AF  -> TAF
-    * TAF/KAF -> TAF
-- Loads metric definitions from a shared metrics.csv.
+Inputs
+------
+- The metrics CSV (columns matched case-insensitively; every row needs a Key)
+- One DV DSS file per scenario
 
-Compared with the earlier single-purpose version, this shared builder:
-- lives in utils/dss_pickle_builder.py
-- computes diffs by aligning on the monthly time columns instead of row order
-- is intended to be imported by both product_a and product_b run scripts
+Outputs
+-------
+- ``<out_dir>/values.pkl``: one row per scenario and month (Date, Scenario, OctSeptYear,
+  MarFebYear, Year, Month, JanDecYear), one column per metric Key
+- ``<out_dir>/diffs.pkl``: scenario minus baseline, aligned on the time columns
+- ``<out_dir>/units.pkl``, ``fields.pkl``: Key to units (TAF) and to ``"<Group>: <Metric>"``
+- ``<out_dir>/meta.json``: scenarios, metric definitions, units and pathnames read
+
+Dependencies
+------------
+utils.dss_io; numpy, pandas, pydsstools
+
+Usage
+-----
+    python -m utils.dss_pickle_builder --metrics-csv <metrics.csv> --baseline Historical --out-dir <folder> --scenario Historical <baseline.dss> --scenario "Product A" <run.dss>
+
+    from utils.dss_pickle_builder import Scenario, build_pickles_from_metrics_csv
+    build_pickles_from_metrics_csv([Scenario("Historical", base), Scenario("Product A", run)],
+                                   baseline_name="Historical", out_dir=out,
+                                   metrics_csv_path=metrics_csv)
 """
 
 from __future__ import annotations
@@ -45,13 +60,11 @@ import pandas as pd
 from utils.dss_io import open_dss
 
 
-# -----------------------------
-# Data classes
-# -----------------------------
+# -- Data classes --
 
 @dataclass(frozen=True)
 class Scenario:
-    """One scenario/run = one DSS file."""
+    """A scenario: its name and its DV DSS file."""
 
     name: str
     dss_path: str
@@ -59,7 +72,7 @@ class Scenario:
 
 @dataclass(frozen=True)
 class MetricSpec:
-    """One metric definition row loaded from metrics.csv."""
+    """A row of the metrics CSV."""
 
     group: str
     metric: str
@@ -67,9 +80,7 @@ class MetricSpec:
     key: str
 
 
-# -----------------------------
-# Helpers
-# -----------------------------
+# -- Helpers --
 
 _ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\uFEFF]")
 _SYMBOL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -116,7 +127,8 @@ def extract_symbols(expr: str) -> List[str]:
 
 
 class _SafeEval(ast.NodeVisitor):
-    """Safe evaluator for expressions like A + B - C."""
+    """Evaluates a construction such as ``A + B - C`` over Series; other syntax raises
+    ValueError."""
 
     def __init__(self, series_lookup: Dict[str, pd.Series]):
         self.series_lookup = series_lookup
@@ -161,7 +173,8 @@ def evaluate_construction(expr: str, series_lookup: Dict[str, pd.Series]) -> pd.
 
 
 def to_monthly_taf(series: pd.Series, units: str) -> pd.Series:
-    """Convert a monthly series to TAF if possible."""
+    """A monthly series in TAF; units other than those of the module docstring raise
+    ValueError."""
 
     u = clean_text(units).upper()
     s = series.copy()
@@ -189,7 +202,7 @@ def _find_col(df: pd.DataFrame, want: str) -> str:
 
 
 def load_metric_specs_from_csv(metrics_csv_path: str) -> List[MetricSpec]:
-    """Load MetricSpec rows from a shared metrics.csv."""
+    """A MetricSpec per row of a metrics CSV."""
 
     df = pd.read_csv(metrics_csv_path)
 
@@ -241,14 +254,8 @@ def single_scenario_pull(
     bparts: Sequence[str],
     shift_index_days: int = -1,
 ) -> Tuple[pd.DataFrame, Dict[str, str], Dict[str, str]]:
-    """Open one DSS file once and pull all requested B-parts.
-
-    Long Windows file paths (> 200 chars) are transparently shortened via a
-    Windows directory junction by ``utils.dss_io.open_dss``, so the underlying
-    Fortran HEC-DSS library always sees a path well under its 256-char CNAME
-    limit. The per-record (DSS pathname) 256-char limit is still enforced
-    below by filtering ``getPathnameList`` results.
-    """
+    """The requested Part Bs of one DSS file, a column each, with the units and the pathname
+    read for each Part B. A Part B that fails to read is reported and left out."""
     with open_dss(dss_path, version=6, catalog_flag=False) as fid:
         try:
             pathnames_raw = fid.getPathnameList("/*/*/*/*/*/*/", sort=1)
@@ -256,7 +263,7 @@ def single_scenario_pull(
             pathnames_dict = fid.getPathnameDict()
             pathnames_raw = list(pathnames_dict.values())[0]
 
-        # Keep only valid string pathnames within 256-char Fortran CNAME limit
+        # Pathnames within the Fortran library's 256-character limit
         pathnames = [
             p for p in pathnames_raw
             if isinstance(p, str) and p.startswith("/") and len(p) <= 256
@@ -378,7 +385,8 @@ def build_pickles(
     force_taf: bool = True,
     shift_index_days: int = -1,
 ) -> Dict[str, str]:
-    """Build CalView-like pickle files for a set of DSS scenarios."""
+    """Write the outputs of the module docstring to ``out_dir`` and return their paths by file
+    name. ``baseline_name`` must name one of ``scenarios``."""
 
     if not scenarios:
         raise ValueError("No scenarios provided.")

@@ -1,13 +1,35 @@
 """
 Validation Script: Compare Python vs Excel Calculations
 =======================================================
-Validates the Python evaporation calculations against the original Excel
-spreadsheets using the same input temperature data.
+Recomputes the monthly-regression evaporation of each reservoir workbook (H-S Evaporation Rate
+sheet, up to 120 months from row 13) from the workbook's own Tmax and Tmin with evaporation.py,
+and compares it with the workbook's value (5 percent tolerance).
 
-Usage:
-    python _1_excel_to_python_validation.py                    # Validate all reservoirs
-    python _1_excel_to_python_validation.py FOLSM              # Validate single reservoir
-    python _1_excel_to_python_validation.py FOLSM SHSTA OROVL # Validate specific reservoirs
+Inputs
+------
+- <base>/CalSim3/ReservoirEvaporationSpreadsheets/<Sacramento Valley|San Joaquin Valley|Other>/
+  CS3_ER_<CODE>_*.xls*
+- reference/reservoir_parameters.json (through evaporation.py)
+
+Outputs
+-------
+Under <generated>/mod_reservoir/evaporation/output/_1_excel_to_python_validation/:
+- validation_results.csv: statistics per reservoir
+- validation_summary_table.csv: summary per region
+- reservoir_details/<CODE>.csv: monthly Tmax, Tmin, Excel and Python evaporation
+- figures/validation_scatter.png
+
+_2_run_reservoir_evap.py --product A reads validation_results.csv and reservoir_details/ for its
+figures.
+
+Dependencies
+------------
+evaporation.py; utils.paths; openpyxl, matplotlib
+
+Usage
+-----
+    python mod_reservoir/evaporation/_1_excel_to_python_validation.py
+    python mod_reservoir/evaporation/_1_excel_to_python_validation.py FOLSM SHSTA OROVL
 """
 
 import openpyxl
@@ -35,28 +57,16 @@ def validate_reservoir(
     tolerance_pct: float = 5.0
 ) -> dict:
     """
-    Validate Python calculations against Excel for one reservoir.
+    Compare evaporation.py with the workbook's monthly-regression evaporation (in/month) over the
+    first ``num_months`` rows of the H-S Evaporation Rate sheet, up to the first blank row.
 
-    Parameters:
-    -----------
-    reservoir_code : str
-        Reservoir code
-    excel_file : Path
-        Path to Excel spreadsheet
-    num_months : int
-        Number of months to validate
-    tolerance_pct : float
-        Acceptable difference percentage
-
-    Returns:
-    --------
-    dict
-        Validation results
+    Returns the statistics, with percent differences over the months with a nonzero Excel value
+    and the month table under 'comparison_data', or {'error': message} on any failure.
     """
     try:
         wb = openpyxl.load_workbook(str(excel_file), data_only=True, keep_vba=False)
 
-        # Handle special case for RVPHB (dual reservoir file)
+        # The RVPHB workbook holds two reservoirs; read the _RV sheet
         if reservoir_code == 'RVPHB':
             hs_sheet_name = 'H-S Evaporation Rate_RV'
         else:
@@ -68,7 +78,6 @@ def validate_reservoir(
 
         hs_ws = wb[hs_sheet_name]
 
-        # Extract data from Excel
         dates = []
         tmax_values = []
         tmin_values = []
@@ -94,7 +103,6 @@ def validate_reservoir(
         if len(dates) == 0:
             return {'error': 'No data found in Excel'}
 
-        # Calculate using Python
         calc = EvaporationCalculator(reservoir_code)
 
         python_evap = []
@@ -104,7 +112,6 @@ def validate_reservoir(
             evap = calc.calculate_monthly_regression(tmax, tmin, month, days)
             python_evap.append(evap)
 
-        # Calculate differences
         differences = []
         abs_differences = []
         for excel_val, python_val in zip(excel_evap, python_evap):
@@ -117,7 +124,6 @@ def validate_reservoir(
         differences = np.array(differences)
         abs_differences = np.array(abs_differences)
 
-        # Create detailed comparison dataframe
         comparison_df = pd.DataFrame({
             'date': dates,
             'tmax_c': tmax_values,
@@ -157,21 +163,8 @@ def validate_reservoirs(
     tolerance_pct: float = 5.0
 ) -> pd.DataFrame:
     """
-    Validate multiple reservoirs.
-
-    Parameters:
-    -----------
-    reservoir_codes : list, optional
-        List of reservoir codes to validate. If None, validates all.
-    num_months : int
-        Number of months to validate per reservoir
-    tolerance_pct : float
-        Acceptable difference percentage
-
-    Returns:
-    --------
-    pd.DataFrame
-        Validation results
+    Validate the workbooks of ``reservoir_codes`` (default all), write the CSV outputs of the
+    module docstring and return the statistics table.
     """
     base_path = get_base_dir() / "CalSim3" / "ReservoirEvaporationSpreadsheets"
     regions = ['Sacramento Valley', 'San Joaquin Valley', 'Other']
@@ -217,15 +210,13 @@ def validate_reservoirs(
             else:
                 results['region'] = region
 
-                # Save individual reservoir comparison data
                 if 'comparison_data' in results:
                     detail_dir = _gen / 'output' / '_1_excel_to_python_validation' / 'reservoir_details'
                     detail_dir.mkdir(parents=True, exist_ok=True)
                     detail_file = detail_dir / f'{code}.csv'
                     results['comparison_data'].to_csv(detail_file, index=False)
 
-                    # Remove comparison_data from results dict before adding to all_results
-                    # (can't serialize DataFrame in summary)
+                    # The month table has its own CSV; keep it out of the statistics table
                     del results['comparison_data']
 
                 all_results.append(results)
@@ -241,7 +232,6 @@ def validate_reservoirs(
 
     df = pd.DataFrame(all_results)
 
-    # Print summary
     print("\n" + "="*80)
     print("SUMMARY")
     print("="*80)
@@ -250,13 +240,11 @@ def validate_reservoirs(
     print(f"Max difference: {df['max_diff_pct'].max():.2f}%")
     print(f"Overall pass rate: {df['pass_rate_pct'].mean():.1f}%")
 
-    # Save results
     output_dir = _gen / 'output' / '_1_excel_to_python_validation'
     output_dir.mkdir(parents=True, exist_ok=True)
     output_file = output_dir / 'validation_results.csv'
     df.to_csv(output_file, index=False)
 
-    # Save region-level summary table
     df['annual_evap_mean'] = df['excel_mean'] * 12
     summary_rows = []
     for region in ['Sacramento Valley', 'San Joaquin Valley', 'Other']:
@@ -294,32 +282,20 @@ def validate_reservoirs(
 
 
 def create_validation_scatter_plot(df: pd.DataFrame, output_dir: Path):
-    """
-    Create validation scatter plot comparing Excel vs Python.
-    
-    Parameters:
-    -----------
-    df : pd.DataFrame
-        Validation results DataFrame
-    output_dir : Path
-        Output directory for figures
-    """
+    """Write ``output_dir``/figures/validation_scatter.png: the mean monthly evaporation of
+    each reservoir, Python against Excel, by region."""
     if len(df) == 0:
         return
     
-    # Create figure directory
     fig_dir = output_dir / 'figures'
     fig_dir.mkdir(parents=True, exist_ok=True)
     
-    # Create scatter plot
     fig, ax = plt.subplots(figsize=(10, 8))
 
-    # Separate by region
     sac_valley = df[df['region'] == 'Sacramento Valley']
     sj_valley = df[df['region'] == 'San Joaquin Valley']
     other = df[df['region'] == 'Other']
 
-    # Plot by region
     ax.scatter(sac_valley['excel_mean'], sac_valley['python_mean'], 
               s=80, alpha=0.7, label='Sacramento Valley', color='#1f77b4')
     ax.scatter(sj_valley['excel_mean'], sj_valley['python_mean'], 
@@ -327,7 +303,6 @@ def create_validation_scatter_plot(df: pd.DataFrame, output_dir: Path):
     ax.scatter(other['excel_mean'], other['python_mean'], 
               s=80, alpha=0.7, label='Other', color='#2ca02c')
 
-    # Add 1:1 line
     max_val = max(df['excel_mean'].max(), df['python_mean'].max())
     min_val = min(df['excel_mean'].min(), df['python_mean'].min())
     ax.plot([min_val, max_val], [min_val, max_val], 'k--', lw=2, alpha=0.5, label='1:1 Line')
@@ -340,7 +315,6 @@ def create_validation_scatter_plot(df: pd.DataFrame, output_dir: Path):
     ax.grid(True, alpha=0.3)
     ax.set_aspect('equal')
 
-    # Add statistics text box
     stats_text = f"Mean Difference: {df['mean_diff_pct'].mean():.2f}%\n"
     stats_text += f"Max Difference: {df['max_diff_pct'].max():.2f}%\n"
     stats_text += f"Pass Rate: {(df['pass_rate_pct'] == 100.0).sum()}/{len(df)} (100%)"
@@ -357,18 +331,14 @@ def create_validation_scatter_plot(df: pd.DataFrame, output_dir: Path):
 
 
 def main():
-    """Main entry point."""
     if len(sys.argv) > 1:
-        # Validate specific reservoirs
         codes = [code.upper() for code in sys.argv[1:]]
         print(f"\nValidating {len(codes)} reservoir(s): {', '.join(codes)}")
         df = validate_reservoirs(reservoir_codes=codes)
     else:
-        # Validate all reservoirs
         print("\nValidating all reservoirs...")
         df = validate_reservoirs()
     
-    # Create validation scatter plot
     if df is not None and len(df) > 0:
         output_dir = _gen / 'output' / '_1_excel_to_python_validation'
         create_validation_scatter_plot(df, output_dir)

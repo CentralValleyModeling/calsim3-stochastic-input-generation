@@ -1,23 +1,23 @@
 """
 Extract "Other" baseline monthly series from the CalSim3 SV DSS
 ===============================================================
-Reads the MASTER inventory, selects SVs whose module column starts with
-"Other", pulls every available monthly value for the matching DSS Part B
-series, and writes them to a single workbook for downstream miscellaneous
-reconstruction (WYT / hybrid / QM).
+Every monthly series of the CalSim3 baseline whose Part B is an SV of the master inventory with
+an Input_Category (column I of sheet MASTER) starting with "Other", over the whole record, in one
+workbook.
 
 Inputs
 ------
-- CalSim baseline DSS: CalSim3/__calsim_sv_default__.dss
-- Master inventory: inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx
+- <base>/CalSim3/__calsim_sv_default__.dss
+- inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER
 
 Outputs
 -------
-- <generated>/output/_0_extract_others/other_monthly_from_dss.xlsx
+- <generated>/mod_other/miscellaneous/output/_0_extract_others/other_monthly_from_dss.xlsx,
+  sheet OtherMonthly: one column per SV, month-end dates
 
 Dependencies
 ------------
-- utils/paths.py  (data-dir resolution)
+utils.paths, utils.dss_io; pydsstools, openpyxl
 
 Usage
 -----
@@ -55,35 +55,30 @@ def excel_to_part_b(name: str) -> str:
 
 def extract_other_monthlies_from_dss(dss_path: Path, master_xls_path: Path) -> pd.DataFrame:
     """
-    - Reads the MASTER Excel, selects rows where 9th column starts with 'Other'
-    - Finds matching DSS monthly series (Part B) and extracts ALL available months.
-    - Returns a DataFrame of all assembled series.
+    Every month of the DSS monthly series whose Part B is an SV of sheet MASTER (column C)
+    with an Input_Category (column I) starting with 'Other', one column per SV.
     """
-    # --- Load MASTER inventory and filter to rows tagged "Other..." in the module column (col 9)
     sheet_name = "MASTER"
     print(f"Reading master inventory: {master_xls_path.name}")
     df_master = pd.read_excel(master_xls_path, sheet_name=sheet_name)
 
     mask_other = (
-        df_master.iloc[:, 8]  # 9th column, 0-based index 8
+        df_master.iloc[:, 8]  # column I, Input_Category
         .astype(str).str.strip().str.lower().str.startswith("other", na=False)
     )
     other_rows  = df_master[mask_other]
     other_names = [str(name).strip() for name in other_rows.iloc[:, 2].tolist()]
     print(f"  Found {len(other_names)} 'Other' entries in MASTER inventory")
 
-    # Map Excel SV names -> DSS Part B (uppercase, spaces to underscores)
     excel_partbs = {excel_to_part_b(n): n for n in other_names}
 
-    # --- Open the baseline DSS and organize monthly paths by Part B
     dss_monthly = {}
     print(f"Opening DSS: {dss_path.name}")
     with dss_io.open_dss(str(dss_path), version=6, catalog_flag=False) as dss:
-        # Filter catalog to monthly records only
         all_paths = dss.getPathnameList("/*/*/*/*/1MON/*/")
         print(f"  {len(all_paths)} monthly paths found in DSS catalog")
 
-        # Group DSS paths by Part B so we can merge multi-record series
+        # The records of a Part B, merged below into one series
         buckets = {}
         for p in all_paths:
             parts  = p.strip("/").split("/")
@@ -92,7 +87,6 @@ def extract_other_monthlies_from_dss(dss_path: Path, master_xls_path: Path) -> p
             part_b = parts[1].upper()
             buckets.setdefault(part_b, []).append(p)
 
-        # Intersect DSS Part Bs with the wanted "Other" list
         wanted_keys = sorted(set(excel_partbs).intersection(buckets))
         if not wanted_keys:
             print("Warning: No 'Other...' entries from MASTER matched DSS Part B paths.")
@@ -102,17 +96,15 @@ def extract_other_monthlies_from_dss(dss_path: Path, master_xls_path: Path) -> p
         for part_b in wanted_keys:
             plist = buckets[part_b]
 
-            # Merge all date-range slices for this Part B into one continuous series;
-            # later Part D ranges take precedence via combine_first
+            # Records sorted by Part D; where they overlap, the later one wins
             master = pd.Series(dtype="float64")
 
-            # Sort by Part D so precedence is deterministic (earliest range first)
             for p in sorted(plist, key=lambda x: x.strip("/").split("/")[3]):
                 ts = dss.read_ts(p, trim_missing=True)
                 vals = np.asarray(ts.values, dtype=float)
-                vals[vals <= -900] = np.nan  # replace DSS missing-value sentinel with NaN
+                vals[vals <= -900] = np.nan  # DSS missing-value sentinel
 
-                # Normalize dates to end-of-month
+                # Month-end dates
                 idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
 
                 s = pd.Series(vals, index=idx)
@@ -124,23 +116,19 @@ def extract_other_monthlies_from_dss(dss_path: Path, master_xls_path: Path) -> p
                 dss_monthly[series_name] = master
                 print(f"    Extracted: {series_name}  ({master.notna().sum()} months)")
 
-    # Assemble all series into a single DataFrame, aligned on a common date index
     df = pd.DataFrame(dss_monthly).sort_index()
     print(f"Extraction complete: {df.shape[1]} series, {df.shape[0]} months")
     return df
 
 
 def main():
-    # Ensure output directory exists
     DEFAULT_OUTDIR.mkdir(parents=True, exist_ok=True)
 
-    # Extract "Other" monthly series from the baseline DSS
     df_other = extract_other_monthlies_from_dss(
         dss_path=DEFAULT_DSS,
         master_xls_path=DEFAULT_MASTER_XLS,
     )
 
-    # Write results to Excel
     print(f"Writing output: {OUT_XLSX}")
     with pd.ExcelWriter(OUT_XLSX) as xw:
         df_other.to_excel(xw, sheet_name="OtherMonthly", index_label="date")

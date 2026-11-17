@@ -1,13 +1,28 @@
 """
-Interactive comparison of original vs. regenerated CVprecip .dat files.
+Compare the Compiled CVprecip with the Template
+===============================================
+Per-watershed statistics (mean and sum differences, RMSE, correlation) of the Product A CVprecip
+.dat of _1_compile_precip_sws.py against the template, with scatter, histogram and CDF plots.
+Diagnostic; runs cell by cell or whole.
 
-Computes per-watershed statistics (mean difference, RMSE, correlation) and
-generates diagnostic scatter, histogram, and CDF plots.
-Can be run cell-by-cell in VS Code IPython or as a complete script.
+Inputs
+------
+- reference/CVprecipWY1921_2021.dat: the template (month rows after its 104 header rows,
+  watersheds from column 1394)
+- <generated>/mod_hydrology/small_watersheds/output/_1_compile_precip_sws/Product_A/CVprecipWY1921_2021.dat
+
+Outputs
+-------
+<generated>/mod_hydrology/small_watersheds/output/_1_compile_precip_sws/Product_A/:
+comparison_summary.csv, comparison_diagnostics.png, comparison_cdf.png
+
+Dependencies
+------------
+utils.paths; seaborn, matplotlib
 
 Usage
 -----
-    python _1b_check_precip_output.py
+    python mod_hydrology/small_watersheds/_1b_check_precip_output.py
 """
 # %%
 import os
@@ -32,13 +47,13 @@ NEW_FILE = str(_GEN_DIR / 'output' / '_1_compile_precip_sws' / 'Product_A' / 'CV
 OUTPUT_DIR = str(_GEN_DIR / 'output' / '_1_compile_precip_sws' / 'Product_A')
 SUMMARY_CSV = os.path.join(OUTPUT_DIR, "comparison_summary.csv")
 
-# Modified columns start at index 1393 (1-indexed column 1394)
+# 0-based column of the first watershed
 START_COL = 1393
 HEADER_ROWS = 104
 
 # %%
 def load_cvprecip_data(filepath: str, skiprows: int = HEADER_ROWS) -> pd.DataFrame:
-    """Load CVprecip data file."""
+    """The month rows of a CVprecip .dat, after its ``skiprows`` header rows."""
     print(f"Loading: {filepath}")
     df = pd.read_csv(filepath, delimiter='\t', header=None, skiprows=skiprows)
     print(f"  Shape: {df.shape}")
@@ -48,11 +63,8 @@ def load_cvprecip_data(filepath: str, skiprows: int = HEADER_ROWS) -> pd.DataFra
 def compare_columns(orig_df: pd.DataFrame, 
                    new_df: pd.DataFrame, 
                    start_col: int = START_COL) -> pd.DataFrame:
-    """
-    Compare original and new CVprecip files for modified columns.
-    
-    Returns DataFrame with statistics for each watershed.
-    """
+    """Per-watershed statistics of the new file against the original, over the columns from
+    ``start_col``."""
     end_col = min(orig_df.shape[1], new_df.shape[1])
     n_watersheds = end_col - start_col
     
@@ -66,15 +78,12 @@ def compare_columns(orig_df: pd.DataFrame,
         orig_vals = orig_df.iloc[:, col_idx].dropna()
         new_vals = new_df.iloc[:, col_idx].dropna()
         
-        # Ensure same length
         min_len = min(len(orig_vals), len(new_vals))
         orig_vals = orig_vals.iloc[:min_len]
         new_vals = new_vals.iloc[:min_len]
         
-        # Calculate differences
         diff = new_vals - orig_vals
         
-        # Compute statistics
         stats = {
             'Watershed_ID': watershed_id,
             'Column_Index': col_idx + 1,  # 1-indexed
@@ -141,12 +150,10 @@ def print_summary_statistics(summary_df: pd.DataFrame):
 
 # %%
 def create_diagnostic_plots(summary_df: pd.DataFrame, output_dir: str):
-    """Create diagnostic plots for comparison."""
+    """comparison_diagnostics.png: six panels of the per-watershed statistics."""
     
-    # Set style
     sns.set_style("whitegrid")
     
-    # Create figure with subplots
     fig, axes = plt.subplots(2, 3, figsize=(18, 12))
     fig.suptitle('CVprecip Comparison Diagnostics', fontsize=16, fontweight='bold')
     
@@ -211,7 +218,6 @@ def create_diagnostic_plots(summary_df: pd.DataFrame, output_dir: str):
     
     plt.tight_layout()
     
-    # Save figure
     plot_path = os.path.join(output_dir, 'comparison_diagnostics.png')
     plt.savefig(plot_path, dpi=300, bbox_inches='tight')
     print(f"\nDiagnostic plots saved to: {plot_path}")
@@ -219,12 +225,11 @@ def create_diagnostic_plots(summary_df: pd.DataFrame, output_dir: str):
 
 # %%
 def create_cdf_plots(summary_df: pd.DataFrame, output_dir: str):
-    """Create CDF plots for raw and percentage differences."""
+    """comparison_cdf.png: CDFs of the per-watershed mean difference and percent change; prints
+    their percentiles."""
     
-    # Set style
     sns.set_style("whitegrid")
     
-    # Create figure with two subplots
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
     fig.suptitle('Cumulative Distribution Functions of Differences', fontsize=16, fontweight='bold')
     
@@ -289,13 +294,11 @@ def create_cdf_plots(summary_df: pd.DataFrame, output_dir: str):
     
     plt.tight_layout()
     
-    # Save figure
     plot_path = os.path.join(output_dir, 'comparison_cdf.png')
     plt.savefig(plot_path, dpi=300, bbox_inches='tight')
     print(f"\nCDF plots saved to: {plot_path}")
     plt.show()
     
-    # Print CDF statistics
     print("\n" + "="*80)
     print("CDF STATISTICS")
     print("="*80)
