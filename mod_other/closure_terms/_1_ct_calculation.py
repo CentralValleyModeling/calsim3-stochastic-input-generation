@@ -56,6 +56,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.paths import get_base_dir, get_module_generated_dir
+from utils.wgen_calendar import N_CHUNKS, label, write_chunk_csvs
 
 # DSS read window (matches CalSim historical period)
 DEFAULT_DSS_READ_START = "1921-10-31"
@@ -78,7 +79,7 @@ DEFAULT_OUTDIR     = _gen / "output" /"_1_ct_calculation" /"wgen_analysis_output
 DEFAULT_PROD_B_DIR = _gen / "output" / "_product_b_final"
 
 # -----------------------------
-# Shared selection used by both box plot and filtered scatters
+# The closure terms read from the DSS and shown in the box plot
 # -----------------------------
 PART_B = [
     "CT_BENDBRIDGE_SV", "CT_BUTTECITY_SV", "CT_FAIROAKS_SV", "CT_FREEPORT_SV",
@@ -177,10 +178,8 @@ def _add_months(year: int, month: int, delta_months: int) -> tuple[int, int]:
 
 
 def parse_wgen_date_to_ym(s: str) -> str | None:
-    """
-    Parse 'M/D/YYYY' (or 'M-D-YYYY') into 'YYYY-MM' without using pandas datetime,
-    so we avoid datetime64 overflow for years > 2262.
-    """
+    """'M/D/YYYY' or 'M-D-YYYY' as 'YYYY-MM', without pandas datetimes, which overflow after
+    2262."""
     s = str(s).strip()
     if not s:
         return None
@@ -198,23 +197,19 @@ def parse_wgen_date_to_ym(s: str) -> str | None:
 
 def wgen_calendar(df_daily: pd.DataFrame) -> pd.DataFrame:
     """
-    Build a calendar map per (stamp_year, stamp_month) using the MODE of `wgen_date` calendar month
-    (parsed to 'YYYY-MM' as text). This avoids datetime overflows and ensures a single label
-    even if a group contains an adjacent-month spill day.
+    The most common wgen_date month ('YYYY-MM' text) of each (stamp_year, stamp_month), so a
+    group holding a day of an adjacent month still gets one label.
     """
-    # Ensure a robust monthly key from wgen_date
     if "wgen_ym" not in df_daily.columns:
         df_daily = df_daily.copy()
         df_daily["wgen_ym"] = df_daily["wgen_date"].map(parse_wgen_date_to_ym)
 
-    # Mode YYYY-MM per (stamp_year, stamp_month)
     mode_map = (
         df_daily.groupby(["stamp_year","stamp_month"])["wgen_ym"]
                 .agg(lambda s: s.value_counts().idxmax() if s.notna().any() else None)
                 .reset_index(name="Wgen_year_month")
     )
 
-    # Split back to ints
     mode_map["wgen_cal_year"]  = mode_map["Wgen_year_month"].str.split("-", expand=True)[0].astype("Int64")
     mode_map["wgen_cal_month"] = mode_map["Wgen_year_month"].str.split("-", expand=True)[1].astype("Int64")
     return mode_map[["stamp_year","stamp_month","wgen_cal_year","wgen_cal_month","Wgen_year_month"]]
@@ -222,21 +217,13 @@ def wgen_calendar(df_daily: pd.DataFrame) -> pd.DataFrame:
 
 def detect_dominant_4yr_windows(df_daily: pd.DataFrame) -> pd.DataFrame:
     """
-    For each 4-year WGEN block, assign a historical 4-year window directly
-    from the dominant historical year of the block's first WGEN year (maj1).
+    Per 4-year WGEN block, the historical window [maj1, maj1 + 3], maj1 being the unique most
+    common hist_year of the block's first stamp year, and coverage_pct, the percentage of the
+    block's days whose hist_year falls in the window. A tie or no data leaves both NaN.
 
-    Algorithm:
-      1) Compute maj1 -- the unique-mode hist_year for the first WGEN year.
-      2) Set the window as [maj1, maj1+3].
-      3) Compute coverage_pct as a diagnostic (percentage of block days
-         falling within the chosen window).
-      4) If maj1 is a tie or missing, hist_start/end are NaN and coverage is NaN.
-
-    Output columns (one row per block_id):
-      - block_id
-      - hist_start_year, hist_end_year
-      - coverage_pct  (0-100)
-      - dom_first_hist_year, dom_second_hist_year, dom_third_hist_year, dom_fourth_hist_year
+    Columns, one row per block: block_id, hist_start_year, hist_end_year, coverage_pct (0-100),
+    dom_first_hist_year ... dom_fourth_hist_year ('tied' without a unique mode),
+    fourth_year_flag.
     """
     df = df_daily.copy()
     if "block_id" not in df.columns:
@@ -280,7 +267,6 @@ def detect_dominant_4yr_windows(df_daily: pd.DataFrame) -> pd.DataFrame:
             continue
 
         start_y = int(maj1)
-        # Coverage: percentage of block days whose hist_year falls in [start_y, start_y+3]
         in_window = g["hist_year"].between(start_y, start_y + 3).sum()
         coverage_pct = (in_window / len(g) * 100.0) if len(g) else np.nan
 
@@ -298,7 +284,7 @@ def detect_dominant_4yr_windows(df_daily: pd.DataFrame) -> pd.DataFrame:
         if c in result.columns:
             result[c] = result[c].astype("Int64")
 
-    # Flag blocks where the 4th year dominant doesn't match hist_end_year
+    # Flag blocks whose fourth stamp year draws mostly from another year than hist_end_year
     def _fourth_year_flag(row):
         d4 = row["dom_fourth_hist_year"]
         he = row["hist_end_year"]
@@ -322,80 +308,30 @@ def _write_product_b_chunks(
     term_cols: list[str],
 ) -> None:
     """
-    Split the weighted closure-term series into 10 x 100-water-year chunk CSVs,
-    following the standard Product B convention.
-
-    The input series must contain at least 12,009 months
-    (9 alignment months + 10 chunks x 1,200 months).  Typically this means the
-    WGEN synthetic calendar runs from stamp_year 1 through at least the first
-    9 months of stamp_year 1001 (i.e., stamp_year 1..1000 plus Jan-Sep of 1001).
-
-    Steps:
-      1. Sort by (stamp_year, stamp_month) to get a contiguous series of at
-         least 12,009 months.
-      2. Skip the first 9 months (Jan-Sep of stamp_year 1) to align to an
-         October (water-year) start.
-      3. Slice the remaining 12,000 months into 10 chunks of 1,200 months
-         (100 water years) each.
-      4. Re-label each chunk with the historical WY 1922-2021 template.
-      5. Write one CSV per chunk in long format:
-         Part B, Part C, Year, Month, Value
+    Split the weighted closure-term series (one row per stamp month: stamp_year, stamp_month
+    and the term columns) into the Product B chunks of utils.wgen_calendar: chunk k is
+    October of stamp year 100(k-1)+1 to September of stamp year 100k+1, labelled WY1922-2021.
+    Writes ``<term>_productB_n01.csv`` ... ``_n10.csv`` (<term> shortened as the module
+    docstring says); a chunk short of its 1,200 months stops the run. NaN values are filled
+    forward, then backward, within each chunk, since the compilation drops NaN rows.
     """
-    months_per_chunk = 100 * 12   # 1200 months = 100 water years
-    total_chunks = 10
-    skip_months = 9               # Jan-Sep of year 1 -> start at October
-    total_needed = skip_months + months_per_chunk * total_chunks  # 12009
-
-    # Sort to ensure contiguous ordering
-    wt = weighted.sort_values(["stamp_year", "stamp_month"]).reset_index(drop=True)
-    if len(wt) < total_needed:
-        raise ValueError(
-            f"Weighted series has {len(wt)} months; need at least {total_needed} "
-            f"({skip_months} skip + {total_chunks} x {months_per_chunk})."
-        )
-
-    # Skip first 9 months to align to October (WY start)
-    aligned = wt.iloc[skip_months:].reset_index(drop=True)
-
-    # Build the WY 1922-2021 date template (Year, Month) -- 1200 entries
-    years_tpl, months_tpl = [], []
-    for wy in range(1922, 2022):
-        for m in (10, 11, 12):           # Oct-Dec of previous calendar year
-            years_tpl.append(wy - 1)
-            months_tpl.append(m)
-        for m in range(1, 10):           # Jan-Sep of the WY calendar year
-            years_tpl.append(wy)
-            months_tpl.append(m)
-    years_tpl = np.array(years_tpl)
-    months_tpl = np.array(months_tpl)
-
+    stamp = weighted.sort_values(["stamp_year", "stamp_month"]).reset_index(drop=True)
+    lab = label("B", stamp.rename(columns={"stamp_year": "Year", "stamp_month": "Month"})
+                [["Year", "Month", *term_cols]])
     product_b_dir = DEFAULT_PROD_B_DIR
-    product_b_dir.mkdir(parents=True, exist_ok=True)
 
     for term in term_cols:
         short = term.removeprefix("CT_").removesuffix("_SV")
-
-        for i in range(total_chunks):
-            start = i * months_per_chunk
-            end = (i + 1) * months_per_chunk
-            chunk = aligned.iloc[start:end]
-
-            # Forward-fill then back-fill any NaN values so every
-            # month has a valid closure term (avoids row-count mismatches
-            # downstream when the compilation script drops NaN rows).
-            vals = chunk[term].copy().ffill().bfill().values
-
-            df_out = pd.DataFrame({
-                "Part B": term,
-                "Part C": CLOSURE_C_PART,
-                "Year": years_tpl,
-                "Month": months_tpl,
-                "Value": vals,
-            })
-            fname = f"{short}_productB_n{i + 1:02d}.csv"
-            df_out.to_csv(product_b_dir / fname, index=False)
-
-        print(f"  Wrote 10 chunks for {short}")
+        df_out = pd.DataFrame({
+            "chunk": lab["chunk"],
+            "Part B": term,
+            "Part C": CLOSURE_C_PART,
+            "Year": lab["Year"],
+            "Month": lab["Month"],
+            "Value": lab.groupby("chunk")[term].transform(lambda s: s.ffill().bfill()),
+        })
+        write_chunk_csvs(df_out, product_b_dir, f"{short}_productB")
+        print(f"  Wrote {N_CHUNKS} chunks for {short}")
 
     print(f"Product B chunks written to: {product_b_dir.resolve()}")
 
@@ -427,41 +363,33 @@ def compute_weighted_closure(counts: pd.DataFrame,
     If the denominator is 0 (all contributing values are missing), the result
     is NaN for that (stamp_year, stamp_month, term).
     """
-    # Join daily/monthly share counts with historical closure term table
     joined = counts.merge(
         ct_month_table.reset_index(), on=["hist_year", "hist_month"], how="left"
     )
 
-    # For each term, build weighted numerators and denominators that exclude
-    # NaN values from the denominator so weights are renormalized correctly.
+    # A missing value drops out of the denominator, so the other shares are renormalized
     weighted_cols = []
     weight_cols = []
     for c in term_cols:
         num_col = f"{c}_weighted"
         den_col = f"{c}_weight"
-        # Numerator: value * share (NaNs propagate in multiplication)
         joined[num_col] = joined[c] * joined["share"]
-        # Denominator: share only where the value is non-null, else 0
         joined[den_col] = joined["share"].where(joined[c].notna(), 0.0)
         weighted_cols.append(num_col)
         weight_cols.append(den_col)
 
     group_cols = ["stamp_year", "stamp_month"]
-    # Sum numerators and denominators for each WGEN month
     agg_cols = weighted_cols + weight_cols
     summed = joined.groupby(group_cols, as_index=False)[agg_cols].sum()
 
-    # Compute weighted means; if total weight is 0, set result to NaN
     for c, num_col, den_col in zip(term_cols, weighted_cols, weight_cols):
         num = summed[num_col]
         den = summed[den_col]
         with np.errstate(divide="ignore", invalid="ignore"):
             summed[c] = np.where(den > 0, num / den, np.nan)
 
-    # Keep only stamp_year, stamp_month, and the final term columns
     wgt = summed[group_cols + term_cols]
 
-    # Merge back the WGEN year-month mapping
     wgt = wgt.merge(
         cal_map[["stamp_year", "stamp_month", "Wgen_year_month"]],
         on=["stamp_year", "stamp_month"],
@@ -473,12 +401,9 @@ def build_blockstitched_closure(months_layout: pd.DataFrame,
                                 ct_month_table: pd.DataFrame,
                                 term_cols: list[str]) -> pd.DataFrame:
     """
-    For each WGEN 4-yr block, stitch closure terms from the chosen historic 4-yr window.
-    Uses calendar-year alignment (Jan start), matching WGEN block structure.
-
-    Adds:
-      - block_id
-      - historical_4yrs_block ('YYYY-YYYY'; empty if no mapping)
+    Per WGEN 4-year block, the 48 closure-term months of its historical window from January
+    of hist_start_year, with block_id and historical_4yrs_block ('YYYY-YYYY', empty and the
+    terms NaN for a block without a window).
     """
     align_month0 = 1  # January -- WGEN blocks are calendar-year based
     stitched_rows = []
@@ -487,7 +412,6 @@ def build_blockstitched_closure(months_layout: pd.DataFrame,
         grp = grp.sort_values(["stamp_year","stamp_month"])
         m = block_map.loc[block_map["block_id"] == b]
 
-        # If no mapping for this block: emit rows with NaN term values
         if m.empty or pd.isna(m.iloc[0]["hist_start_year"]):
             for _, r in grp.iterrows():
                 row = {
@@ -502,7 +426,6 @@ def build_blockstitched_closure(months_layout: pd.DataFrame,
                 stitched_rows.append(row)
             continue
 
-        # Valid historic window
         start_y = int(m.iloc[0]["hist_start_year"])
         end_y   = start_y + 3
         hist_label = f"{start_y}-{end_y}"
@@ -571,8 +494,8 @@ def overall_and_perblock_correlations(stitched: pd.DataFrame,
 # -----------------------------
 def build_all_sources_column(counts: pd.DataFrame) -> pd.DataFrame:
     """
-    From counts at (stamp_year, stamp_month, hist_year, hist_month) with n_days & share,
-    build a text column that lists ALL contributing (hist_year, hist_month) with days and weights.
+    Per (stamp_year, stamp_month) of ``counts``, the text column hist_sources_all listing every
+    contributing (hist_year, hist_month) with its days and share.
     """
     def _fmt_group(g: pd.DataFrame) -> pd.Series:
         g = g.sort_values("n_days_from_hist_pair", ascending=False)
@@ -588,10 +511,9 @@ def build_all_sources_column(counts: pd.DataFrame) -> pd.DataFrame:
 
 
 # -----------------------------
-# box plots of per-block R-squared (one box per closure term)
+# Box plots of per-block R-squared (one box per closure term)
 # -----------------------------
-# Proper display names where the CalSim variable name is truncated or has no
-# word boundaries (e.g. CT_PARDE_SV is Pardee.
+# Display names of the Part Bs that are truncated or lack word breaks (CT_PARDE_SV is Pardee)
 _DISPLAY_NAMES = {
     "BENDBRIDGE": "Bend Bridge",
     "BUTTECITY": "Butte City",
@@ -652,13 +574,11 @@ def plot_corr_boxplots_13_terms(perblock_df: pd.DataFrame, out_path: Path) -> No
 
 
 # -----------------------------
-# HORIZONTAL box plot of coverage_pct across blocks
+# Box plot of coverage_pct across blocks
 # -----------------------------
 def plot_coverage_pct_boxplot(block_map: pd.DataFrame, out_path: Path) -> None:
-    """
-    One horizontal box plot of coverage_pct across all blocks,
-    with jittered points showing each block's value.
-    """
+    """One horizontal box plot of coverage_pct across all blocks, with a jittered point per
+    block."""
     vals = block_map["coverage_pct"].dropna().to_numpy()
     fig, ax = plt.subplots(figsize=(8, 3))
     ax.boxplot(
@@ -672,7 +592,6 @@ def plot_coverage_pct_boxplot(block_map: pd.DataFrame, out_path: Path) -> None:
         flierprops=dict(marker="o", markerfacecolor="none",
                         markeredgecolor="black", markersize=4, linestyle="none"),
     )
-    # jittered strip overlay
     yj = np.random.default_rng(42).normal(loc=1.0, scale=0.04, size=len(vals))
     ax.scatter(vals, yj, s=10, alpha=0.45, color="#555555", edgecolors="none", zorder=3)
 
@@ -696,18 +615,13 @@ def plot_corr_vs_coverage_scatter(perblock_df: pd.DataFrame,
                                   terms_filter: list[str] | None = None,
                                   title: str | None = None) -> None:
     """
-    Scatter: per-block R-squared (weighted vs block-stitched) vs coverage_pct.
+    Scatter of per-block R-squared (weighted vs block-stitched) against coverage_pct, for the
+    closure terms of ``terms_filter`` (all when None), with a least-squares line through two or
+    more points. Writes ``out_path`` and, with ``save_csv_path``, the plotted points.
 
-    If `terms_filter` is provided, only those closure terms are plotted.
-    A least-squares trend is added when >= 2 finite points are available.
-
-    Saves a PNG (out_path), and optionally a CSV of the plotted points (save_csv_path).
-
-    Columns used:
-      - perblock_df: [block_id, closure_term, r_squared, n_points]
-      - block_map:   [block_id, coverage_pct]
+    Columns used: perblock_df block_id, closure_term, r_squared, n_points; block_map block_id,
+    coverage_pct.
     """
-    # Merge correlation-per-block with the coverage pct for that block
     merged = perblock_df.merge(
         block_map[["block_id", "coverage_pct"]],
         on="block_id", how="left"
@@ -716,10 +630,8 @@ def plot_corr_vs_coverage_scatter(perblock_df: pd.DataFrame,
     if terms_filter is not None:
         merged = merged[merged["closure_term"].isin(terms_filter)]
 
-    # Keep rows that have both r_squared and coverage_pct
     pts = merged.dropna(subset=["r_squared", "coverage_pct"]).copy()
 
-    # Optional: export the plotted points
     if save_csv_path is not None:
         cols = ["block_id", "closure_term", "coverage_pct", "r_squared", "n_points"]
         out = pts[cols].copy()
@@ -727,12 +639,10 @@ def plot_corr_vs_coverage_scatter(perblock_df: pd.DataFrame,
         out["coverage_pct"] = out["coverage_pct"].round(2)
         out.to_csv(save_csv_path, index=False)
 
-    # Build scatter
     fig, ax = plt.subplots(figsize=(7.0, 5.2))
     if not pts.empty:
         ax.scatter(pts["coverage_pct"], pts["r_squared"], s=12, alpha=0.35, edgecolors="none")
 
-        # Simple least-squares trend line
         x = pts["coverage_pct"].to_numpy()
         y = pts["r_squared"].to_numpy()
         good = np.isfinite(x) & np.isfinite(y)
@@ -742,7 +652,6 @@ def plot_corr_vs_coverage_scatter(perblock_df: pd.DataFrame,
             yy = slope * xx + intercept
             ax.plot(xx, yy, linewidth=1.6)
 
-    # Axes, bounds, grid
     ax.set_xlim(50, 100)
     ax.set_ylim(0.0, 1.05)
     ax.set_xlabel("Coverage (%) of dominant 4-year window")
@@ -771,47 +680,26 @@ def plot_cdf_num_distinct_pairs_excl_ones(counts_by_label: pd.DataFrame,
                                           min_pairs: int = 2,
                                           title: str | None = None) -> pd.DataFrame:
     """
-    CDF of the NUMBER of distinct (hist_year, hist_month) contributors per WGEN month,
-    excluding 1-to-1 months (i.e., keep months with >= min_pairs distinct contributors).
-
-    Parameters
-    ----------
-    counts_by_label : DataFrame
-        Must include columns: ['wgen_ym','hist_year','hist_month'].
-        Built via groupby over 'wgen_ym' x (hist_year, hist_month).
-    out_path : Path
-        Where to save the PNG figure.
-    min_pairs : int, default 2
-        Minimum number of distinct (year, month) contributors to include.
-    title : str | None
-        Optional plot title override.
-
-    Returns
-    -------
-    pd.DataFrame
-        Table with columns ['n_pairs','count','cdf'] used to draw the CDF.
-        Can be exported separately for further analysis.
+    Step CDF of the number of distinct (hist_year, hist_month) contributors per WGEN month
+    (``counts_by_label`` columns wgen_ym, hist_year, hist_month), over the months with at least
+    ``min_pairs`` contributors, written to ``out_path``. Returns its table: n_pairs, count, cdf.
     """
     from matplotlib.ticker import PercentFormatter
 
-    # --- Count distinct (hist_year, hist_month) per WGEN calendar month label ---
     pairs = counts_by_label[["wgen_ym", "hist_year", "hist_month"]].drop_duplicates()
     distinct_counts = (pairs.groupby("wgen_ym")
                              .size()
                              .rename("n_distinct_pairs")
                              .reset_index())
 
-    # --- Keep only "mixed months" (>= min_pairs) ---
     mixed = distinct_counts.loc[distinct_counts["n_distinct_pairs"] >= int(min_pairs), "n_distinct_pairs"]
 
-    # --- Build discrete CDF over integer n_pairs values ---
     freq = (mixed.value_counts()
                   .sort_index()
                   .rename_axis("n_pairs")
                   .reset_index(name="count"))
     freq["cdf"] = freq["count"].cumsum() / freq["count"].sum()
 
-    # --- Plot (step CDF with integer x) ---
     fig, ax = plt.subplots(figsize=(6.8, 4.2))
     ax.step(freq["n_pairs"], freq["cdf"], where="post", linewidth=1.8)
 
@@ -825,7 +713,7 @@ def plot_cdf_num_distinct_pairs_excl_ones(counts_by_label: pd.DataFrame,
     ax.set_title(title)
     ax.grid(True, linestyle="--", alpha=0.35)
 
-    # Make x-ticks integers (avoid clutter if the max is large)
+    # Integer x-ticks, unless they would crowd the axis
     max_x = int(freq["n_pairs"].max())
     min_x = int(freq["n_pairs"].min())
     if max_x - min_x <= 20:
@@ -879,14 +767,11 @@ def main():
     dfd["hist_year"]  = dfd["hist_date"].dt.year
     dfd["hist_month"] = dfd["hist_date"].dt.month
 
-    # WGEN identifiers
     dfd["stamp_year"]  = dfd["stamp_year"].astype(int)
     dfd["stamp_month"] = dfd["stamp_month"].astype(int)
 
-    # Robust calendar month from wgen_date as TEXT -> 'YYYY-MM'
     dfd["wgen_ym"] = dfd["wgen_date"].map(parse_wgen_date_to_ym)
 
-    # Build WGEN calendar map (mode of wgen_ym per (stamp_year, stamp_month))
     cal_map = wgen_calendar(dfd)
 
     # -----------------------------------------------------------------
@@ -922,7 +807,6 @@ def main():
 
     # --- Diagnostics mode: WGEN methodology analysis (no SV output) ---
 
-    # Build "all sources" text
     all_sources = build_all_sources_column(counts)
     weighted = weighted.merge(all_sources, on=["stamp_year","stamp_month"], how="left")
 
@@ -940,7 +824,6 @@ def main():
     block_map = detect_dominant_4yr_windows(dfd)
     block_map.to_csv(outdir / "wgen_block_hist_window.csv", index=False)
 
-    # Horizontal box plot of coverage_pct across blocks
     plot_coverage_pct_boxplot(block_map, outdir / "coverage_pct_boxplot.png")
 
     # Build WGEN month layout with block ids for stitching
@@ -959,7 +842,7 @@ def main():
     overall_df, perblock_df = overall_and_perblock_correlations(stitched, weighted, term_cols)
     overall_df.to_csv(outdir / "closure_correlation_overall.csv", index=False)
 
-    # --- Single figure with box plots (one per requested closure term)
+    # --- Box plots, one per closure term
     out_fig = outdir / "closure_term_correlation_boxplot.png"
     plot_corr_boxplots_13_terms(perblock_df, out_fig)
 

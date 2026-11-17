@@ -1,20 +1,28 @@
 """
 Postprocess DCD (Delta Channel Depletion) DSS Outputs
 =====================================================
-Extracts time series from DCD DSS output files (PlanningStudy and Product A),
-merges into comparison CSVs, computes summary statistics, generates boxplots,
-and creates the Product A validation CSV for CalSim compilation.
+Extracts time series from DCD DSS output files (the CalSim PlanningStudy run and
+the run of a single weather series, Historical_Unsplit or Product A), merges
+them into comparison CSVs, computes summary statistics, generates boxplots, and
+writes the set's delivery CSV for CalSim compilation.
+
+Inputs:
+    - DeltaChannelDepletion_Runs/DCD_Calsim3_PlanningStudy_1921-2018
+    - DeltaChannelDepletion_Runs/DCD_Calsim3_PlanningStudy_<Historical_Unsplit|Product_A>
 
 Usage:
-    python _2_postprocess_product_a.py
+    python mod_hydrology/delta_channel_depletion/_2_postprocess_single.py --product historical
+    python mod_hydrology/delta_channel_depletion/_2_postprocess_single.py --product A
 
-Output:
-    - output/_2_postprocess_product_a/DeltaChannelDepletion_DSS.csv
-    - output/_2_postprocess_product_a/DeltaChannelDepletion_summary_statistics_by_PartC.csv
-    - output/_2_postprocess_product_a/Boxplot_{PartC}_with_mean.png
-    - output/_2_postprocess_product_a/_product_a_validation/_dcd_productA_1922_2018.csv
+Output (<set> is Historical_Unsplit or Product_A):
+    - output/_2_postprocess_single/<set>/DeltaChannelDepletion_DSS.csv
+    - output/_2_postprocess_single/<set>/DeltaChannelDepletion_summary_statistics_by_PartC.csv
+    - output/_2_postprocess_single/<set>/Boxplot_{PartC}_with_mean.png
+    - output/_2_postprocess_single/<_historical_unsplit_validation|_product_a_validation>/
+      _dcd_<historicalUnsplit|productA>_1922_2018.csv
 """
 
+import argparse
 import calendar
 import os
 import sys
@@ -29,14 +37,14 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import csv_io, dss_io
-from utils.paths import DELIVERY_WY, get_module_generated_dir, get_inventory_dir
+from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_module_generated_dir,
+                         get_inventory_dir)
 
 _GEN_DIR = get_module_generated_dir("mod_hydrology/delta_channel_depletion")
 
 
 # RESULTS ROOT
-OUTPUT_DIR = str(_GEN_DIR / "output" / "_2_postprocess_product_a")
-os.makedirs(OUTPUT_DIR, exist_ok=True)
+OUTPUT_ROOT = _GEN_DIR / "output" / "_2_postprocess_single"
 
 # Load Excel Master File
 excel_path = str(get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx")
@@ -56,19 +64,25 @@ desired_order = [excel_to_part_BC(name) for name in SmallWatersheds_rows.iloc[:,
 
 # DSS File Paths
 _dcd_runs = _GEN_DIR / "DeltaChannelDepletion_Runs"
-dss_paths = [
-    str(_dcd_runs / "DCD_Calsim3_PlanningStudy_1921-2018" / "DCD" / "Output" / "CALSIM3" / "CS3sv_DCD_PRISM_Dtrnd.dss"),
-    str(_dcd_runs / "DCD_Calsim3_PlanningStudy_Product_A" / "DCD" / "Output" / "CALSIM3" / "CS3sv_DCD_PRISM_Dtrnd.dss"),
-]
+_DSS_IN_RUN = Path("DCD") / "Output" / "CALSIM3" / "CS3sv_DCD_PRISM_Dtrnd.dss"
+
+
+def dss_paths(product):
+    """The CalSim PlanningStudy run, then the set's run."""
+    return [str(_dcd_runs / "DCD_Calsim3_PlanningStudy_1921-2018" / _DSS_IN_RUN),
+            str(_dcd_runs / f"DCD_Calsim3_PlanningStudy_{CLIMATE_SETS[product]['name']}" / _DSS_IN_RUN)]
+
+
+def set_label(product):
+    """Scenario column of the set in the merged CSV: ProductA, HistoricalUnsplit."""
+    return CLIMATE_SETS[product]["name"].replace("_", "")
 
 
 # Function to Extract DSS Time Series
 def extract_dss_data(dss_path):
-    # Open via utils.dss_io (auto directory-junction for long paths,
-    # version=7, catalog_flag=True -- identical _DSS_LINK / _PATH_LIMIT=200 as
-    # the removed local helper). The bespoke read loop below is preserved
-    # verbatim (no-trailing-slash pattern, sort by Part C) because it differs
-    # from dss_io.read_monthly_frame -- only the open is consolidated.
+    # Open via utils.dss_io (a directory junction for a long path, version=7,
+    # catalog_flag=True). The read loop below (no-trailing-slash pattern, sort by
+    # Part C) differs from dss_io.read_monthly_frame, so it stays here.
     dss_path = Path(dss_path).resolve()
     print(f"    Reading DSS: {dss_path.name}")
 
@@ -122,13 +136,20 @@ def to_validation_csv(df, start_wy=DELIVERY_WY[0], end_wy=DELIVERY_WY[1]):
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Postprocess the DCD runs of a climate set.")
+    ap.add_argument("--product", choices=list(DELIVERY), required=True,
+                    help="Climate set: historical (Historical_Unsplit) or A")
+    product = ap.parse_args().product
+    OUTPUT_DIR = str(OUTPUT_ROOT / CLIMATE_SETS[product]["name"])
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
     # Read All DSS Files
-    dss_data_by_file = [extract_dss_data(path) for path in dss_paths]
+    dss_data_by_file = [extract_dss_data(path) for path in dss_paths(product)]
 
     # Convert to Long Format
 
     # Define meaningful scenario names matching DSS file order
-    scenario_labels = ['PlanningStudy', 'ProductA']
+    scenario_labels = ['PlanningStudy', set_label(product)]
 
     long_dfs = []
     for df, label in zip(dss_data_by_file, scenario_labels):
@@ -158,15 +179,11 @@ def main():
     merged_df.to_csv(merged_csv_path, index=False)
     print(f"Final CSV saved to: {merged_csv_path}")
 
-    # Product A Validation CSV
-    VALIDATION_DIR = str(_GEN_DIR / "output" / "_2_postprocess_product_a" / "_product_a_validation")
-    os.makedirs(VALIDATION_DIR, exist_ok=True)
-
-    # Use the already-extracted ProductA data (second DSS file)
+    # Delivery CSV of the set, from its already-extracted data (second DSS file)
     val_df = to_validation_csv(dss_data_by_file[1])
 
     if not val_df.empty:
-        val_csv_path = csv_io.write_delivery_csv(val_df, VALIDATION_DIR, "_dcd_productA")
+        val_csv_path = csv_io.write_delivery_csv(val_df, delivery_dir(OUTPUT_ROOT, product), "_dcd", product)
         n_vars = val_df.groupby(['Part B', 'Part C']).ngroups
         print(f"Validation CSV saved: {val_csv_path}")
         print(f"  Variables: {n_vars}  |  Rows: {len(val_df):,}")
@@ -181,7 +198,7 @@ def main():
     merged_df['Month'] = merged_df['Date'].dt.month
     merged_df['Quarter'] = merged_df['Date'].dt.to_period("Q")
 
-    value_cols = ['PlanningStudy', 'ProductA']
+    value_cols = scenario_labels
 
     def compute_summary(df, time_unit, agg_func, label):
         grouped = df.groupby(['PartC', time_unit])[value_cols].agg(agg_func).reset_index()
@@ -214,9 +231,9 @@ def main():
     # BOX PLOT
 
     # --- Prepare Data ---
-    plot_df = merged_df[['PartC', 'PlanningStudy', 'ProductA']].copy()
+    plot_df = merged_df[['PartC'] + scenario_labels].copy()
     plot_df_melted = plot_df.melt(id_vars='PartC',
-                                  value_vars=['PlanningStudy', 'ProductA'],
+                                  value_vars=scenario_labels,
                                   var_name='Scenario', value_name='Value')
     plot_df_melted = plot_df_melted.dropna()
 

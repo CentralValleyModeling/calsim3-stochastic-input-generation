@@ -10,7 +10,7 @@ Scenarios compared
 - Historical            (CalSimHydroEE_Historical_1972-2018)
 - VIC_Precip            (CalSimHydroEE_VICPrecip_1972-2018)
 - QM_ET                 (CalSimHydroEE_QMET_1972-2018)
-- Product_A             (CalSimHydroEE_Product_A)
+- the climate set       (CalSimHydroEE_Historical_Unsplit or CalSimHydroEE_Product_A)
 
 Inputs
 ------
@@ -19,16 +19,22 @@ Inputs
 
 Outputs
 -------
-- output/_2_postprocess_product_a/calsimHydroEE_1972-2018_DSS.csv
-- output/_2_postprocess_product_a/calsimHydroEE_summary_statistics_by_PartC.csv
-- output/_2_postprocess_product_a/Boxplot_<PartC>_with_mean.png
-- output/_2_postprocess_product_a/_product_a_validation/_cshydroEE_productA_1972_2018.csv
+<set> is Historical_Unsplit or Product_A:
+
+- output/_2_postprocess_single/<set>/calsimHydroEE_DSS.csv
+- output/_2_postprocess_single/<set>/calsimHydroEE_summary_statistics_by_PartC.csv
+- output/_2_postprocess_single/<set>/Boxplot_<PartC>_with_mean.png
+- output/_2_postprocess_single/<_historical_unsplit_validation|_product_a_validation>/
+  _cshydroEE_<historicalUnsplit|productA>_<first WY>_<last WY>.csv (the run's water years
+  within utils.paths.DELIVERY_WY)
 
 Usage
 -----
-    python mod_hydrology/calsimhydro_ee/_2_postprocess_product_a.py
+    python mod_hydrology/calsimhydro_ee/_2_postprocess_single.py --product historical
+    python mod_hydrology/calsimhydro_ee/_2_postprocess_single.py --product A
 """
 
+import argparse
 import os
 import sys
 from functools import reduce
@@ -42,20 +48,12 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import csv_io, dss_io
-from utils.paths import get_module_generated_dir, get_inventory_dir
+from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_module_generated_dir, get_inventory_dir
 
 
 # RESULTS ROOT
 _GEN_DIR = get_module_generated_dir("mod_hydrology/calsimhydro_ee")
-OUTPUT_DIR = str(_GEN_DIR / "output" / "_2_postprocess_product_a")
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-VALIDATION_DIR = str(_GEN_DIR / "output" / "_2_postprocess_product_a" / "_product_a_validation")
-os.makedirs(VALIDATION_DIR, exist_ok=True)
-
-# Validation window (water years)
-START_WY = 1972
-END_WY   = 2018
+OUTPUT_ROOT = _GEN_DIR / "output" / "_2_postprocess_single"
 
 # Load Excel Master File
 excel_path = str(get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx")
@@ -75,21 +73,20 @@ desired_order = [excel_to_part_BC(name) for name in CalSimHydroEE_rows.iloc[:, 7
 
 # DSS File Paths
 _ee_runs = _GEN_DIR / "CalSimHydroEE_Runs"
-dss_paths = [
-    str(_ee_runs / "CalSimHydroEE_Historical_1972-2018" / "CalSimHydroEE_DP_EA.dss"),
-    str(_ee_runs / "CalSimHydroEE_VICPrecip_1972-2018" / "CalSimHydroEE_DP_EA.dss"),
-    str(_ee_runs / "CalSimHydroEE_QMET_1972-2018" / "CalSimHydroEE_DP_EA.dss"),
-    str(_ee_runs / "CalSimHydroEE_Product_A" / "CalSimHydroEE_DP_EA.dss"),
-]
+
+
+def dss_paths(product):
+    """The three comparison runs, then the set's run (CalSimHydroEE_<set name>)."""
+    return [str(_ee_runs / run / "CalSimHydroEE_DP_EA.dss")
+            for run in ("CalSimHydroEE_Historical_1972-2018", "CalSimHydroEE_VICPrecip_1972-2018",
+                        "CalSimHydroEE_QMET_1972-2018", f"CalSimHydroEE_{CLIMATE_SETS[product]['name']}")]
 
 
 # Function to Extract DSS Time Series
 def extract_dss_data(dss_path):
-    # Open via utils.dss_io (auto directory-junction for long paths,
-    # catalog_flag=True -- identical _DSS_LINK path / _PATH_LIMIT=200 as the
-    # removed local helper). The bespoke read loop below is preserved verbatim
-    # (no-trailing-slash pattern, sort by Part C index 2) because it differs
-    # from dss_io.read_monthly_frame -- only the open is consolidated.
+    # Open via utils.dss_io (a directory junction for a long path, catalog_flag=True).
+    # The read loop below (no-trailing-slash pattern, sort by Part C index 2)
+    # differs from dss_io.read_monthly_frame, so it stays here.
     dss_path = Path(dss_path).resolve()
     data_dict = {}
     with dss_io.open_dss(dss_path, version=6, catalog_flag=True) as dss:
@@ -120,13 +117,21 @@ def extract_dss_data(dss_path):
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Postprocess the CalSimHydroEE runs of a climate set.")
+    ap.add_argument("--product", choices=list(DELIVERY), required=True,
+                    help="Climate set: historical (Historical_Unsplit) or A")
+    product = ap.parse_args().product
+    name = CLIMATE_SETS[product]["name"]
+    OUTPUT_DIR = str(OUTPUT_ROOT / name)
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
     # Read All DSS Files
-    dss_data_by_file = [extract_dss_data(path) for path in dss_paths]
+    dss_data_by_file = [extract_dss_data(path) for path in dss_paths(product)]
 
     # Convert to Long Format
 
     # Define meaningful scenario names matching DSS file order
-    scenario_labels = ['Historical', 'VIC_Precip', 'QM_ET', 'Product_A']
+    scenario_labels = ['Historical', 'VIC_Precip', 'QM_ET', name]
 
     long_dfs = []
     for df, label in zip(dss_data_by_file, scenario_labels):
@@ -152,7 +157,7 @@ def main():
     merged_df = merged_df.drop(columns=['PartBC', 'SortOrder'])
 
     # Save Final Merged Time Series
-    merged_csv_path = os.path.join(OUTPUT_DIR, "calsimHydroEE_1972-2018_DSS.csv")
+    merged_csv_path = os.path.join(OUTPUT_DIR, "calsimHydroEE_DSS.csv")
     merged_df.to_csv(merged_csv_path, index=False)
     print(f"Final CSV saved to: {merged_csv_path}")
 
@@ -166,7 +171,7 @@ def main():
     merged_df['Month'] = merged_df['Date'].dt.month
     merged_df['Quarter'] = merged_df['Date'].dt.to_period("Q")
 
-    value_cols = ['Historical', 'VIC_Precip', 'QM_ET', 'Product_A']
+    value_cols = scenario_labels
 
     def compute_summary(df, time_unit, agg_func, label):
         grouped = df.groupby(['PartC', time_unit])[value_cols].agg(agg_func).reset_index()
@@ -245,18 +250,17 @@ def main():
     # CalSim Historical Validation Extraction
     print("\n" + "=" * 80)
     print("CalSimHydroEE -- CalSim Historical Validation Extraction")
-    print(f"Period: WY {START_WY}-{END_WY}")
+    print(f"Period: WY {DELIVERY_WY[0]}-{DELIVERY_WY[1]}")
     print("=" * 80)
 
-    # Reuse the already-extracted Product_A data (index 3 in dss_data_by_file)
-    product_a_df = dss_data_by_file[3]
-    val_df = csv_io.to_validation_df(product_a_df, START_WY, END_WY)
+    # Reuse the already-extracted data of the set (index 3 in dss_data_by_file)
+    val_df = csv_io.to_validation_df(dss_data_by_file[3], *DELIVERY_WY)
 
     if val_df.empty:
         print("  No data in validation period.")
     else:
-        val_out_file = os.path.join(VALIDATION_DIR, f"_cshydroEE_productA_{START_WY}_{END_WY}.csv")
-        val_df.to_csv(val_out_file, index=False)
+        val_out_file = csv_io.write_delivery_csv(val_df, delivery_dir(OUTPUT_ROOT, product),
+                                                 "_cshydroEE", product)
         n_vars = val_df.groupby(['Part B', 'Part C']).ngroups
         print(f"  Written : {val_out_file}")
         print(f"  Variables: {n_vars}  |  Rows: {len(val_df):,}")

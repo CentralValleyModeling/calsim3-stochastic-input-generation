@@ -4,17 +4,17 @@ Centralized path resolver for data directories.
 Reads the data root from ``config.json`` (user-local, git-ignored) at the repo
 root, falling back to ``config_default.json`` (tracked) when the user file is
 absent.  The environment variable ``CSSTOCHASTIC_CONFIG`` names another user
-file in place of ``config.json``, e.g. the config of a chain built on another
-rim-inflow model.  All module scripts should import helpers from this module
+file in place of ``config.json`` (a relative name from the repo root), e.g. the
+config of a chain built on another rim-inflow model.  All module scripts should import helpers from this module
 instead of hard-coding ``../../data/`` relative paths.
 
 Quick start
 -----------
 ::
 
-    from utils.paths import get_base_dir, get_generated_dir, get_module_generated_dir
+    from utils.paths import get_base_dir, get_module_generated_dir, get_wgen_dir
 
-    wgen_dir = get_base_dir() / "WGEN" / "Product_A" / "1"
+    wgen_dir = get_wgen_dir("A")          # BASE/WGEN/Product_A/1
     output   = get_module_generated_dir("mod_hydrology/calsimhydro") / "output"
 """
 
@@ -52,19 +52,29 @@ def _long_path(p: Path) -> Path:
 # ---------------------------------------------------------------------------
 # Load user config, falling back to the default
 # ---------------------------------------------------------------------------
-_USER_CFG = Path(os.environ.get("CSSTOCHASTIC_CONFIG", REPO_ROOT / "config.json"))
+_USER_CFG = Path(os.environ.get("CSSTOCHASTIC_CONFIG") or "config.json")    # empty = unset
+if not _USER_CFG.is_absolute():
+    _USER_CFG = REPO_ROOT / _USER_CFG       # scripts run from their own folders
 _DEFAULT_CFG = REPO_ROOT / "config_default.json"
 
 
 def _load_config() -> dict:
-    """Defaults from ``config_default.json``, overridden key by key by the user file."""
+    """Defaults from ``config_default.json``, overridden key by key by the user file. The user
+    file may set only keys the defaults have (and comments, keys starting with ``_``), so a
+    misspelt or retired key stops the run instead of leaving its default in force."""
     with open(_DEFAULT_CFG, "r") as f:
         cfg = json.load(f)
-    if "CSSTOCHASTIC_CONFIG" in os.environ and not _USER_CFG.exists():
+    if os.environ.get("CSSTOCHASTIC_CONFIG") and not _USER_CFG.exists():
         raise SystemExit(f"CSSTOCHASTIC_CONFIG names {_USER_CFG}, which does not exist")
     if _USER_CFG.exists():
         with open(_USER_CFG, "r") as f:
-            cfg.update(json.load(f))
+            user = json.load(f)
+        unknown = sorted(k for k in user if k not in cfg and not k.startswith("_"))
+        if unknown:
+            keys = ", ".join(k for k in cfg if not k.startswith("_"))
+            raise SystemExit(f"{_USER_CFG}: unknown key(s) {', '.join(unknown)}; "
+                             f"{_DEFAULT_CFG.name} has {keys}")
+        cfg.update(user)
     return cfg
 
 
@@ -72,7 +82,8 @@ _CFG = _load_config()
 
 # Resolve data_dir relative to the repo root (or use absolute if given)
 _raw = Path(_CFG["data_dir"])
-DATA_DIR: Path = _long_path(_raw if _raw.is_absolute() else (REPO_ROOT / _raw).resolve())
+_DATA_ROOT = _raw if _raw.is_absolute() else (REPO_ROOT / _raw).resolve()
+DATA_DIR: Path = _long_path(_DATA_ROOT)
 
 
 # ---------------------------------------------------------------------------
@@ -92,8 +103,10 @@ def get_base_dir() -> Path:
 def get_generated_dir() -> Path:
     """Return ``<data_dir>/<generated_dir>`` (``GENERATED`` by default; an absolute
     ``generated_dir`` stands alone): all module input/output. The SAC-SMA chain uses
-    ``GENERATED``; a chain on another rim-inflow model keeps its own folder."""
-    return _long_path(DATA_DIR / _CFG["generated_dir"])
+    ``GENERATED``; a chain on another rim-inflow model keeps its own folder. The path is
+    normalized before the long-path prefix, which Windows reads literally, so a ``..`` in it
+    works."""
+    return _long_path(Path(os.path.normpath(_DATA_ROOT / _CFG["generated_dir"])))
 
 
 def get_module_generated_dir(module: str) -> Path:
@@ -141,28 +154,68 @@ def get_inflow_pin() -> str:
     return _CFG["inflow_pin"]
 
 
-#: The water years the compiled Product A DSS takes from the generated SVs; the CalSim 3
-#: baseline starts in October 1921. utils.csv_io.write_delivery_csv clips to it.
+#: The climate sets, by the key every script's ``--product`` takes. ``name`` is the folder
+#: their outputs go to, ``slug`` the lowercase subfolder of a module's intermediates and
+#: figures, ``label`` the name on figures, ``wgen`` their folder under ``BASE/WGEN`` (and the
+#: subfolder of the rim-inflow model's outputs), ``prefix`` the prefix of its files.
+#: Historical_Unsplit is the record without the temperature detrending; Products A and B are
+#: WGEN scenario 1 (see ``BASE/WGEN/README.md``). utils.wgen reads them.
+CLIMATE_SETS = {
+    "historical": {"name": "Historical_Unsplit", "slug": "historical_unsplit", "label": "Historical_Unsplit",
+                   "wgen": Path("Historical_Unsplit"), "prefix": "data"},
+    "A": {"name": "Product_A", "slug": "product_a", "label": "Product A",
+          "wgen": Path("Product_A") / "1", "prefix": "meteo"},
+    "B": {"name": "Product_B", "slug": "product_b", "label": "Product B",
+          "wgen": Path("Product_B") / "1", "prefix": "meteo"},
+}
+
+#: The water years a compiled DSS of Historical_Unsplit or Product A takes from the generated
+#: SVs; the CalSim 3 baseline starts in October 1921. utils.csv_io.write_delivery_csv clips to it.
 DELIVERY_WY = (1922, 2018)
 
-#: Forcings of the rim-inflow model (``mod_forcing/inflows``) -> their output subfolder.
-INFLOW_FORCINGS = {
-    "historical": Path("Historical_Unsplit"),
-    "A": Path("Product_A") / "1",
-    "B": Path("Product_B") / "1",
+#: Historical_Unsplit and Product A, the sets delivered as one series per SV: the folder in
+#: which each module leaves its delivery CSVs for the compiler, and the tag in their names.
+DELIVERY = {
+    "historical": {"dir": "_historical_unsplit_validation", "tag": "historicalUnsplit"},
+    "A": {"dir": "_product_a_validation", "tag": "productA"},
 }
+
+
+def get_wgen_dir(product: str) -> Path:
+    """Return the WGEN folder of ``product`` (a key of ``CLIMATE_SETS``)."""
+    return get_base_dir() / "WGEN" / CLIMATE_SETS[product]["wgen"]
+
+
+def delivery_dir(output_root, product: str) -> Path:
+    """Return the folder under ``output_root`` that holds a module's delivery CSVs of
+    ``product`` (a key of ``DELIVERY``)."""
+    return Path(output_root) / DELIVERY[product]["dir"]
+
 
 def get_arc_inflows(forcing: str) -> Path:
     """Return the rim-inflow model's monthly arc flows for ``forcing`` (a key of
-    ``INFLOW_FORCINGS``): the ``arc_inflow_monthly.csv`` written by
+    ``CLIMATE_SETS``): the ``arc_inflow_monthly.csv`` written by
     ``mod_forcing/inflows/_2_run_product.py``."""
     return (get_module_generated_dir("mod_forcing/inflows") / "output" / "_2_run_product"
-            / INFLOW_FORCINGS[forcing] / "arc_inflow_monthly.csv")
+            / CLIMATE_SETS[forcing]["wgen"] / "arc_inflow_monthly.csv")
 
 
 #: Beside ``arc_inflow_monthly.csv``, and copied into each rim-inflow SV folder: the manifest
 #: of the rim-inflow model run the files come from (model, version, forcing, hashes, gates).
 INFLOW_PROVENANCE = "run_manifest.json"
+
+
+def require_chain_model(forcing: str) -> None:
+    """Stop if this GENERATED folder holds a rim-inflow run of ``forcing`` (a key of
+    ``CLIMATE_SETS``) by another model than ``inflow_model``: each model's chain keeps its own
+    GENERATED folder (``generated_dir``), so neither its run nor its G2 record is replaced."""
+    path = get_arc_inflows(forcing).parent / INFLOW_PROVENANCE
+    if path.exists():
+        other = json.loads(path.read_text()).get("inflow_model")
+        if other != get_inflow_model():
+            raise SystemExit(f"{path.parent} holds a run of {other}; the chain of "
+                             f"{get_inflow_model()} goes in its own GENERATED folder "
+                             "(config: generated_dir)")
 
 
 def require_pinned_run(folder: Path) -> dict:
@@ -196,7 +249,7 @@ def require_pinned_run(folder: Path) -> dict:
                            "files, or an environment that runs another folder), so it is not "
                            "the pinned version's")
     identity = (get_module_generated_dir("mod_forcing/inflows") / "output" / "_1_build_forcing"
-                / INFLOW_FORCINGS[manifest["forcing"]] / "forcing_identity.csv")
+                / CLIMATE_SETS[manifest["forcing"]]["wgen"] / "forcing_identity.csv")
     with open(identity, newline="") as fh:
         checked = {r["input"]: r["input_sha256"] for r in csv.DictReader(fh)}
     used = {k: manifest["sha256"].get(k) for k in manifest["files"]["inputs"]}
@@ -216,19 +269,46 @@ def get_rim_inflow_outputs(product: str) -> dict:
     - ``ts`` (historical, A): ``calsim_qmap_validation_TS.csv``, one long table of every SV
       (CalSim, Matched_inflow, Year, Month, qmap_postAdj), over WY1916-2018, the whole model
       run.
-    - ``sv``, ``sv_dir`` (A): the Product A values over ``DELIVERY_WY`` in SV format (Part B,
-      Part C, Year, Month, Value), ``_riminflow_productA_1922_2018.csv``, and its folder, which
-      the Product A compiler scans.
+    - ``sv``, ``sv_dir`` (historical, A): the values over ``DELIVERY_WY`` in SV format (Part B,
+      Part C, Year, Month, Value), e.g. ``_riminflow_productA_1922_2018.csv``, and the
+      delivery folder that holds it, which the compiler scans.
     """
     root = (get_module_generated_dir("mod_hydrology/rim_inflow") / "output"
-            / "_1_build_rim_inflow" / INFLOW_FORCINGS[product])
+            / "_1_build_rim_inflow" / CLIMATE_SETS[product]["wgen"])
     out = {"dir": root}
-    if product != "B":
+    if product in DELIVERY:
         out["ts"] = root / "calsim_qmap_validation_TS.csv"
-    if product == "A":
-        out["sv_dir"] = root / "_product_a_validation"
-        out["sv"] = out["sv_dir"] / "_riminflow_productA_{}_{}.csv".format(*DELIVERY_WY)
+        out["sv_dir"] = delivery_dir(root, product)
+        out["sv"] = out["sv_dir"] / "_riminflow_{}_{}_{}.csv".format(DELIVERY[product]["tag"],
+                                                                     *DELIVERY_WY)
     return out
+
+
+#: The output folder of each module that holds its delivery folder (``delivery_dir``), relative
+#: to GENERATED, by the SV compiler's module label; the rim inflows' sits with their run
+#: (``get_rim_inflow_outputs``). The compiler reads these folders in this order.
+DELIVERY_ROOTS = {
+    "calsimhydro": "mod_hydrology/calsimhydro/output/_3_postprocess_single",
+    "calsimhydro_ee": "mod_hydrology/calsimhydro_ee/output/_2_postprocess_single",
+    "evaporation": "mod_reservoir/evaporation/output/_2_run_reservoir_evap",
+    "rim_inflow": None,
+    "delta_channel_depletion": "mod_hydrology/delta_channel_depletion/output/_2_postprocess_single",
+    "small_watersheds": "mod_hydrology/small_watersheds/output/_2_postprocess_single",
+    "storage_curves": "mod_reservoir/storage_curves/output",
+    "instream_flows": "mod_other/instream_flows/output",
+    "tulare_gw_terms": "mod_hydrology/tulare_gw_terms/output/_1_wyt_monthlyavg",
+    "climate": "mod_forcing/climate/output",
+    "miscellaneous": "mod_other/miscellaneous/output",
+    "upper_watershed": "mod_other/upper_watershed/output",
+}
+
+
+def delivery_dirs(product: str) -> dict:
+    """Return every module's delivery folder of ``product`` (a key of ``DELIVERY``), keyed as
+    ``DELIVERY_ROOTS``."""
+    return {label: get_rim_inflow_outputs(product)["sv_dir"] if rel is None
+            else delivery_dir(get_generated_dir() / rel, product)
+            for label, rel in DELIVERY_ROOTS.items()}
 
 
 def _clear_readonly(func, path, _exc_info):

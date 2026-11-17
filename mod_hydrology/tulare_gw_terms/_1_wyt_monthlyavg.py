@@ -8,7 +8,7 @@ Inputs
 ------
 - CalSim baseline DSS (historical term series)
 - reference/wyt_avg_terms.csv (term specs + WYT basin per term)
-- water_year_types WYT indices (Product A / Product B)
+- water_year_types WYT indices of the climate set (Historical_Unsplit, Product A or Product B)
 
 Outputs
 -------
@@ -16,10 +16,10 @@ Outputs
     pattern CSV and actual-vs-reconstructed CSV
 - <generated>/output/_1_wyt_monthlyavg/figures/historical/
     TS+CDF and monthly error box per term (historical method check)
-- <generated>/output/_1_wyt_monthlyavg/_product_a_validation/
-    final Product A SV CSVs (--product A)
-- <generated>/output/_1_wyt_monthlyavg/figures/product_a/
-    TS+CDF and monthly error box per term (--product A)
+- <generated>/output/_1_wyt_monthlyavg/<_historical_unsplit_validation|_product_a_validation>/
+    final delivery SV CSVs (--product historical, A)
+- <generated>/output/_1_wyt_monthlyavg/figures/<historical_unsplit|product_a>/
+    TS+CDF and monthly error box per term (--product historical, A)
 - <generated>/output/_1_wyt_monthlyavg/_product_b_final/
     final Product B per-chunk SV CSVs (--product B)
 
@@ -31,6 +31,7 @@ Dependencies
 
 Usage
 -----
+    python mod_hydrology/tulare_gw_terms/_1_wyt_monthlyavg.py --product historical
     python mod_hydrology/tulare_gw_terms/_1_wyt_monthlyavg.py --product A
     python mod_hydrology/tulare_gw_terms/_1_wyt_monthlyavg.py --product B
 """
@@ -41,13 +42,13 @@ import argparse
 from pathlib import Path
 import sys
 
-import pandas as pd
 
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_base_dir, get_module_generated_dir
+from utils.paths import CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
 from utils.csv_io import write_delivery_csv
-from utils.wyt_monthlyavg_framework import compute_wyt_pattern, compute_product_targets, plot_wyt_hist_validation, plot_actual_vs_recon_validation
+from utils.wgen_calendar import write_chunk_csvs
+from utils.wyt_monthlyavg_framework import compute_wyt_pattern, compute_product_targets, product_b_target_table, plot_wyt_hist_validation, plot_actual_vs_recon_validation, target_sv
 
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -72,8 +73,6 @@ OUTPUT_PREFIX = "tulare_gw_terms"
 #   - term_part_c
 #   - basin_wyt    (sj or sac; can vary by term)
 
-_WYT_INPUT_DIRS = {"A": "Product_A", "B": "Product_B"}
-
 # Where the historical WYT CSVs live
 wyt_hist_dir = str(_REPO_DIR / "mod_hydrology" / "water_year_types" / "reference")
 
@@ -81,44 +80,27 @@ wyt_hist_dir = str(_REPO_DIR / "mod_hydrology" / "water_year_types" / "reference
 BASE_RESULTS_DIR = _gen / "output"/"_1_wyt_monthlyavg"
 
 
-def _to_sv_format(df: pd.DataFrame) -> pd.DataFrame:
-    """Convert framework long-format target to Part B,Part C,Year,Month,Value."""
-    out = pd.DataFrame({
-        "Part B": df["part_b"],
-        "Part C": df["part_c"],
-        "Year": df["date"].dt.year,
-        "Month": df["date"].dt.month,
-        "Value": df["wyt_monthly_avg"],
-    })
-    return out
-
-
 def _write_targets(product_key: str, prefix: str, targets) -> None:
     """Write final SV-format CSVs (Part B, Part C, Year, Month, Value)."""
-    print(f"\nProduct {product_key} targets:")
+    print(f"\n{CLIMATE_SETS[product_key]['name']} targets:")
 
     if product_key == "B":
-        final_dir = BASE_RESULTS_DIR / "_product_b_final"
-        final_dir.mkdir(parents=True, exist_ok=True)
-        for name, df in targets.items():
-            sv = _to_sv_format(df)
-            tag = name.replace("product_b_", "")  # e.g. "n01"
-            out = final_dir / f"{prefix}_productB_qmo_{tag}.csv"
-            sv.to_csv(out, index=False)
+        for out in write_chunk_csvs(product_b_target_table(targets), BASE_RESULTS_DIR / "_product_b_final",
+                                    f"{prefix}_productB_qmo"):
             print(f"  - {out}")
 
-    elif product_key == "A":
-        val_dir = BASE_RESULTS_DIR / "_product_a_validation"
+    else:
+        val_dir = delivery_dir(BASE_RESULTS_DIR, product_key)
         for name, df in targets.items():
-            print(f"  - {write_delivery_csv(_to_sv_format(df), val_dir, f'{prefix}_productA')}")
+            print(f"  - {write_delivery_csv(target_sv(df), val_dir, prefix, product_key)}")
 
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(
         description="Tulare GW terms via WYT monthly-average reconstruction.")
-    ap.add_argument("--product", choices=["A", "B"], required=True,
-                    help='Product to generate: A (historical 1921-2018) or B (stochastic 1000-yr chunks).')
+    ap.add_argument("--product", choices=list(CLIMATE_SETS), required=True,
+                    help='Climate set: historical (Historical_Unsplit), A or B')
     args = ap.parse_args()
 
     prefix = OUTPUT_PREFIX.strip() if OUTPUT_PREFIX else Path(terms_csv).stem
@@ -157,9 +139,9 @@ def main() -> None:
 
     # Compute and write targets per product
     for prod_key in products:
-        print(f"\n{'='*60}\nComputing Product {prod_key} targets\n{'='*60}")
+        print(f"\n{'='*60}\nComputing {CLIMATE_SETS[prod_key]['name']} targets\n{'='*60}")
         wyt_product_dir = str(
-            _wyt_gen / "output" / "_1_calc_WYTs" / _WYT_INPUT_DIRS[prod_key]
+            _wyt_gen / "output" / "_1_calc_WYTs" / CLIMATE_SETS[prod_key]["name"]
         )
         targets = compute_product_targets(
             product=prod_key,
@@ -169,10 +151,11 @@ def main() -> None:
         )
         _write_targets(prod_key, prefix, targets)
 
-        if prod_key == "A":
-            prod_a_fig_dir = BASE_RESULTS_DIR / "figures" / "product_a"
-            plot_actual_vs_recon_validation(targets["product_a"], hist_cmp_df, term_specs, prod_a_fig_dir)
-            print(f"  - {prod_a_fig_dir}/ (TS+CDF per term)")
+        if prod_key != "B":
+            fig_dir = BASE_RESULTS_DIR / "figures" / CLIMATE_SETS[prod_key]["slug"]
+            plot_actual_vs_recon_validation(targets[prod_key], hist_cmp_df, term_specs, fig_dir,
+                                            label=CLIMATE_SETS[prod_key]["label"])
+            print(f"  - {fig_dir}/ (TS+CDF per term)")
 
 
 if __name__ == "__main__":

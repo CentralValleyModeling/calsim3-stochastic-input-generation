@@ -19,6 +19,7 @@ Core assumptions
 - Simulation value column is ``qmap_postAdj``.
 - Output files are written as:
       <target_part_b>_qmap_<timeseries>.csv
+  and ``write_product_b_sv`` reformats them into SV-format chunk CSVs.
 """
 
 import re
@@ -34,13 +35,11 @@ from utils.qmap_fit import (
     read_historical_predictors, sum_parts, training_basis,
 )
 from utils.quantile_mapping import qmap_single
-from utils.wgen_calendar import N_CHUNKS
+from utils.wgen_calendar import N_CHUNKS, require_label_months, write_chunk_csvs
 
 # -----------------------------------------------------------------------------
 # Defaults
 # -----------------------------------------------------------------------------
-PRODUCT_B_START = pd.Timestamp("1921-10-31")
-PRODUCT_B_END = pd.Timestamp("2021-09-30")
 PRODUCT_B_CHUNKS = [f"n{k:02d}" for k in range(1, N_CHUNKS + 1)]
 DSS_READ_START = "1915-01-31"
 DSS_READ_END = "2021-12-31"
@@ -112,6 +111,39 @@ def build_output_filename(target_partb: str, timeseries: str, output_tag: str = 
     return f"{target_partb}_{output_tag}_{timeseries}.csv"
 
 
+def write_product_b_sv(detail_dir, out_dir, pair_csv, suffix: str,
+                       remove_details: bool = False) -> int:
+    """Reformat the per-chunk detail CSVs the quantile map wrote into ``detail_dir``
+    (``build_output_filename(target, chunk, output_tag="qmap")``, one per pair of ``pair_csv``
+    and chunk) into SV-format chunk CSVs ``<target_part_b>_<suffix>_n01.csv`` ... ``_n10.csv``
+    in ``out_dir`` (utils.wgen_calendar.write_chunk_csvs). With ``remove_details``, each
+    detail CSV is deleted once read. Returns the number of files written."""
+    total = 0
+    for _, row in read_qmap_pairs(pair_csv).iterrows():
+        target_b = row["target_part_b"]
+        target_c = row["target_part_c"]
+        frames = []
+        for chunk, ts in enumerate(PRODUCT_B_CHUNKS, 1):
+            src_path = Path(detail_dir) / build_output_filename(target_b, ts, output_tag="qmap")
+            if not src_path.exists():
+                raise FileNotFoundError(f"{src_path}: the quantile map wrote no {ts} output "
+                                        f"for {target_b}")
+            df = pd.read_csv(src_path)
+            if remove_details:
+                src_path.unlink()
+            frames.append(pd.DataFrame({
+                "chunk": chunk,
+                "Part B": target_b,
+                "Part C": target_c,
+                "Year": df["year"].astype(int),
+                "Month": df["month"].astype(int),
+                "Value": df["target_qm_sim"],
+            }))
+        total += len(write_chunk_csvs(pd.concat(frames, ignore_index=True), out_dir,
+                                      f"{target_b}_{suffix}"))
+    return total
+
+
 # -----------------------------------------------------------------------------
 # qmap_pairs.csv handling
 # -----------------------------------------------------------------------------
@@ -129,9 +161,11 @@ def read_qmap_pairs(pair_csv: str | Path) -> pd.DataFrame:
 
     Optional columns (created as NaN if missing):
       lower_bound, upper_bound
+
+    Rows with every cell blank, as a spreadsheet can leave below the table, are dropped.
     """
     pair_csv = Path(pair_csv)
-    df = pd.read_csv(pair_csv, skipinitialspace=True)
+    df = pd.read_csv(pair_csv, skipinitialspace=True).dropna(how="all")
     df.columns = [str(c).strip() for c in df.columns]
 
     missing = [c for c in _REQUIRED_COLS if c not in df.columns]
@@ -269,11 +303,10 @@ def load_product_b_basis_series(
     basis_partb: str,
     sim_dir: str | Path,
     timeseries: str,
-    product_b_start: str | pd.Timestamp = PRODUCT_B_START,
-    product_b_end: str | pd.Timestamp = PRODUCT_B_END,
 ) -> pd.Series | None:
     """
-    Load one Product-B realization for a matched basis term.
+    Load one Product-B realization for a matched basis term, indexed by the month ends of its
+    label months (utils.wgen_calendar.LABEL_MONTHS, which the file's Year and Month must be).
 
     Expected filename pattern:
         <Matched_Inflow_PartB>_qmo_<timeseries>.csv
@@ -288,23 +321,15 @@ def load_product_b_basis_series(
     value_col = detect_product_b_value_col(df)
     vals = pd.to_numeric(df[value_col], errors="coerce").to_numpy(float)
 
-    canonical_idx = _date_range_me(pd.Timestamp(product_b_start), pd.Timestamp(product_b_end))
-    expected_months = len(canonical_idx)
-    if len(vals) != expected_months:
-        raise ValueError(
-            f"{fname}: expected {expected_months} rows ({canonical_idx[0].date()} to {canonical_idx[-1].date()}) "
-            f"but got {len(vals)}."
-        )
-
-    return pd.Series(vals, index=canonical_idx, name=basis_partb)
+    require_label_months(df["Year"], df["Month"], fname)
+    index = _date_range_me(f"{df['Year'].iloc[0]}-{df['Month'].iloc[0]:02d}-01", periods=len(df))
+    return pd.Series(vals, index=index, name=basis_partb)
 
 
 def load_product_b_all_timeseries(
     basis_partb: str,
     sim_dir: str | Path,
     timeseries_list: list[str],
-    product_b_start: str | pd.Timestamp = PRODUCT_B_START,
-    product_b_end: str | pd.Timestamp = PRODUCT_B_END,
 ) -> pd.DataFrame:
     """
     Load and concatenate all Product-B realizations for one basis term. A
@@ -322,8 +347,6 @@ def load_product_b_all_timeseries(
                 basis_partb=part,
                 sim_dir=sim_dir,
                 timeseries=ts,
-                product_b_start=product_b_start,
-                product_b_end=product_b_end,
             ),
         )
         if sim_ser is None:
@@ -426,8 +449,6 @@ def run_product_b_qmap_from_pairs(
     dss_file: str | Path,
     sim_in_dir: str | Path,
     out_dir: str | Path,
-    product_b_start: str | pd.Timestamp = PRODUCT_B_START,
-    product_b_end: str | pd.Timestamp = PRODUCT_B_END,
     output_tag: str = OUTPUT_TAG,
     dss_read_start: str = DSS_READ_START,
     dss_read_end: str = DSS_READ_END,
@@ -447,8 +468,6 @@ def run_product_b_qmap_from_pairs(
         Directory containing Product-B basis CSVs.
     out_dir
         Directory where mapped target CSVs will be written.
-    product_b_start, product_b_end
-        Canonical monthly time axis for Product-B basis files.
     output_tag
         Middle token in output filename, default ``qmap``.
     dss_read_start, dss_read_end
@@ -536,8 +555,6 @@ def run_product_b_qmap_from_pairs(
                     basis_partb=basis_b,
                     sim_dir=sim_in_dir,
                     timeseries_list=timeseries_list,
-                    product_b_start=product_b_start,
-                    product_b_end=product_b_end,
                 )
 
             sim_all = basis_cache[basis_b]

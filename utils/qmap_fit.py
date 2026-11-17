@@ -1,7 +1,7 @@
 """
 Fit window and predictor sources of the quantile maps driven by the rim-inflow model
 ====================================================================================
-Shared by ``utils.qmap_product_a_from_pairs``, ``utils.qmap_product_b_from_pairs`` (the
+Shared by ``utils.qmap_single_from_pairs``, ``utils.qmap_product_b_from_pairs`` (the
 ``qmap_pairs.csv`` and hybrid-term pairs) and ``mod_hydrology/rim_inflow/_1_build_rim_inflow.py``.
 
 Every fit uses WY1950-2018 (``FIT_WY``). Each pair names its fit in a ``fit`` column:
@@ -33,8 +33,9 @@ FIT_END = f"{FIT_WY[1]}-09-30"
 
 
 def predictor_parts(part_b: str) -> list[str]:
-    """The rim-inflow SVs a predictor sums: ``"I_DER001+I_DER004"`` -> ``["I_DER001", "I_DER004"]``."""
-    return [p.strip() for p in str(part_b).split("+") if p.strip()]
+    """The rim-inflow SVs a predictor sums, upper-cased as every lookup of them matches:
+    ``"I_DER001+i_der004"`` -> ``["I_DER001", "I_DER004"]``."""
+    return [p.strip().upper() for p in str(part_b).split("+") if p.strip()]
 
 
 def predictor_label(part_b: str) -> str:
@@ -81,7 +82,8 @@ def read_historical_predictors(parts) -> dict[str, pd.Series]:
             "Run: python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product historical")
     require_pinned_run(out_files["dir"])
     ts = pd.read_csv(path)
-    ts = ts[ts["CalSim"].isin(set(parts))]
+    ts = ts.assign(CalSim=ts["CalSim"].str.upper())
+    ts = ts[ts["CalSim"].isin({p.upper() for p in parts})]
     out = {}
     for name, g in ts.groupby("CalSim"):
         dates = (pd.to_datetime(pd.DataFrame({"year": g["Year"], "month": g["Month"], "day": 1}))

@@ -8,8 +8,8 @@ Extracts monthly time series from the 10 chunked Product B DSS files
   3. (--compare-a) Comparison CSV: Product A vs Product B at the Part B/C level
   4. (--plot) Line plots comparing Product B vs Product A
 
-Each chunk covers 100 water years (1,200 months) using canonical dates
-Oct 1921 - Sep 2021 (WY 1922-2021).
+Each chunk CSV holds 100 water years (1,200 months) labelled Oct 1921 - Sep
+2021 (WY 1922-2021); the run's spin-up months before them are left out.
 
 Inputs
 ------
@@ -42,7 +42,8 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
-from utils.paths import get_module_generated_dir, get_inventory_dir
+from utils.wgen_calendar import LABEL_WY, N_CHUNKS, in_label_months
+from utils.paths import CLIMATE_SETS, get_module_generated_dir, get_inventory_dir
 
 
 # -- CONSTANTS -----------------------------------------------------------------
@@ -52,16 +53,12 @@ OUTPUT_DIR = _GEN_DIR / "output" / "_3_postprocess_product_b"
 EXCEL_PATH = str(get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx")
 SHEET_NAME = "MASTER"
 
-N_CHUNKS = 10           # 10 chunks of 100 water years each
-MONTHS_PER_CHUNK = 1200  # 100 WY x 12 months
-START_WY = 1922
-END_WY = 2021
 
 # DSS source paths
 _EE_RUNS = _GEN_DIR / "CalSimHydroEE_Runs"
 _PRODUCT_B_DIR = _EE_RUNS / "CalSimHydroEE_Product_B"
 _PRODUCT_A_MERGED = (
-    _GEN_DIR / "output" / "_2_postprocess_product_a" / "calsimHydroEE_1972-2018_DSS.csv"
+    _GEN_DIR / "output" / "_2_postprocess_single" / CLIMATE_SETS["A"]["name"] / "calsimHydroEE_DSS.csv"
 )
 
 DSS_TEMPLATE = "CalSimHydroEE_DP_EA_n{chunk:02d}.DSS"
@@ -187,8 +184,8 @@ def process_chunk(chunk_num, excel_partcs):
         print(f"    Date range: {df.index.min().strftime('%Y-%m')} - "
               f"{df.index.max().strftime('%Y-%m')}")
 
-    # Convert to long format
-    df_long = to_long_csv(df)
+    # Convert to long format, the label months only
+    df_long = in_label_months(to_long_csv(df), chunk_tag)
     if df_long.empty:
         print(f"    WARNING: No valid values in chunk {chunk_tag}")
         return False
@@ -276,7 +273,7 @@ def run_compare_a():
     if not _PRODUCT_A_MERGED.exists():
         print(f"\nERROR: Product A merged CSV not found: {_PRODUCT_A_MERGED}")
         print("Run Product A postprocessing first:")
-        print("  python _2_postprocess_product_a.py")
+        print("  python _2_postprocess_single.py --product A")
         sys.exit(1)
 
     # -- Compute Product A stats from merged CSV -------------------------------
@@ -527,7 +524,7 @@ def main():
     print("CalSimHydroEE -- Product B Postprocessing")
     if not args.compare_a and not args.plot:
         print(f"Chunks: {', '.join(f'n{c:02d}' for c in args.chunks)}")
-        print(f"Canonical period: WY {START_WY}-{END_WY} (100 WY per chunk)")
+        print(f"Canonical period: WY {LABEL_WY[0]}-{LABEL_WY[1]} (100 WY per chunk)")
     if args.compare_a:
         print("Mode: Compare Product B vs Product A")
     if args.plot:
