@@ -56,7 +56,7 @@ historicalUnsplit or productA:
 
 Dependencies
 ------------
-utils.dss_io, utils.paths; numpy, pandas, matplotlib, openpyxl, pydsstools
+utils.dss_io, utils.paths, utils.wgen_calendar; numpy, pandas, matplotlib, openpyxl, pydsstools
 
 Usage
 -----
@@ -89,7 +89,9 @@ from collections import OrderedDict
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dirs, get_base_dir,
-                         get_module_generated_dir, get_inventory_dir)
+                         get_module_generated_dir, get_inventory_dir, get_rim_inflow_outputs,
+                         require_pinned_run)
+from utils.wgen_calendar import water_year
 
 # Suppress noisy warnings from empty slices (e.g. all-NaN columns in stats)
 warnings.filterwarnings("ignore", message="Mean of empty slice")
@@ -122,8 +124,8 @@ _parser.add_argument(
 )
 _parser.add_argument(
     "--summary-tables", action="store_true", default=False,
-    help="Generate per-category summary Excel workbook from "
-         "modification_statistics.csv.  Standalone mode - exits after writing.",
+    help="Write summary_tables.csv (R2, NSE and annual means by category) from "
+         "modification_statistics.csv and exit.",
 )
 CLI_ARGS = _parser.parse_args()
 PRODUCT = CLI_ARGS.product
@@ -303,11 +305,11 @@ def _extract_wy_pattern(ser_clean):
     WY_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
     # Assign each timestamp a water year (Oct = start of next WY)
-    wy = ser_clean.index.year + (ser_clean.index.month >= 10).astype(int)
+    wy = water_year(ser_clean.index.year, ser_clean.index.month)
 
     # Try to find the last complete WY (has all 12 months)
-    for water_year in sorted(wy.unique(), reverse=True):
-        wy_slice = ser_clean[wy == water_year]
+    for year in sorted(set(wy), reverse=True):
+        wy_slice = ser_clean[wy == year]
         months_present = set(wy_slice.index.month)
         if months_present == set(WY_MONTHS):
             pattern = {}
@@ -575,7 +577,7 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
         ax_sc.set_xlabel(f"Baseline ({units})" if units else "Baseline")
         ax_sc.set_ylabel(f"{SET_LABEL} ({units})" if units else SET_LABEL)
 
-        r2_str  = f"R\u00b2 = {r2_val:.3f}"  if np.isfinite(r2_val)  else "R\u00b2 = n/a"
+        r2_str  = f"$R^2$ = {r2_val:.3f}"  if np.isfinite(r2_val)  else "$R^2$ = n/a"
         nse_str = f"NSE = {nse_val:.3f}" if np.isfinite(nse_val) else "NSE = n/a"
         ax_sc.text(0.05, 0.95, f"{r2_str}\n{nse_str}",
                    transform=ax_sc.transAxes, va="top", ha="left",
@@ -634,7 +636,7 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
 
         r2_val  = _r2(b_mavg, m_mavg)
         nse_val = _nse(b_mavg, m_mavg)
-        r2_str  = f"R\u00b2 = {r2_val:.3f}"  if np.isfinite(r2_val)  else "R\u00b2 = n/a"
+        r2_str  = f"$R^2$ = {r2_val:.3f}"  if np.isfinite(r2_val)  else "$R^2$ = n/a"
         nse_str = f"NSE = {nse_val:.3f}" if np.isfinite(nse_val) else "NSE = n/a"
         ax_sc.text(0.05, 0.95, f"{r2_str}\n{nse_str}",
                    transform=ax_sc.transAxes, va="top", ha="left",
@@ -756,7 +758,7 @@ def generate_per_variable_plots(stats_csv: Path, cached_series: dict = None):
 
         # -- 2) Annual time-series + scatter --------------------------
         idx = b_ser.index
-        wy_labels = np.where(idx.month >= 10, idx.year + 1, idx.year)
+        wy_labels = water_year(idx.year, idx.month)
         df_wy = pd.DataFrame({"base": b_ser.values, "mod": m_ser.values},
                              index=wy_labels)
         wy_counts = df_wy.groupby(level=0).size()
@@ -1204,7 +1206,7 @@ def generate_stats_report(stats_csv: Path, cached_series: dict = None):
             ax.plot(ref, ref, "k-", lw=0.8, alpha=0.5, zorder=1, label="1:1")
             # +/-10 % deviation lines
             ax.plot(ref, ref * 1.10, color="#d62728", ls="--", lw=0.7,
-                    alpha=0.6, zorder=1, label="\u00b110%")
+                    alpha=0.6, zorder=1, label=r"$\pm$10%")
             ax.plot(ref, ref * 0.90, color="#d62728", ls="--", lw=0.7,
                     alpha=0.6, zorder=1)
 
@@ -1588,8 +1590,7 @@ def compute_modification_statistics(all_modified_keys, baseline_bucket):
             row["R2-Monthly"]  = _r2(b_v.values, m_v.values)
             row["NSE-Monthly"] = _nse(b_v.values, m_v.values)
 
-            wy_labels = np.where(eom_v.month >= 10,
-                                 eom_v.year + 1, eom_v.year)
+            wy_labels = water_year(eom_v.year, eom_v.month)
             df_wy = pd.DataFrame({"base": b_v.values, "mod": m_v.values},
                                  index=wy_labels)
             wy_counts = df_wy.groupby(level=0).size()
@@ -1803,6 +1804,12 @@ print(f"\nModules available: {len(available_modules)} / {len(MODULE_CONFIG)}")
 if missing_modules:
     print(f"Modules skipped:  {', '.join(missing_modules)}")
 print()
+
+# The rim inflows come from the configured model at its pin, on inputs G2 passed
+# (utils.paths.require_pinned_run): a run of another model or version stops the compile.
+if "rim_inflow" in available_modules:
+    _run = require_pinned_run(get_rim_inflow_outputs(PRODUCT)["dir"])
+    print(f"Rim inflows: {_run['inflow_model']} at {_run['model_pin']}\n")
 
 
 # ------------------------------------------------------------------------------

@@ -11,6 +11,7 @@ month. A month whose target holds a single value maps to it.
   ``month`` and ``value``; the map is fitted on ``basis_hist`` against ``target`` and applied to
   ``basis_sim``. Returns ``year``, ``month``, ``quantile_mapped_value``, negatives set to 0 unless
   ``allow_negative``.
+- ``ser_to_df(series)``: the ``year``, ``month``, ``value`` frame of a month-end Series.
 - ``QMAP_SEED``: seed of the tie-break among equal basis values (42, or the environment variable
   ``CSSTOCHASTIC_QMAP_SEED``). Each call seeds its own Generator, so a result does not depend on
   the calls before it.
@@ -23,41 +24,34 @@ Usage
 import os
 
 import numpy as np
+import pandas as pd
 from scipy.stats import gamma
 from scipy.interpolate import interp1d
 
-# Global seed for reproducible quantile mapping. The only stochastic step in
-# qmap_single is tie-breaking among equal historical basis values (the
-# rng.choice call below). Seeding a dedicated Generator makes all QM output
-# deterministic and reproducible run-to-run. Override with the
-# CSSTOCHASTIC_QMAP_SEED environment variable if a different seed is needed.
 QMAP_SEED = int(os.environ.get("CSSTOCHASTIC_QMAP_SEED", "42"))
+
+
+def ser_to_df(series):
+    """The ``year``, ``month``, ``value`` frame qmap_single takes, from a month-end Series."""
+    return pd.DataFrame({
+        "year": series.index.year.astype(int),
+        "month": series.index.month.astype(int),
+        "value": pd.to_numeric(series.values, errors="coerce"),
+    })
+
 
 def std(x):
     # Sample standard deviation (ddof=1 to match R's sd)
     return np.std(x, ddof=1)
 
 def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
-    """
-    Quantile-mapping for a single CalSim timeseries using one target.
-    Args:
-        basis_sim: DataFrame, simulated basis (columns: year, month, value)
-        basis_hist: DataFrame, historical basis (columns: year, month, value)
-        target: DataFrame, historical target (columns: year, month, value)
-        allow_negative: bool, if False, clamp negative quantile_mapped_values to 0
-    Returns:
-        DataFrame with columns: year, month, quantile_mapped_value
-    """
-    # Prepare output
+    """Map ``basis_sim`` onto ``target`` with the map fitted on ``basis_hist`` (module
+    docstring)."""
     quantile_mapped = np.zeros(len(basis_sim))
 
-    # Dedicated, seeded RNG for deterministic tie-breaking. Seeded per call
-    # from the global QMAP_SEED so a pair's result is independent of how many
-    # pairs/timesteps were processed before it (order-independent
-    # reproducibility), and isolated from the global numpy RNG state.
     rng = np.random.default_rng(QMAP_SEED)
 
-    # Precompute monthly distributions and parameters
+    # Monthly distributions and gamma parameters
     parhat_basis = np.full((12, 2), np.nan)
     parhat_target = np.full((12, 2), np.nan)
     basis_mondata_mon = [None] * 12
@@ -69,7 +63,6 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
 
     for imon in range(12):
         month = imon + 1
-        # Get monthly data for basis and target
         basis_mondata = basis_hist.loc[basis_hist['month'] == month, 'value'].values
         target_mondata = target.loc[target['month'] == month, 'value'].values
 
@@ -77,14 +70,13 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
         eprob_basis = np.arange(1, len(basis_mondata) + 1) / (1 + len(basis_mondata))
         eprob_target = np.arange(1, len(target_mondata) + 1) / (1 + len(target_mondata))
 
-        # Gamma parameters for basis
+        # Gamma shape and scale of basis and target
         if len(basis_mondata) > 1 and np.mean(basis_mondata) > 0:
             parhat1_basis = (np.mean(basis_mondata) / std(basis_mondata)) ** 2
             parhat2_basis = np.var(basis_mondata, ddof=1) / np.mean(basis_mondata)
         else:
             parhat1_basis = np.nan
             parhat2_basis = np.nan
-        # Gamma parameters for target
         if len(target_mondata) > 1 and np.mean(target_mondata) > 0:
             parhat1_target = (np.mean(target_mondata) / std(target_mondata)) ** 2
             parhat2_target = np.var(target_mondata, ddof=1) / np.mean(target_mondata)
@@ -92,7 +84,7 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
             parhat1_target = np.nan
             parhat2_target = np.nan
 
-        # Theoretical probabilities using gamma CDF
+        # Gamma CDF at the unique values
         try:
             tprob_basis = gamma.cdf(np.sort(np.unique(basis_mondata)), parhat1_basis, scale=parhat2_basis)
         except Exception:
@@ -102,7 +94,6 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
         except Exception:
             tprob_target = np.full_like(np.sort(np.unique(target_mondata)), np.nan)
 
-        # Store
         parhat_basis[imon, :] = [parhat1_basis, parhat2_basis]
         parhat_target[imon, :] = [parhat1_target, parhat2_target]
         basis_mondata_mon[imon] = basis_mondata
@@ -112,7 +103,6 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
         eprob_target_mon[imon] = eprob_target
         tprob_target_mon[imon] = tprob_target
 
-    # Quantile mapping for each time step in the simulation
     for j in range(len(basis_sim)):
         selmon = int(basis_sim.iloc[j]['month']) - 1  # 0-based
         selval = basis_sim.iloc[j]['value']
@@ -123,11 +113,12 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
         tprob_basis_selmon = tprob_basis_mon[selmon]
         eprob_target_selmon = eprob_target_mon[selmon]
 
-        # If all target values are the same, just use that value
+        # A target month holding a single value maps to it
         if len(np.unique(target_mondata_selmon)) == 1:
             quantile_val = np.unique(target_mondata_selmon)[0]
         else:
-            # If in the historic range, use empirical distribution
+            # Non-exceedance probability in the basis: empirical within its range, a random
+            # pick among tied basis values, the gamma tails beyond it
             if len(basis_mondata_selmon) == 0:
                 quantile_val = np.nan
             elif selval <= np.max(basis_mondata_selmon) and selval >= np.min(basis_mondata_selmon):
@@ -142,13 +133,11 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
                         nonexprob_basis = float(f(selval))
                     except Exception:
                         nonexprob_basis = np.nan
-            # If above historic range, use gamma CDF tail
             elif selval > np.max(basis_mondata_selmon):
                 cdf_selval = gamma.cdf(selval, parhat_basis[selmon, 0], scale=parhat_basis[selmon, 1])
                 cdf_maxval = tprob_basis_selmon[-1] if len(tprob_basis_selmon) > 0 else 0
                 cdf_delta = cdf_selval - cdf_maxval
                 nonexprob_basis = min(eprob_basis_selmon[-1] + cdf_delta, 0.9999)
-            # If below historic range, use gamma CDF lower tail
             elif selval < np.min(basis_mondata_selmon):
                 cdf_selval = gamma.cdf(selval, parhat_basis[selmon, 0], scale=parhat_basis[selmon, 1])
                 cdf_minval = tprob_basis_selmon[0] if len(tprob_basis_selmon) > 0 else 0
@@ -157,7 +146,7 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
             else:
                 nonexprob_basis = np.nan
 
-            # Map to target using empirical distribution
+            # Target value at that probability: empirical within the target's range
             if nonexprob_basis <= np.max(eprob_target_selmon) and nonexprob_basis >= np.min(eprob_target_selmon):
                 sortdata = np.sort(target_mondata_selmon)
                 try:
@@ -166,7 +155,7 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
                 except Exception:
                     quantile_val = np.nan
             else:
-                # If outside empirical range, use gamma quantile mapping
+                # Beyond it, the target's gamma quantiles offset from its extreme value
                 if not np.isnan(parhat_target[selmon, 0]):
                     if nonexprob_basis > np.max(eprob_target_selmon):
                         extval1 = gamma.ppf(nonexprob_basis, parhat_target[selmon, 0], scale=parhat_target[selmon, 1])
@@ -181,7 +170,8 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
                     else:
                         quantile_val = np.nan
                 else:
-                    # If target gamma params are nan, fallback to basis gamma params
+                    # Without target gamma parameters, the basis gamma offset, scaled to the
+                    # target's extreme value
                     if nonexprob_basis > np.max(eprob_target_selmon):
                         extval1 = gamma.ppf(nonexprob_basis, parhat_basis[selmon, 0], scale=parhat_basis[selmon, 1])
                         extval2 = gamma.ppf(eprob_target_selmon[-1], parhat_basis[selmon, 0], scale=parhat_basis[selmon, 1])
@@ -200,10 +190,8 @@ def qmap_single(basis_sim, basis_hist, target, allow_negative=False):
 
         quantile_mapped[j] = quantile_val
 
-    # Return DataFrame with year, month, and quantile-mapped value
     out = basis_sim[['year', 'month']].copy()
-    
-    # Apply negative value handling if requested
+
     if not allow_negative:
         quantile_mapped = np.maximum(0, quantile_mapped)
     

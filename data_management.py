@@ -5,7 +5,7 @@ Moves the data folders between this machine and Box as zip archives.
 
 - sync: zips BASE and the configured GENERATED folder into the Box Drive folder ``--box-dir``.
   BASE gives one zip per folder of ``BASE_TARGETS`` plus ``BASE/_loose_files.zip`` for
-  ``BASE_LOOSE_FILES``; GENERATED gives one zip per folder ``--depth`` levels down (each forcing
+  ``BASE_LOOSE_FILES``; GENERATED gives one zip per folder two levels down (each forcing
   folder of mod_forcing/inflows on its own) and goes to the Box folder of its own name
   (``generated_dir``: GENERATED, or a chain's own such as GENERATED_vic), which must sit beside
   BASE. A zip is rebuilt only when a source file is newer than the zip or its file set differs
@@ -28,18 +28,14 @@ Outputs
 
 Dependencies
 ------------
-Standard library; utils.paths for sync and for the default ``--data-dir`` (``data_dir``)
+Standard library; utils.paths for sync and for the default ``--data-dir`` (``data_dir``; <repo>/data when
+utils.paths does not load)
 
 Usage
 -----
-    python data_management.py sync
     python data_management.py sync --dry-run
-    python data_management.py sync --base-only --force
-    python data_management.py sync --generated-only --depth 1 --compresslevel 1 --workers 4
     python data_management.py sync --box-dir <Box Drive folder>
     python data_management.py acquire --token <Box token>
-    python data_management.py acquire --dry-run --base-only
-    python data_management.py acquire --generated-only --data-dir <data folder>
     python data_management.py acquire --force BASE/CalSim3 BASE/PRISM
 """
 
@@ -66,22 +62,20 @@ BOX_DEFAULT = Path(
     r"C:\Users\warnold_la\Box\Wyatt Arnold - User Folder\CalSim-Stochastic-Data"
 )
 
-# Explicit zip targets for data/BASE (paths relative to BASE root).
-# Mirrors the existing Box structure; order determines zip output order.
+# Zip targets under BASE, in zip order; they mirror the Box folders.
 BASE_TARGETS = [
     "CalSim3",
+    "CIMIS",
     "Historical_Climate_LTO",
     "PRISM",
+    "PyCUP",
     "WGEN/Historical_Unsplit",
     "WGEN/Product_A/1",
     "WGEN/Product_B/1",
 ]
 
-# Individual loose files under data/BASE that no BASE_TARGETS directory covers
-# (the packer only zips folders, and these sit between/above the dir targets --
-# e.g. directly under WGEN/, alongside the Product_A/Product_B subdirs).  They
-# are bundled together into a single BASE/_loose_files.zip with arcnames relative
-# to BASE, so acquire unpacks them straight back to their original locations.
+# Files under BASE that no BASE_TARGETS folder holds (e.g. directly under WGEN/). They go into
+# one BASE/_loose_files.zip with names relative to BASE, so acquire unpacks them in place.
 BASE_LOOSE_FILES = [
     "WGEN/resampled.dates_Product_B_1000yr.csv",
     "WGEN/resampled.dates_Product_B_1000yr.xlsx",
@@ -90,11 +84,12 @@ BASE_LOOSE_FILES = [
 ]
 LOOSE_FILES_KEY = "BASE/_loose_files"  # data_links.json key + Box zip stem
 
-# Per-subtree depth of the GENERATED zips (relative to the GENERATED folder, forward slashes);
-# elsewhere --depth applies. Each forcing folder of mod_forcing/inflows
-# (output/<step>/<forcing>) zips on its own, so the model inputs _1_build_forcing builds
-# (SAC-SMA's Product B stores, 6.4 GB; VIC's forcing files, up to 32 GB a forcing) upload
-# only when they change.
+# One GENERATED zip per folder this many levels down, except below a subtree of
+# GENERATED_DEPTH_OVERRIDES (forward slashes), where its own depth applies. Each forcing folder
+# of mod_forcing/inflows (output/<step>/<forcing>) zips on its own, so the model inputs
+# _1_build_forcing builds (SAC-SMA's Product B stores, 6.8 GB; VIC's forcing files, up to 32 GB
+# a forcing) upload only when they change.
+GENERATED_DEPTH = 2
 GENERATED_DEPTH_OVERRIDES = {"mod_forcing/inflows": 6}
 
 IGNORE_DIR_NAMES = {"__pycache__", ".ipynb_checkpoints"}
@@ -132,10 +127,9 @@ def should_skip_file(rel_path: Path) -> bool:
 
 
 def discover_targets(root: Path, max_depth: int = 2, depth_overrides: dict | None = None) -> list:
-    """Discover directories to zip under root, recursing up to max_depth levels. Below a
-    directory named in depth_overrides (relative to root, forward slashes), its depth applies.
-    A directory split into zips of its subdirectories leaves its own files out, so they are
-    reported."""
+    """The directories to zip under root, max_depth levels down, or the depth of
+    depth_overrides below a directory it names (relative to root, forward slashes). Reports the
+    files a directory split into zips of its subdirectories leaves out."""
     depth_overrides = depth_overrides or {}
 
     def _recurse(directory: Path, depth: int, limit: int) -> list:
@@ -170,9 +164,8 @@ def discover_targets(root: Path, max_depth: int = 2, depth_overrides: dict | Non
 
 
 def scan_source(source_dir: Path) -> tuple[set, float]:
-    """Return (set of relative posix file paths, max mtime) for all non-skipped
-    files under source_dir.  The path set mirrors exactly what create_zip would
-    store, so it can be compared against an existing zip's manifest."""
+    """(relative posix paths, latest mtime) of the files under source_dir that create_zip
+    would store."""
     files = set()
     latest = 0.0
     for path in source_dir.rglob("*"):
@@ -201,8 +194,8 @@ def read_manifest(manifest_path: Path | None) -> set | None:
 
 
 def write_manifest(manifest_path: Path, source_dir: Path, dest_zip: Path) -> None:
-    """Record source_dir's current file set locally so the next sync can detect
-    deletions without reading the (possibly cloud-only) zip."""
+    """Record source_dir's file set locally, so the next sync detects deletions without
+    reading the zip."""
     files, _ = scan_source(source_dir)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"zip_mtime": dest_zip.stat().st_mtime, "files": sorted(files)}
@@ -214,16 +207,9 @@ def write_manifest(manifest_path: Path, source_dir: Path, dest_zip: Path) -> Non
 def needs_update(
     source_dir: Path, dest_zip: Path, manifest_path: Path | None = None
 ) -> bool:
-    """Return True if dest_zip is missing or out of date relative to source_dir.
-
-    Detection never reads the zip's contents -- important when the destination
-    lives on an on-demand cloud mount (e.g. Box Drive), where reading a zip
-    forces a full download.  A source file newer than the zip's filesystem mtime
-    catches additions and edits (metadata only).  Deletions are caught by
-    comparing the current file set against a local manifest written at the last
-    sync.  The manifest is seeded automatically the first time a target is seen
-    up to date, so deletions are detected from the second sync onward.
-    """
+    """True if dest_zip is missing or out of date. It never reads the zip, which on a Box Drive
+    mount would force a download: a source file newer than the zip catches additions and
+    edits, and the file set against the manifest of the last sync catches deletions."""
     if not dest_zip.exists():
         return True
     current_files, latest_mtime = scan_source(source_dir)
@@ -236,13 +222,9 @@ def needs_update(
 def create_zip(
     source_dir: Path, dest_zip: Path, compresslevel: int = DEFAULT_COMPRESSLEVEL
 ) -> int:
-    """Create a zip of source_dir at dest_zip. Returns the number of files zipped.
-
-    The archive is built on local disk and moved to dest_zip at the end, so the
-    many small writes during compression never go through a cloud-synced folder.
-    Files that cannot be read (e.g. OneDrive cloud-only placeholders) are skipped
-    with a printed warning so the rest of the zip still completes.
-    """
+    """Zip source_dir to dest_zip and return the number of files zipped. The zip is built on
+    local disk and moved into place, so the writes skip the cloud-synced folder; a file that
+    cannot be read (e.g. a OneDrive cloud-only placeholder) is skipped with a warning."""
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
 
     tmp_fd, tmp_path_str = tempfile.mkstemp(suffix=".zip.tmp")
@@ -277,13 +259,9 @@ def create_zip(
 def _copy_member_raw(
     zin: zipfile.ZipFile, zout: zipfile.ZipFile, info: zipfile.ZipInfo
 ) -> None:
-    """Append info's already-compressed bytes from zin into zout without
-    decompressing or recompressing.
-
-    Uses ZipFile internals (fp, filelist, NameToInfo, start_dir) that have been
-    stable across CPython 3.x.  Any failure is the caller's signal to fall back
-    to recompressing the member.
-    """
+    """Append info's compressed bytes from zin to zout without recompressing them. Uses
+    ZipFile internals (fp, filelist, NameToInfo, start_dir); on any failure the caller
+    recompresses the member."""
     in_fp = zin.fp
     out_fp = zout.fp
     if in_fp is None or out_fp is None:
@@ -325,15 +303,9 @@ def _copy_member_raw(
 def _incremental_zip(
     source_dir: Path, dest_zip: Path, compresslevel: int = DEFAULT_COMPRESSLEVEL
 ) -> int:
-    """Rebuild dest_zip, copying unchanged members straight from the existing
-    archive and only (re)compressing files that are new or modified since the
-    zip was last written.  Deleted files are simply not carried over.
-
-    A file is treated as unchanged when it is present in the existing zip and
-    its mtime is not newer than the zip -- the same mtime convention used by
-    needs_update.  Raises on any structural problem so update_zip can fall back
-    to a full recompress.
-    """
+    """Rebuild dest_zip, copying the members of unchanged files (in the zip and not newer than
+    it) and compressing new or modified ones; deleted files drop out. Raises on any structural
+    problem, so update_zip falls back to a full recompress."""
     old_mtime = dest_zip.stat().st_mtime
     current, _ = scan_source(source_dir)
 
@@ -393,15 +365,8 @@ def update_zip(
     manifest_path: Path | None = None,
     compresslevel: int = DEFAULT_COMPRESSLEVEL,
 ) -> int:
-    """Refresh dest_zip from source_dir, reusing already-compressed bytes for
-    unchanged files and only (re)compressing new or modified ones; deleted files
-    are dropped.  Records a local manifest afterwards so the next sync can detect
-    deletions without reading the zip.
-
-    Falls back to a full recompress (create_zip) when dest_zip is missing or the
-    incremental path raises for any reason, so correctness never depends on the
-    raw-copy fast path succeeding.
-    """
+    """Refresh dest_zip from source_dir (_incremental_zip, or create_zip when the zip is
+    missing or the incremental update fails), then write its manifest to manifest_path."""
     if not dest_zip.exists():
         n = create_zip(source_dir, dest_zip, compresslevel)
     else:
@@ -436,13 +401,8 @@ def sync_section(
     force: bool,
     dry_run: bool,
 ) -> tuple[int, int]:
-    """
-    Sync one data section to its Box subdirectory.
-
-    explicit_targets: list of relative path strings (used for BASE).
-      If None, auto-discover directories at max_depth (used for GENERATED).
-    workers: number of parallel zip processes (None = cpu count).
-    """
+    """Sync one data section to its Box folder: the folders of explicit_targets (BASE), or those
+    discover_targets finds (GENERATED), zipped by ``workers`` processes (None: one per CPU)."""
     if explicit_targets is not None:
         source_dirs = []
         for t in explicit_targets:
@@ -480,8 +440,7 @@ def sync_section(
         else:
             print(f"  [up-to-date]   {rel}")
             skipped += 1
-            # Seed a missing manifest from the matching source so the next sync
-            # can detect deletions -- no re-zip and no zip read required.
+            # seed a missing manifest, so the next sync detects deletions
             if manifest_path is not None and not dry_run and not manifest_path.exists():
                 try:
                     write_manifest(manifest_path, source_dir, dest_zip)
@@ -513,8 +472,7 @@ def sync_section(
 
 
 def _write_loose_manifest(manifest_path: Path, rel_set: set, dest_zip: Path) -> None:
-    """Record the bundled loose-file set locally so the next sync can detect
-    additions/removals without reading the (possibly cloud-only) zip."""
+    """write_manifest for the loose files."""
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"zip_mtime": dest_zip.stat().st_mtime, "files": sorted(rel_set)}
     tmp = manifest_path.parent / (manifest_path.name + ".tmp")
@@ -533,17 +491,9 @@ def sync_loose_files(
     force: bool = False,
     dry_run: bool = False,
 ) -> tuple[int, int]:
-    """Bundle the individually-listed loose files under ``base_root`` into a
-    single zip (``box_base_root/_loose_files.zip``), arcnames relative to
-    ``base_root`` so acquire unpacks them back to their original locations.
-
-    ``sync_section`` only zips folders; these files live between or above the
-    directory targets and would otherwise never be pushed.  Change detection
-    mirrors ``needs_update``: rebuild when the zip is missing, any bundled file
-    is newer than the zip, or the set of present files differs from the manifest
-    written at the last sync.  The zip itself is never read, so a cloud-mounted
-    destination is never force-downloaded just to diff it.
-    """
+    """Zip the loose files ``rel_files`` under ``base_root`` into
+    ``box_base_root/_loose_files.zip``, names relative to ``base_root``, when it is out of date
+    by the test of ``needs_update``."""
     present = []
     for rel in rel_files:
         p = base_root / Path(*rel.split("/"))
@@ -569,7 +519,7 @@ def sync_loose_files(
 
     if not force and not _stale():
         print(f"  [up-to-date]   {LOOSE_FILES_KEY}")
-        # Seed a missing manifest so the next sync can detect add/remove.
+        # seed a missing manifest
         if manifest_path is not None and not dry_run and not manifest_path.exists():
             try:
                 _write_loose_manifest(manifest_path, rel_set, dest_zip)
@@ -615,11 +565,15 @@ def sync_loose_files(
 # ---------------------------------------------------------------------------
 
 def _default_data_dir() -> Path:
+    """The configured data_dir, or <repo>/data when utils.paths does not load (it stops a Python
+    without the pipeline's environment, and a bad config)."""
     try:
         sys.path.insert(0, str(_REPO_ROOT))
         from utils.paths import get_data_dir
         return get_data_dir()
-    except Exception:
+    except (Exception, SystemExit) as exc:
+        reason = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+        print(f"utils.paths did not load ({reason}); data root {_REPO_ROOT / 'data'}")
         return _REPO_ROOT / "data"
 
 
@@ -642,7 +596,7 @@ def load_links(
             continue
         if base_only and not key.startswith("BASE/"):
             continue
-        if generated_only and not key.startswith("GENERATED"):    # GENERATED/ and GENERATED_v1.0/
+        if generated_only and not key.startswith("GENERATED"):    # GENERATED/, GENERATED_vic/, GENERATED_v1.0/
             continue
         if keys_filter and key not in keys_filter:
             continue
@@ -661,18 +615,13 @@ def is_populated(directory: Path) -> bool:
 
 
 def _box_stream(shared_url: str, dest: Path, token: str | None, label: str) -> None:
-    """Download a Box shared file to dest via the Box content API.
-
-    Uses the BoxApi header (+ optional Bearer token for enterprise Box).
-    Steps:
-      1. GET /2.0/shared_items  -> resolve shared link to file ID
-      2. GET /2.0/files/{id}/content  -> stream file bytes (follows CDN redirect)
-    """
+    """Download a Box shared file to dest through the Box API, with the BoxApi header and an
+    optional Bearer token: /2.0/shared_items gives the file ID, /2.0/files/{id}/content the
+    bytes."""
     headers = {"BoxApi": f"shared_link={shared_url}"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
 
-    # Step 1: resolve shared link to file ID
     try:
         req = urllib.request.Request(
             "https://api.box.com/2.0/shared_items",
@@ -689,7 +638,7 @@ def _box_stream(shared_url: str, dest: Path, token: str | None, label: str) -> N
             ) from e
         raise
 
-    # Step 2: stream file content (Box returns 302 -> CDN; urllib follows)
+    # Box redirects to its CDN; urllib follows
     req = urllib.request.Request(
         f"https://api.box.com/2.0/files/{file_id}/content",
         headers=headers,
@@ -721,10 +670,8 @@ def acquire(
     dry_run: bool,
     token: str | None = None,
 ) -> bool:
-    # Loose-file bundles carry arcnames relative to a logical root (e.g. BASE),
-    # so they unpack into that root rather than a folder named after the key.
-    # They are tiny and extractall overwrites in place, so there is no cheap
-    # populated-check -- just refresh them every run.
+    # The loose-file zip unpacks into its root (BASE), not a folder named after the key, and
+    # has no populated check: it is small, so every run refreshes it.
     is_loose = key == LOOSE_FILES_KEY
     extract_root = (
         data_root / key.split("/")[0] if is_loose else data_root / Path(*key.split("/"))
@@ -773,10 +720,9 @@ def acquire(
 # ---------------------------------------------------------------------------
 
 def generated_name(generated: Path, data_dir: Path) -> str:
-    """The name of the GENERATED folder sync publishes, which names its Box folder too:
-    ``GENERATED`` for the delivered chain, a chain's own (config ``generated_dir``, e.g.
-    ``GENERATED_vic``) otherwise. The folder must sit in the data folder beside BASE, where
-    acquire unpacks its zips."""
+    """The name of the GENERATED folder sync publishes, and of its Box folder (config
+    ``generated_dir``, e.g. ``GENERATED_vic``). The folder must sit beside BASE, where acquire
+    unpacks its zips."""
     if os.path.normcase(str(generated.parent)) != os.path.normcase(str(data_dir)):
         raise SystemExit(f"{generated} is not a folder of {data_dir}; sync publishes only a "
                          "GENERATED folder beside BASE")
@@ -808,7 +754,6 @@ def cmd_sync(args) -> None:
         total_updated += u
         total_skipped += s
 
-        # Loose files under BASE that no directory target covers.
         u, s = sync_loose_files(
             get_base_dir(),
             args.box_dir / "BASE",
@@ -830,7 +775,7 @@ def cmd_sync(args) -> None:
             generated,
             args.box_dir / name,
             label=name,
-            max_depth=args.depth,
+            max_depth=GENERATED_DEPTH,
             depth_overrides=GENERATED_DEPTH_OVERRIDES,
             cache_root=CACHE_ROOT / name,
             compresslevel=args.compresslevel,
@@ -856,6 +801,8 @@ def cmd_acquire(args) -> None:
         print("Nothing to download.")
         return
 
+    if args.data_dir is None:
+        args.data_dir = _default_data_dir()
     print(f"Data root: {args.data_dir}\n")
 
     token = args.token or os.environ.get(BOX_TOKEN_ENV)
@@ -891,9 +838,9 @@ def main() -> None:
     # -- sync -----------------------------------------------------------------
     p_sync = sub.add_parser(
         "sync",
-        help="Upload changed local data to Box as module-level zip archives.",
-        description="Zip and upload data/BASE and data/GENERATED to Box. "
-                    "Only modules whose source files changed are re-zipped.",
+        help="Zip changed local data into the Box Drive folder (--box-dir) as module-level archives.",
+        description="Zip data/BASE and the GENERATED folder into module-level archives in the Box "
+                    "Drive folder --box-dir. Only modules whose source files changed are re-zipped.",
     )
     p_sync.add_argument("--force", action="store_true",
                         help="Re-zip all modules regardless of mtime")
@@ -902,11 +849,9 @@ def main() -> None:
     p_sync.add_argument("--base-only", action="store_true",
                         help="Only sync BASE/")
     p_sync.add_argument("--generated-only", action="store_true",
-                        help="Only sync GENERATED/")
+                        help="Only sync the configured GENERATED folder (config generated_dir)")
     p_sync.add_argument("--box-dir", type=Path, default=BOX_DEFAULT,
                         help=f"Box destination directory (default: {BOX_DEFAULT})")
-    p_sync.add_argument("--depth", type=int, choices=[1, 2], default=2,
-                        help="Auto-discovery depth for GENERATED/ (default: 2)")
     p_sync.add_argument("--compresslevel", type=int, choices=range(0, 10),
                         default=DEFAULT_COMPRESSLEVEL, metavar="{0-9}",
                         help=f"DEFLATE level 0-9 (default: {DEFAULT_COMPRESSLEVEL}); "
@@ -916,7 +861,6 @@ def main() -> None:
     p_sync.set_defaults(func=cmd_sync)
 
     # -- acquire --------------------------------------------------------------
-    default_dir = _default_data_dir()
     p_acq = sub.add_parser(
         "acquire",
         help="Download and unpack zips from Box shared links (data_links.json).",
@@ -924,8 +868,9 @@ def main() -> None:
                     "into the local data directory. Skips entries that are already "
                     "populated unless --force is given.",
     )
-    p_acq.add_argument("--data-dir", type=Path, default=default_dir,
-                       help=f"Root directory to unpack data into (default: {default_dir})")
+    p_acq.add_argument("--data-dir", type=Path, default=None,
+                       help="Root directory to unpack data into (default: data_dir of the "
+                            "config, or <repo>/data when utils.paths does not load)")
     p_acq.add_argument("--force", action="store_true",
                        help="Re-download even if destination already has files")
     p_acq.add_argument("--dry-run", action="store_true",
@@ -933,7 +878,7 @@ def main() -> None:
     p_acq.add_argument("--base-only", action="store_true",
                        help="Only download BASE/ entries")
     p_acq.add_argument("--generated-only", action="store_true",
-                       help="Only download GENERATED/ and GENERATED_v1.0/ entries")
+                       help="Only download GENERATED/, GENERATED_vic/ and GENERATED_v1.0/ entries")
     p_acq.add_argument(
         "--token", default=None,
         help=(

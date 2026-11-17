@@ -76,7 +76,6 @@ RIM_INFLOW_PRODUCT_B_DIR = get_rim_inflow_outputs("B")["dir"]
 
 # Output directories
 _GEN_DIR = get_module_generated_dir("mod_other/upper_watershed")
-OUTPUT_ROOT = _GEN_DIR / "output" / "_4_pge_wy_allocation"
 OUTPUT_B_DIR = _GEN_DIR / "output" / "_product_b_final"
 
 
@@ -84,29 +83,14 @@ OUTPUT_B_DIR = _GEN_DIR / "output" / "_product_b_final"
 # Helper functions
 # ------------------------------------------------------------------------------
 def load_config(config_path: Path) -> dict:
-    """Load thresholds and regression parameters from JSON config."""
+    """Load the thresholds, default ratio and allocation start month from the JSON config."""
     with open(config_path, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 def apply_thresholds(annual_flow: float, thresholds: list[dict], default: float) -> float:
-    """Apply threshold logic to annual flow.
-
-    Parameters
-    ----------
-    annual_flow : float
-        Annual unimpaired Folsom flow (TAF).
-    thresholds : list of dict
-        Each dict has 'annual_flow_taf_le' and 'ratio'.
-        Must be sorted ascending by threshold.
-    default : float
-        Ratio to return if flow exceeds all thresholds.
-
-    Returns
-    -------
-    float
-        Allocation ratio.
-    """
+    """The ratio of the first threshold that ``annual_flow`` (TAF) does not exceed, else
+    ``default``; ``thresholds`` hold annual_flow_taf_le and ratio, in ascending order."""
     for t in thresholds:
         if annual_flow <= t["annual_flow_taf_le"]:
             return t["ratio"]
@@ -119,24 +103,8 @@ def annual_flow_to_wy_ratio(
     thresholds: list[dict],
     default_ratio: float,
 ) -> pd.DataFrame:
-    """Compute WY annual sums and apply thresholds.
-
-    Parameters
-    ----------
-    df_monthly : DataFrame
-        Must have columns: Year, Month, and `flow_col`.
-    flow_col : str
-        Column name with monthly flow values (TAF).
-    thresholds : list of dict
-        Threshold config (ascending).
-    default_ratio : float
-        Default ratio if flow exceeds all thresholds.
-
-    Returns
-    -------
-    DataFrame
-        Columns: WY, Annual_Flow_TAF, Ratio.
-    """
+    """The water-year sums of ``flow_col`` (monthly TAF, beside Year and Month) and their ratios
+    (:func:`apply_thresholds`), as columns WY, Annual_Flow_TAF, Ratio."""
     df = df_monthly.copy()
     df["WY"] = water_year(df["Year"], df["Month"])
     annual = df.groupby("WY")[flow_col].sum().reset_index()
@@ -153,34 +121,13 @@ def spread_ratio_to_monthly(
     alloc_start_month: int = 5,
     default_ratio: float = 1.0,
 ) -> pd.DataFrame:
-    """Spread WY-level ratios to monthly time series.
-
-    The allocation for water year WY (calendar year CY) applies from May of CY
-    through April of CY+1.  For a given month:
-      - month >= alloc_start_month  -> use ratio for CY
-      - month < alloc_start_month   -> use ratio for CY - 1
-
-    Parameters
-    ----------
-    wy_ratios : DataFrame
-        Columns: WY, Ratio.
-    months : DataFrame
-        Year and Month of the output months, in order (utils.wgen_calendar.wy_months or
-        LABEL_MONTHS).
-    alloc_start_month : int
-        Month when new allocation kicks in (default 5 = May).
-    default_ratio : float
-        Ratio for WYs not present in wy_ratios.
-
-    Returns
-    -------
-    DataFrame
-        Columns: Part B, Part C, Year, Month, Value.
-    """
+    """The monthly PGE_WY_ALLOCATION_SV (Part B, Part C, Year, Month, Value) of ``months`` (Year
+    and Month in order, utils.wgen_calendar.wy_months or LABEL_MONTHS): a month takes the ratio
+    of WY = its calendar year from ``alloc_start_month`` on, of the year before until then, and
+    ``default_ratio`` for a WY missing from ``wy_ratios`` (WY, Ratio)."""
     ratio_lookup = dict(zip(wy_ratios["WY"].astype(int), wy_ratios["Ratio"]))
     year = months["Year"].astype(int).to_numpy()
     month = months["Month"].astype(int).to_numpy()
-    # The allocation of the water year in whose calendar year the month falls from May on
     alloc_wy = [y if m >= alloc_start_month else y - 1 for y, m in zip(year, month)]
     return pd.DataFrame({
         "Part B": "PGE_WY_ALLOCATION_SV",
@@ -202,7 +149,6 @@ def run_single(config: dict, product: str) -> Path:
     print(f"{name}: PGE_WY_ALLOCATION_SV")
     print("=" * 60)
 
-    # Load FOLSM_INFLOW from the set's QMap validation output
     df_all = pd.read_csv(get_rim_inflow_outputs(product)["ts"])
     df_fols = (
         df_all[df_all["CalSim"] == "FOLSM_INFLOW"][["Year", "Month", "qmap_postAdj"]]
@@ -211,24 +157,21 @@ def run_single(config: dict, product: str) -> Path:
     )
     print(f"  Loaded FOLSM_INFLOW ({name}): {len(df_fols)} monthly records")
 
-    # Compute WY annual sums and apply thresholds
     thresholds = config["thresholds"]
     default_ratio = config["default_ratio"]
     wy_ratios = annual_flow_to_wy_ratio(df_fols, "FOLSM_INFLOW_TAF", thresholds, default_ratio)
 
-    # Filter to study period
     wy_ratios_study = wy_ratios[
         (wy_ratios["WY"] >= START_WY) & (wy_ratios["WY"] <= END_WY)
     ].copy()
 
-    # Also need the WY before the start for Oct-Apr of start year
+    # The WY before the first gives Oct-Apr of the first
     wy_before = wy_ratios[wy_ratios["WY"] == START_WY - 1]
     wy_ratios_full = pd.concat([wy_before, wy_ratios_study], ignore_index=True)
 
     n_dry = len(wy_ratios_study[wy_ratios_study["Ratio"] < 1.0])
     print(f"  WYs with allocation < 1.0: {n_dry}/{len(wy_ratios_study)}")
 
-    # Spread to monthly (Oct of start WY through Sep of end WY)
     df_out = spread_ratio_to_monthly(
         wy_ratios_full,
         wy_months(START_WY, END_WY),
@@ -236,7 +179,6 @@ def run_single(config: dict, product: str) -> Path:
         default_ratio=default_ratio,
     )
 
-    # Write output
     out_path = write_delivery_csv(df_out, delivery_dir(_GEN_DIR / "output", product),
                                   "_pge_wy_allocation", product)
     print(f"  Wrote: {out_path.name} ({len(df_out)} rows)")
@@ -248,18 +190,8 @@ def run_single(config: dict, product: str) -> Path:
 # Product B
 # ------------------------------------------------------------------------------
 def read_folsm_product_b(chunk: int) -> pd.DataFrame:
-    """Read FOLSM_INFLOW for a Product B chunk from _10_RimInflow output.
-
-    Parameters
-    ----------
-    chunk : int
-        Chunk number (1-10).
-
-    Returns
-    -------
-    DataFrame
-        Columns: Year, Month, FOLSM_INFLOW_TAF.
-    """
+    """Year, Month and FOLSM_INFLOW_TAF of Product B chunk ``chunk`` (1-10), from the rim-inflow
+    file FOLSM_INFLOW_qmo_nXX.csv."""
     fname = f"FOLSM_INFLOW_qmo_n{chunk:02d}.csv"
     fpath = RIM_INFLOW_PRODUCT_B_DIR / fname
     if not fpath.exists():
@@ -272,11 +204,8 @@ def read_folsm_product_b(chunk: int) -> pd.DataFrame:
 
 
 def run_product_b(config: dict) -> list[Path]:
-    """Generate PGE_WY_ALLOCATION_SV for Product B using synthetic FOLSM_INFLOW.
-
-    Uses the same thresholds as the single series applied directly to annual
-    FOLSM_INFLOW sums (unimpaired Folsom inflow from QMap).
-    """
+    """Generate PGE_WY_ALLOCATION_SV for each Product B chunk from its FOLSM_INFLOW, with the
+    thresholds of the single series."""
     print("\n" + "=" * 60)
     print("Product B: PGE_WY_ALLOCATION_SV")
     print("=" * 60)
@@ -290,19 +219,16 @@ def run_product_b(config: dict) -> list[Path]:
         tag = f"n{chunk:02d}"
         print(f"\n  --- Chunk {tag} ---")
 
-        # Read synthetic FOLSM_INFLOW
         df_folsm = read_folsm_product_b(chunk)
         print(f"  Loaded FOLSM_INFLOW: {len(df_folsm)} rows, "
               f"Year {df_folsm['Year'].min()}-{df_folsm['Year'].max()}")
 
-        # Compute WY annual sums and apply thresholds directly
         wy_ratios = annual_flow_to_wy_ratio(
             df_folsm, "FOLSM_INFLOW_TAF", thresholds, default_ratio
         )
 
-        # Oct 1921 - Apr 1922 take the allocation of WY 1921, which the chunk
-        # holds no month of (its first month, Oct 1921, opens WY 1922), so the
-        # ratio of WY 1922 stands in for it.
+        # Oct 1921 - Apr 1922 take the WY1921 ratio; the chunk holds no month of WY1921, so
+        # the WY1922 ratio stands in
         first_wy = int(wy_ratios["WY"].min())
         wy_before = wy_ratios[wy_ratios["WY"] == first_wy].copy()
         wy_before["WY"] = first_wy - 1

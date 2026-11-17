@@ -31,20 +31,15 @@ from pathlib import Path
 import pandas as pd
 
 from utils.paths import DELIVERY, DELIVERY_WY
+from utils.wgen_calendar import water_year
 
-# Canonical column order for the standard SV / validation CSV format.
 SV_COLUMNS = ["Part B", "Part C", "Year", "Month", "Value"]
 
 
 # -- Normalized reader --------------------------------------------------------
 
 def read_sv_csv(path) -> pd.DataFrame:
-    """Read a CSV with the common normalization idiom.
-
-    Equivalent to ``pd.read_csv(path, skipinitialspace=True)`` followed by
-    stripping whitespace from the column names -- the pattern repeated in
-    ``read_qmap_pairs`` and numerous numbered scripts.
-    """
+    """``pd.read_csv(path, skipinitialspace=True)`` with stripped column names."""
     df = pd.read_csv(path, skipinitialspace=True)
     df.columns = [str(c).strip() for c in df.columns]
     return df
@@ -53,19 +48,17 @@ def read_sv_csv(path) -> pd.DataFrame:
 # -- Delivery writer -----------------------------------------------------------
 
 def delivery_name(stem: str, product: str, span=DELIVERY_WY) -> str:
-    """The file name of a delivery CSV: ``<stem>_<tag>_<first WY>_<last WY>.csv``, with the
-    tag of ``product`` in ``utils.paths.DELIVERY`` (``productA``, ``historicalUnsplit``)."""
+    """``<stem>_<tag>_<first WY>_<last WY>.csv``, the tag of ``product`` from
+    ``utils.paths.DELIVERY`` (``productA``, ``historicalUnsplit``)."""
     return f"{stem}_{DELIVERY[product]['tag']}_{span[0]}_{span[1]}.csv"
 
 
 def write_delivery_csv(df: pd.DataFrame, folder, stem: str, product: str) -> Path:
-    """Write the rows of ``df`` (with ``Year`` and ``Month``) that fall in
-    ``utils.paths.DELIVERY_WY`` as ``<folder>/<stem>_<tag>_<first WY>_<last WY>.csv``
-    (:func:`delivery_name`), and remove the folder's other spans of the same stem and tag: the
-    compiler reads every CSV in a folder, so two spans of one series would give it two values
-    for a month. Returns the path written."""
-    wy = df["Year"].astype(int) + (df["Month"].astype(int) >= 10)
-    keep = wy.between(*DELIVERY_WY)
+    """Write the rows of ``df`` (with ``Year`` and ``Month``) in ``DELIVERY_WY`` under
+    :func:`delivery_name`, remove the folder's other spans of the stem and tag, and return the
+    path written."""
+    wy = water_year(df["Year"].astype(int), df["Month"].astype(int))
+    keep = (wy >= DELIVERY_WY[0]) & (wy <= DELIVERY_WY[1])
     if not keep.any():
         raise ValueError(f"{stem}: no rows in WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}")
     folder = Path(folder)
@@ -83,11 +76,7 @@ def write_delivery_csv(df: pd.DataFrame, folder, stem: str, product: str) -> Pat
 # -- Series loader -------------------------------------------------------------
 
 def load_sv_series(csv_path, part_b, part_c) -> pd.Series:
-    """Load one Part B + Part C series from a standard SV CSV.
-
-    Returns a monthly ``pd.Series`` with a month-end ``DatetimeIndex`` (empty
-    float Series if the pair is absent).
-    """
+    """One Part B / Part C series of an SV CSV as a month-end Series (empty when absent)."""
     csv_path = Path(csv_path)
     df = pd.read_csv(csv_path)
     mask_b = df["Part B"].str.upper().str.strip() == part_b.upper().strip()
@@ -102,17 +91,11 @@ def load_sv_series(csv_path, part_b, part_c) -> pd.Series:
     return pd.Series(sub["Value"].values.astype(float), index=dates).sort_index()
 
 
-# -- Wide -> validation format (faithful copy of to_validation_csv) -----------
+# -- Wide -> validation format ------------------------------------------------
 
 def to_validation_df(df, start_wy, end_wy) -> pd.DataFrame:
-    """Convert a wide (Date index x ``"B/C"`` columns) DataFrame to the
-    validation format ``Part B, Part C, Year, Month, Value``.
-
-    Filters to the water-year window [Oct 1 of ``start_wy``-1,
-    Sep 30 of ``end_wy``], splits the ``"B/C"`` column label, sorts, and
-    returns an empty 5-column frame when nothing falls in the window.
-    Faithful copy of ``_3_postprocess_single.to_validation_csv``.
-    """
+    """A wide frame as SV rows from 1 October of ``start_wy - 1`` to 30 September of
+    ``end_wy``."""
     start_date = pd.Timestamp(start_wy - 1, 10, 1)
     end_date = pd.Timestamp(end_wy, 9, 30)
 

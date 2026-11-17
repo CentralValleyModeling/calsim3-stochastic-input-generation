@@ -1,20 +1,20 @@
 """
 Compile Daily WBA Precipitation for CalSimHydro
 ===============================================
-Area-weighted daily precipitation (in/day) per Water Balance Area (WBA) from the daily weather
-of the --product set, written as CalSimHydro's precipitation inputs.
+Area-weighted daily precipitation (in/day) per Water Balance Area (WBA) from the daily climate
+data of the --product set, written as CalSimHydro's precipitation inputs.
 
 Inputs
 ------
 - reference/WBA_Grid_Info.txt (or --grid_info_file): the cells of each WBA and their weights
-  (f2 / f1). No WBA 91 polygon exists, so WBA_91 lists WBA_90's cells as a stand-in and gets
-  WBA 90's precipitation.
-- daily weather of the set (utils.wgen.weighted_daily)
+  (f2, the area inside the WBA). No WBA 91 polygon exists, so WBA_91 lists WBA_90's cells and
+  gets WBA 90's precipitation.
+- daily climate data of the set (utils.wgen.weighted_daily)
 
 Outputs
 -------
 Under <generated>/mod_hydrology/calsimhydro/output/_1_compile_precip/ (or --output_path):
-- <Historical_Unsplit|Product_A>/pcp/<WBA>_pcp.csv (date, value; every day of the weather
+- <Historical_Unsplit|Product_A>/pcp/<WBA>_pcp.csv (date, value; every day of the climate
   files) and CS3_DailyPrecipitation.dss (/IWFM/<WBA>/PRECIP//1DAY/PRECIPITATION/, over
   --clip_period)
 - Product_B/pcp/<WBA>_pcp_n01.csv ... _n10.csv and CS3_DailyPrecipitation_n01.dss ... _n10.dss,
@@ -49,8 +49,9 @@ DSS_PART = "/IWFM/{wba}/PRECIP//1DAY/PRECIPITATION"
 
 
 def cell_weight(row) -> float:
-    """The weight of a cell in its WBA: f2 / f1, or pct_area when f1 is 0."""
-    return row.f2 / row.f1 if row.f1 != 0 else row.pct_area
+    """The weight of a cell in its WBA: its area inside the WBA (f2), or pct_area for the
+    Gerber cells, which carry no areas (f1 = 0)."""
+    return row.f2 if row.f1 != 0 else row.pct_area
 
 
 def wba_daily_precip(product: str, cells: pd.DataFrame) -> pd.Series:
@@ -103,7 +104,7 @@ def write_product_b(results: dict, output_path: Path) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compile WBA daily precipitation from the daily weather.")
+    parser = argparse.ArgumentParser(description="Compile WBA daily precipitation from the daily climate data.")
     parser.add_argument('--product', choices=list(CLIMATE_SETS), required=True,
                         help='Climate set: historical (Historical_Unsplit), A or B')
     parser.add_argument('--grid_info_file', type=str, default=None,

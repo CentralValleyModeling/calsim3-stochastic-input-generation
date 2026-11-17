@@ -1,16 +1,14 @@
 """
-Build no-Goose-Lake GridInfo Variants
-=====================================
-GridInfo variants of the Shasta inflow and the Bend Bridge composite without the cells outside
-the drainage of the CalSim3 watershed layer: CS3_I_SHSTA reaches into the endorheic Goose Lake
-basin, which is not part of the routed Shasta or Bend Bridge inflow.
+Build the no-Goose-Lake Shasta GridInfo
+=======================================
+GridInfo of the Shasta inflow without the cells outside the drainage of the CalSim3 watershed
+layer: CS3_I_SHSTA reaches into the endorheic Goose Lake basin, which is not part of the routed
+Shasta inflow.
 
 Targets
 -------
 - I_SHSTA : CS3_I_SHSTA_GridInfo.txt to CS3_I_SHSTA_no_gooselake_GridInfo.txt; mask the
             Connect_No SHSTA polygon
-- SRBB    : CS3_8RI_SRBB_GridInfo.txt to CS3_8RI_SRBB_no_gooselake_GridInfo.txt; mask SHSTA
-            plus every CT_BENDBRIDGE polygon (rim tributaries and valley)
 
 Per target, drops every cell whose 1/16-degree footprint does not touch the mask and clips the
 f2 (basin area) of an edge cell to its area inside the mask (EPSG:3310); other lines are copied
@@ -18,9 +16,9 @@ unchanged. Build-time only.
 
 Inputs
 ------
-- reference/GridInfo/<source> above; build_8RI_SRBB_gridinfo.py writes the SRBB source
-- calsim3.gpkg, layer CalSim3_And_GooseLake (--gpkg; default <data_dir>/BASE/CalSim3/calsim3.gpkg,
-  data_dir read from config.json or config_default.json)
+- reference/GridInfo/<source> above
+- calsim3.gpkg, layer CalSim3_And_GooseLake (--gpkg; default <base>/CalSim3/calsim3.gpkg,
+  utils.paths)
 
 Outputs
 -------
@@ -29,20 +27,17 @@ Outputs
 
 Dependencies
 ------------
-geopandas, shapely; a GIS environment (e.g. sacsma), not csstochastic. Does not import
-utils.paths.
+geopandas, shapely (csstochastic env); utils.paths
 
 Usage
 -----
-    python mod_forcing/climate/reference/build_no_gooselake_gridinfo.py               # both targets
-    python mod_forcing/climate/reference/build_no_gooselake_gridinfo.py --target I_SHSTA
-    python mod_forcing/climate/reference/build_no_gooselake_gridinfo.py --target SRBB
+    python mod_forcing/climate/reference/build_no_gooselake_gridinfo.py
     python mod_forcing/climate/reference/build_no_gooselake_gridinfo.py --gpkg /path/to/calsim3.gpkg
 """
 
 import argparse
-import json
 import os
+import sys
 
 import geopandas as gpd
 from shapely.geometry import box
@@ -50,6 +45,9 @@ from shapely.geometry import box
 HERE = os.path.dirname(os.path.abspath(__file__))
 GI = os.path.join(HERE, "GridInfo")
 REPO_ROOT = os.path.abspath(os.path.join(HERE, os.pardir, os.pardir, os.pardir))
+sys.path.insert(0, REPO_ROOT)
+from utils.paths import get_base_dir  # noqa: E402
+
 GPKG_LAYER = "CalSim3_And_GooseLake"
 
 RES = 0.0625
@@ -64,27 +62,7 @@ TARGETS = {
         "mask": lambda g: g[g["Connect_No"] == "SHSTA"],
         "label": "Shasta inflow component",
     },
-    "SRBB": {
-        "source": "CS3_8RI_SRBB_GridInfo.txt",
-        "output": "CS3_8RI_SRBB_no_gooselake_GridInfo.txt",
-        "mask": lambda g: g[(g["Connect_No"] == "SHSTA") | (g["CT_Name"] == "CT_BENDBRIDGE")],
-        "label": "Bend Bridge composite",
-    },
 }
-
-
-def default_gpkg():
-    """Resolve ``<data_dir>/BASE/CalSim3/calsim3.gpkg`` from config.json (falling
-    back to config_default.json), mirroring ``utils.paths`` without importing it
-    (that module requires the csstochastic env; this runs under a GIS env)."""
-    cfg = os.path.join(REPO_ROOT, "config.json")
-    if not os.path.exists(cfg):
-        cfg = os.path.join(REPO_ROOT, "config_default.json")
-    with open(cfg) as fh:
-        data_dir = json.load(fh)["data_dir"]
-    if not os.path.isabs(data_dir):
-        data_dir = os.path.normpath(os.path.join(REPO_ROOT, data_dir))
-    return os.path.join(data_dir, "BASE", "CalSim3", "calsim3.gpkg")
 
 
 def build_target(name, layer):
@@ -92,9 +70,7 @@ def build_target(name, layer):
     source_path = os.path.join(GI, spec["source"])
     output_path = os.path.join(GI, spec["output"])
     if not os.path.exists(source_path):
-        raise FileNotFoundError(
-            f"Missing source GridInfo: {source_path}\n"
-            f"Build it first (e.g. python build_8RI_SRBB_gridinfo.py for the SRBB target).")
+        raise FileNotFoundError(f"Missing source GridInfo: {source_path}")
 
     mask_sel = spec["mask"](layer)
     if mask_sel.empty:
@@ -130,16 +106,13 @@ def build_target(name, layer):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Build no-Goose-Lake GridInfo variants.")
-    ap.add_argument("--target", choices=list(TARGETS) + ["all"], default="all",
-                    help="Which variant(s) to build (default: all).")
-    ap.add_argument("--gpkg", default=default_gpkg(),
-                    help="Path to calsim3.gpkg (default: <data_dir>/BASE/CalSim3/calsim3.gpkg).")
+    ap = argparse.ArgumentParser(description="Build the no-Goose-Lake Shasta GridInfo.")
+    ap.add_argument("--gpkg", default=str(get_base_dir() / "CalSim3" / "calsim3.gpkg"),
+                    help="Path to calsim3.gpkg (default: <base>/CalSim3/calsim3.gpkg).")
     args = ap.parse_args()
 
     layer = gpd.read_file(args.gpkg, layer=GPKG_LAYER)
-    names = list(TARGETS) if args.target == "all" else [args.target]
-    for name in names:
+    for name in TARGETS:
         build_target(name, layer)
 
 

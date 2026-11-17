@@ -27,7 +27,7 @@ Outputs
 
 Dependencies
 ------------
-utils.paths; pydsstools
+utils.paths, utils.dss_io, utils.wgen_calendar; pydsstools
 
 Usage
 -----
@@ -40,10 +40,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pydsstools.heclib.dss import HecDss
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from utils import dss_io
 from utils.paths import get_base_dir, get_module_generated_dir
+from utils.wgen_calendar import water_year
 
 # %% Paths
 _GEN_DIR = get_module_generated_dir("mod_other/day_volume_fractions")
@@ -78,7 +79,7 @@ def extract_vol_fractions(dss_path: Path) -> pd.DataFrame:
 
     dss_monthly = {}
     print(f"Opening DSS: {Path(dss_path).name}")
-    with HecDss.Open(str(dss_path), version=6, catalog_flag=True) as dss:
+    with dss_io.open_dss(dss_path) as dss:
         all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
         print(f"  {len(all_paths)} monthly paths in catalog")
 
@@ -115,7 +116,7 @@ def extract_reference_inflows(dss_path: Path, ref_csv: Path) -> pd.DataFrame:
     print(f"Reference inflows: {len(wanted)} Part B/C pairs requested")
 
     dss_monthly = {}
-    with HecDss.Open(str(dss_path), version=6, catalog_flag=True) as dss:
+    with dss_io.open_dss(dss_path) as dss:
         all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
 
         buckets = {}
@@ -147,7 +148,7 @@ def compute_annual_index(df_inflows: pd.DataFrame, components: list) -> pd.Serie
     """Sum listed components over each water year (Oct-Sep)."""
     df = df_inflows.copy()
     df.index = pd.to_datetime(df.index)
-    df["WY"] = df.index.year + (df.index.month >= 10).astype(int)
+    df["WY"] = water_year(df.index.year, df.index.month)
 
     # Keep only requested columns that exist
     cols = [c for c in components if c in df.columns]
@@ -187,15 +188,13 @@ def match_water_years(annual_index: pd.Series, target_wys, candidate_wys) -> pd.
 
 # %% Validate matches via RMSE of vol-fraction patterns
 def compute_rmse_matrix(df_vf: pd.DataFrame, target_wys, candidate_wys) -> pd.DataFrame:
-    """Compute RMSE between each target WY and each candidate WY vol-fraction pattern.
-
-    Each WY pattern is the 12-month vector of vol-fraction values (Oct-Sep).
-    """
+    """RMSE between the vol-fraction patterns (all series, Oct-Sep) of each target and each
+    candidate WY, as a target_wy x candidate_wy table."""
     df = df_vf.copy()
     df.index = pd.to_datetime(df.index)
-    df["WY"] = df.index.year + (df.index.month >= 10).astype(int)
+    df["WY"] = water_year(df.index.year, df.index.month)
 
-    # Build WY x (month*location) matrix -- flatten each WY into a single vector
+    # Each WY as one vector of its months x locations
     grouped = df.drop(columns="WY").groupby(df["WY"])
 
     def _flatten(grp):
@@ -207,7 +206,6 @@ def compute_rmse_matrix(df_vf: pd.DataFrame, target_wys, candidate_wys) -> pd.Da
         if not np.all(np.isnan(vec)):
             wy_vectors[wy] = vec
 
-    # Compute RMSE matrix
     t_wys = sorted(set(target_wys) & set(wy_vectors.keys()))
     c_wys = sorted(set(candidate_wys) & set(wy_vectors.keys()))
 
@@ -266,19 +264,16 @@ def validate_matches(df_match: pd.DataFrame, df_rmse: pd.DataFrame) -> pd.DataFr
 def main():
     DEFAULT_OUTDIR.mkdir(parents=True, exist_ok=True)
 
-    # Step 1: Extract vol-fraction records
     print("=" * 60)
     print("Step 1: Extract VOL-FRACTION from DSS")
     print("=" * 60)
     df_vf = extract_vol_fractions(DEFAULT_DSS)
 
-    # Step 2: Extract reference inflow records
     print("\n" + "=" * 60)
     print("Step 2: Extract reference inflows from DSS")
     print("=" * 60)
     df_inflows = extract_reference_inflows(DEFAULT_DSS, REFERENCE_CSV)
 
-    # Step 3: Compute annual flow index from all reference inflows and match WYs
     print("\n" + "=" * 60)
     print("Step 3: Compute annual flow index and match WYs")
     print("=" * 60)
@@ -288,7 +283,6 @@ def main():
     annual_idx = compute_annual_index(df_inflows, components)
     df_match = match_water_years(annual_idx, TARGET_WY, CANDIDATE_WY)
 
-    # Step 4: Validate with RMSE of vol-fraction patterns
     print("\n  Computing RMSE validation matrix...")
     df_rmse = compute_rmse_matrix(df_vf, TARGET_WY, CANDIDATE_WY)
     df_match = validate_matches(df_match, df_rmse)

@@ -1,27 +1,28 @@
 """
 Compile Monthly Area-Weighted Precipitation for Small Watersheds
 ================================================================
-Area-weighted monthly precipitation (inches/month) per small watershed from the daily weather of
-the --product set, written into the CVprecip .dat template.
+Area-weighted monthly precipitation (inches/month) per small watershed from the daily climate
+data of the --product set, written into the CVprecip .dat template.
 
 The output holds the template's WY1921-2021 (``WINDOW``). Historical_Unsplit and Product A fill
-its months from October 1920 to the last month their weather covers completely (December 2018);
-the months after it keep the template's values. Each Product B chunk fills WY1922-2021 with the
-chunk's label months (utils.wgen_calendar) and keeps the template's WY1921 as initialization.
+its months from October 1920 to the last month their climate data covers completely (December
+2018); the months after it keep the template's values. Each Product B chunk fills WY1922-2021
+with the chunk's label months (utils.wgen_calendar) and keeps the template's WY1921 as
+initialization.
 
 Inputs
 ------
 - reference/SmallWatersheds_Grid_Info_20200915_RowBased.txt (or --grid_info_file):
-  watershed_id, Lat, Lon, pct_area, f1, f2; weight f2 / f1
+  watershed_id, Lat, Lon, pct_area, f1, f2; weight f2, the area inside the watershed
 - reference/CVprecipWY1921_2021.dat (or --CVprecip_file): the template
-- daily weather of the set (utils.wgen.weighted_daily)
+- daily climate data of the set (utils.wgen.weighted_daily)
 
 Outputs
 -------
 Under <generated>/mod_hydrology/small_watersheds/output/_1_compile_precip_sws/ (or
 --output_path):
-- <Historical_Unsplit|Product_A>/CVprecipWY1921_2021.dat (only the months of --clip_period,
-  when given)
+- <Historical_Unsplit|Product_A>/CVprecipWY1921_2021.dat (with --clip_period, only the template
+  rows of its months)
 - Product_B/CVprecipWY1921_2021_n01.dat ... _n10.dat
 
 Dependencies
@@ -58,13 +59,13 @@ FIRST_COLUMN = 1393    # template column of the first watershed
 
 def watershed_daily(product: str, cells: pd.DataFrame) -> pd.DataFrame:
     """Area-weighted daily precipitation (mm) of one watershed: Year, Month, Day, precip on the
-    rows of the weather files."""
-    return weighted_daily(product, [(met_path(product, row.Lat, row.Lon), row.f2 / row.f1)
+    rows of the climate files."""
+    return weighted_daily(product, [(met_path(product, row.Lat, row.Lon), row.f2)
                                     for row in cells.itertuples(index=False)], ["precip"])
 
 
 def monthly_single(daily: pd.DataFrame) -> pd.Series:
-    """Monthly inches over the months of ``WINDOW`` that the weather files cover completely
+    """Monthly inches over the months of ``WINDOW`` that the climate files cover completely
     (Historical_Unsplit, Product A)."""
     s = pd.Series(daily["precip"].to_numpy(), index=dates(daily)).reindex(WINDOW) * MM_TO_IN
     r = s.resample("ME")
@@ -79,15 +80,14 @@ def monthly_b(daily: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_dat(template: pd.DataFrame, values: np.ndarray, first_row: int, out_file: Path,
-              n_months: int = WINDOW_MONTHS) -> None:
-    """The template's header rows (0 decimals) and first ``n_months`` month rows (3 decimals)
-    with ``values`` (months x watersheds) from ``first_row``; the other month rows keep the
-    template's values."""
+              written: slice = slice(HEADER_ROWS, HEADER_ROWS + WINDOW_MONTHS)) -> None:
+    """The template's header rows (0 decimals) and its month rows ``written`` (3 decimals, each
+    dated in its first column), with ``values`` (months x watersheds) from ``first_row``; the
+    other month rows keep the template's values."""
     dat = template.copy()
     dat.iloc[first_row:first_row + len(values), FIRST_COLUMN:FIRST_COLUMN + values.shape[1]] = values
     dat.iloc[:HEADER_ROWS].to_csv(out_file, sep="\t", index=False, header=False, float_format="%.0f")
-    dat.iloc[HEADER_ROWS:HEADER_ROWS + n_months].to_csv(out_file, sep="\t", index=False, header=False,
-                                                       float_format="%.3f", mode="a")
+    dat.iloc[written].to_csv(out_file, sep="\t", index=False, header=False, float_format="%.3f", mode="a")
     print(f"  Written: {out_file}")
 
 
@@ -136,12 +136,17 @@ def main():
 
     monthly = pd.concat({str(wsid): monthly_single(watershed_daily(args.product, grid[grid.watershed_id == wsid]))
                          for wsid in ws_ids}, axis=1)
-    n_months = WINDOW_MONTHS
+    first_row, written = HEADER_ROWS, slice(HEADER_ROWS, HEADER_ROWS + WINDOW_MONTHS)
     if args.clip_period:
         monthly = monthly.loc[args.clip_period[0]:args.clip_period[1]]
-        n_months = len(monthly)
-    write_dat(template, monthly.to_numpy(), HEADER_ROWS, output_path / cvprecip_file.name, n_months)
-    print(f"Rows (months): {n_months}, {monthly.shape[0]} from the weather; "
+        if monthly.empty:
+            raise SystemExit(f"--clip_period {args.clip_period[0]} {args.clip_period[1]} holds no "
+                             "month of the climate data")
+        # Template row of the first clipped month
+        first_row += (monthly.index[0].to_period("M") - WINDOW[0].to_period("M")).n
+        written = slice(first_row, first_row + len(monthly))
+    write_dat(template, monthly.to_numpy(), first_row, output_path / cvprecip_file.name, written)
+    print(f"Rows (months): {written.stop - written.start}, {monthly.shape[0]} from the climate data; "
           f"Watersheds: {monthly.shape[1]}")
 
 

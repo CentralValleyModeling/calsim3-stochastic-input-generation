@@ -6,7 +6,9 @@ cshydro, rice, rebalance) as chunk CSVs with per-SV summaries, and monthly stati
 chunk against Product A (--compare-a, --plot).
 
 Each chunk CSV holds the 1,200 label months Oct 1921 - Sep 2021 (WY1922-2021,
-utils.wgen_calendar.in_label_months); the run's spin-up months before them are left out.
+utils.wgen_calendar.in_label_months), without the run's spin-up months. A missing DSS folder or
+chunk DSS, an empty extract or a chunk without label months stops the script, so a chunk's
+previous CSV is never left in place.
 
 Inputs
 ------
@@ -16,7 +18,7 @@ Under <generated>/mod_hydrology/calsimhydro/:
 - CalSimHydro_Rebalance_Runs/Rebalance_Product_B/HydroRebalanceSJRdemands_n01.DSS ... _n10.DSS
   (rebalance)
 - --compare-a: output/_3_postprocess_single/Product_A/<source>/ merged CSV of
-  _3_postprocess_single.py
+  _3_postprocess_single.py, its months within utils.paths.DELIVERY_WY
 - inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER
 
 Outputs
@@ -53,8 +55,8 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
-from utils.wgen_calendar import LABEL_WY, N_CHUNKS, in_label_months
-from utils.paths import CLIMATE_SETS, get_module_generated_dir, get_inventory_dir
+from utils.wgen_calendar import LABEL_WY, N_CHUNKS, in_label_months, water_year
+from utils.paths import DELIVERY_WY, CLIMATE_SETS, get_module_generated_dir, get_inventory_dir
 
 
 # -- CONSTANTS -----------------------------------------------------------------
@@ -117,10 +119,8 @@ def _get_master():
 
 
 def load_inventory(inv_filter):
-    """Load master inventory rows for a given DSS filename.
-
-    Returns (excel_partcs dict, desired_order list).
-    """
+    """The inventory SVs of the DSS file ``inv_filter``: {PARTB/PARTC key: inventory name}, and
+    the keys in inventory order."""
     df_master = _get_master()
     rows = df_master[
         (df_master.iloc[:, 8] == 'CalSimHydro') &
@@ -137,13 +137,8 @@ def load_inventory(inv_filter):
 # -- DSS extraction via pydsstools ---------------------------------------------
 
 def extract_dss_data(dss_path, excel_partcs):
-    """Extract monthly time series from a DSS file, filtered to inventory parts.
-
-    Opens via utils.dss_io (Windows long-path junction + catalog_flag=False
-    to match this postprocessor's historical HecDss.Open(..., version=6)
-    call), then delegates to dss_io.read_monthly_frame which is a faithful
-    copy of this postprocessor's prior _read_dss loop.
-    """
+    """The inventory SVs of a chunk's DSS as a wide monthly frame (utils.dss_io.open_dss and
+    read_monthly_frame)."""
     dss_path = Path(dss_path).resolve()
     print(f"    Reading DSS: {dss_path.name}")
     with dss_io.open_dss(dss_path, version=6, catalog_flag=False) as dss:
@@ -168,13 +163,9 @@ def to_long_csv(df):
 
 
 def compute_summary(df_long):
-    """Compute summary statistics from long-format DataFrame.
-
-    Returns a DataFrame with overall and monthly stats per SV (Part B / Part C).
-    """
+    """Count, mean, std, min, median and max of each SV (Part B, Part C), overall and by month."""
     group_cols = ['Part B', 'Part C']
 
-    # Overall statistics by SV
     overall = df_long.groupby(group_cols)['Value'].agg(
         ['count', 'mean', 'std', 'min', 'median', 'max']
     ).reset_index()
@@ -182,7 +173,6 @@ def compute_summary(df_long):
     overall['stat_type'] = 'overall'
     overall['Month'] = np.nan
 
-    # Monthly statistics by SV
     monthly = df_long.groupby(group_cols + ['Month'])['Value'].agg(
         ['count', 'mean', 'std', 'min', 'median', 'max']
     ).reset_index()
@@ -197,7 +187,7 @@ def compute_summary(df_long):
 # -- CHUNK PROCESSING ----------------------------------------------------------
 
 def process_chunk(source_key, src, chunk_num, excel_partcs):
-    """Process a single Product B chunk: extract DSS, write CSV and summary."""
+    """Write a chunk's CSV and summary from its DSS."""
     chunk_tag = f"n{chunk_num:02d}"
     dss_name = src["dss_template"].format(chunk=chunk_num)
     dss_path = src["dss_dir"] / dss_name
@@ -205,27 +195,20 @@ def process_chunk(source_key, src, chunk_num, excel_partcs):
     print(f"\n  Chunk {chunk_tag}: {dss_name}")
 
     if not dss_path.exists():
-        print(f"    WARNING: DSS not found, skipping: {dss_path}")
-        return False
+        raise FileNotFoundError(f"{source_key} chunk {chunk_tag}: DSS not found: {dss_path}")
 
-    # Extract DSS data
     df = extract_dss_data(str(dss_path), excel_partcs)
     if df.empty:
-        print(f"    WARNING: No data extracted for chunk {chunk_tag}")
-        return False
+        raise ValueError(f"{source_key} chunk {chunk_tag}: no data extracted from {dss_path}")
 
     print(f"    Extracted: {df.shape[1]} variables, {len(df)} timesteps")
-    if len(df) > 0:
-        print(f"    Date range: {df.index.min().strftime('%Y-%m')} - "
-              f"{df.index.max().strftime('%Y-%m')}")
+    print(f"    Date range: {df.index.min().strftime('%Y-%m')} - "
+          f"{df.index.max().strftime('%Y-%m')}")
 
-    # Convert to long format, the label months only
     df_long = in_label_months(to_long_csv(df), f"{source_key} {chunk_tag}")
     if df_long.empty:
-        print(f"    WARNING: No valid values in chunk {chunk_tag}")
-        return False
+        raise ValueError(f"{source_key} chunk {chunk_tag}: no values in the label months")
 
-    # Write chunk CSV
     out_dir = OUTPUT_DIR / "_product_b_final"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -236,7 +219,6 @@ def process_chunk(source_key, src, chunk_num, excel_partcs):
     n_vars = df_long.groupby(['Part B', 'Part C']).ngroups
     print(f"    CSV: {csv_name}  ({n_vars} SVs, {len(df_long):,} rows)")
 
-    # Compute and write summary
     summary = compute_summary(df_long)
     summary_name = src["summary_template"].format(chunk=chunk_num)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -245,8 +227,6 @@ def process_chunk(source_key, src, chunk_num, excel_partcs):
 
     n_overall = len(summary[summary['stat_type'] == 'overall'])
     print(f"    Summary: {summary_name}  ({n_overall} SVs)")
-
-    return True
 
 
 # -- COMPARE PRODUCT B vs PRODUCT A -------------------------------------------
@@ -257,8 +237,16 @@ STAT_FUNCS = [np.mean, np.median, np.std, np.min, np.max]
 GROUP_COLS = ['Part B', 'Part C']
 
 
+def in_delivery_wy(df):
+    """The rows of ``df`` whose Date falls in utils.paths.DELIVERY_WY, the water years
+    delivered for Product A."""
+    wy = water_year(df['Date'].dt.year, df['Date'].dt.month)
+    return df[(wy >= DELIVERY_WY[0]) & (wy <= DELIVERY_WY[1])].copy()
+
+
 def _monthly_stats(df, value_col, tag):
-    """Compute monthly stats per Part B/Part C, returning one row per (Part B, Part C, stat, Month)."""
+    """One row per (Part B, Part C, stat, Month): each statistic of ``value_col``, in column
+    ``tag``."""
     frames = []
     for name, func in zip(STAT_NAMES, STAT_FUNCS):
         g = df.groupby(GROUP_COLS + ['Month'])[value_col].agg(func).reset_index()
@@ -269,7 +257,7 @@ def _monthly_stats(df, value_col, tag):
 
 
 def _partc_agg_monthly_stats(df, value_col, tag):
-    """Sum across Part B per (Part C, row), then compute monthly stats at Part C level."""
+    """The sum over Part B per (Part C, Year, Month), then one row per (Part C, stat, Month)."""
     agg = df.groupby(['Part C', 'Year', 'Month'])[value_col].sum().reset_index()
     frames = []
     for name, func in zip(STAT_NAMES, STAT_FUNCS):
@@ -281,17 +269,12 @@ def _partc_agg_monthly_stats(df, value_col, tag):
 
 
 def run_compare_a(source_key, src):
-    """Compare Product B chunk monthly statistics against Product A.
-
-    Produces a CSV with columns: Part B, Part C, stat, Month, Product_A, n01, ..., n10.
-    Reads the per-chunk data CSVs to compute stats, and reads the
-    Product A merged CSV to compute matching stats from the Product_A column.
-    """
+    """Monthly statistics per SV of Product A (the Product_A column of its merged CSV) and of
+    each chunk CSV: columns Part B, Part C, stat, Month, Product_A, n01 ... n10."""
     print(f"\n{'=' * 60}")
     print(f"  Compare B vs A: {src['label']}")
     print(f"{'=' * 60}")
 
-    # -- Check that all 10 Product B chunk CSVs exist --------------------------
     out_dir = OUTPUT_DIR / "_product_b_final"
     missing = []
     for i in range(1, N_CHUNKS + 1):
@@ -305,7 +288,6 @@ def run_compare_a(source_key, src):
         print(f"  python _4_postprocess_product_b.py --sources {source_key}")
         sys.exit(1)
 
-    # -- Check that Product A merged CSV exists --------------------------------
     prodA_path = src["prodA_merged"]
     if not prodA_path.exists():
         print(f"\nERROR: Product A merged CSV not found: {prodA_path}")
@@ -313,11 +295,11 @@ def run_compare_a(source_key, src):
         print(f"  python _3_postprocess_single.py --product A --sources {source_key}")
         sys.exit(1)
 
-    # -- Compute Product A stats from merged CSV -------------------------------
     prodA_df = pd.read_csv(prodA_path)
     prodA_df['Date'] = pd.to_datetime(prodA_df['Date'])
+    prodA_df = in_delivery_wy(prodA_df)
     prodA_df['Month'] = prodA_df['Date'].dt.month
-    # Rename PartB/PartC -> Part B/Part C for consistency with Product B CSVs
+    # The merged CSV names its columns PartB and PartC
     if 'PartB' in prodA_df.columns:
         prodA_df = prodA_df.rename(columns={'PartB': 'Part B'})
     if 'PartC' in prodA_df.columns:
@@ -327,7 +309,6 @@ def run_compare_a(source_key, src):
     n_svs = result.groupby(GROUP_COLS).ngroups
     print(f"  Product A: {n_svs} Part B/C groups")
 
-    # -- Read each Product B chunk and compute PartC-level stats ---------------
     for i in range(1, N_CHUNKS + 1):
         chunk_tag = f"n{i:02d}"
         csv_path = out_dir / src["csv_template"].format(chunk=i)
@@ -339,7 +320,6 @@ def run_compare_a(source_key, src):
             chunk_stats, on=GROUP_COLS + ['stat', 'Month'], how='outer',
         )
 
-    # -- Reorder columns -------------------------------------------------------
     chunk_cols = [f"n{i:02d}" for i in range(1, N_CHUNKS + 1)]
     col_order = GROUP_COLS + ['stat', 'Month', 'Product_A'] + chunk_cols
     result = result[[c for c in col_order if c in result.columns]]
@@ -358,10 +338,8 @@ def run_compare_a(source_key, src):
 
 
 def run_compare_a_partc_agg(source_key, src):
-    """Part C aggregation: sum across Part B, then compare B vs A monthly stats.
-
-    Produces a CSV with columns: Part C, stat, Month, Product_A, n01..n10.
-    """
+    """run_compare_a on the sums over Part B: columns Part C, stat, Month, Product_A,
+    n01 ... n10."""
     print(f"\n{'=' * 60}")
     print(f"  Compare B vs A (Part C agg): {src['label']}")
     print(f"{'=' * 60}")
@@ -382,9 +360,9 @@ def run_compare_a_partc_agg(source_key, src):
         print(f"\nERROR: Product A merged CSV not found: {prodA_path}")
         sys.exit(1)
 
-    # Product A
     prodA_df = pd.read_csv(prodA_path)
     prodA_df['Date'] = pd.to_datetime(prodA_df['Date'])
+    prodA_df = in_delivery_wy(prodA_df)
     prodA_df['Month'] = prodA_df['Date'].dt.month
     prodA_df['Year'] = prodA_df['Date'].dt.year
     if 'PartB' in prodA_df.columns:
@@ -395,7 +373,6 @@ def run_compare_a_partc_agg(source_key, src):
     result = _partc_agg_monthly_stats(prodA_df, 'Product_A', 'Product_A')
     print(f"  Product A: {result['Part C'].nunique()} Part C groups")
 
-    # Product B chunks
     for i in range(1, N_CHUNKS + 1):
         chunk_tag = f"n{i:02d}"
         csv_path = out_dir / src["csv_template"].format(chunk=i)
@@ -427,11 +404,8 @@ MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
 
 
 def run_plot(source_key, src):
-    """Generate per-(Part B, Part C, stat) line plots from the comparison CSV.
-
-    Product A in blue, all Product B chunks in semi-transparent orange.
-    Saves PNGs to _plots_product_b_vs_a/{stat}/ alongside the comparison CSV.
-    """
+    """Line plots by month of the --compare-a CSV, one per (Part B, Part C, stat), Product A over
+    the chunks, in _plots_product_b_vs_a/<stat>/."""
     compare_csv = OUTPUT_DIR / src["compare_a_csv"]
     if not compare_csv.exists():
         print(f"\nERROR: Comparison CSV not found: {compare_csv}")
@@ -453,13 +427,11 @@ def run_plot(source_key, src):
 
         fig, ax = plt.subplots(figsize=(6.5, 3))
 
-        # Product B chunks (orange, transparent)
         for i, col in enumerate(CHUNK_COLS):
             if col in gdf.columns:
                 ax.plot(months, gdf[col].values, color='tab:orange', alpha=0.35,
                         linewidth=0.8, label='Product B' if i == 0 else None)
 
-        # Product A (blue, on top)
         if 'Product_A' in gdf.columns:
             ax.plot(months, gdf['Product_A'].values, color='tab:blue',
                     linewidth=1.2, label='Product A')
@@ -482,7 +454,8 @@ def run_plot(source_key, src):
 
 
 def run_plot_partc_agg(source_key, src):
-    """Plot Part C aggregation comparison (sum across Part B)."""
+    """The same plots of the Part C sums, one per (Part C, stat), in
+    _plots_product_b_vs_a_partC_agg/<stat>/."""
     compare_csv_name = src["compare_a_csv"].replace('.csv', '_partC_agg.csv')
     compare_csv = OUTPUT_DIR / compare_csv_name
     if not compare_csv.exists():
@@ -540,19 +513,15 @@ def run_source(source_key, src, chunks):
     print(f"{'=' * 60}")
 
     if not src["dss_dir"].exists():
-        print(f"  WARNING: DSS directory not found: {src['dss_dir']}")
-        return
+        raise FileNotFoundError(f"{source_key}: DSS directory not found: {src['dss_dir']}")
 
     excel_partcs, _ = load_inventory(src["inv_filter"])
     print(f"  Inventory: {len(excel_partcs)} SVs from master spreadsheet")
 
-    success_count = 0
     for chunk_num in chunks:
-        ok = process_chunk(source_key, src, chunk_num, excel_partcs)
-        if ok:
-            success_count += 1
+        process_chunk(source_key, src, chunk_num, excel_partcs)
 
-    print(f"\n  Completed: {success_count}/{len(chunks)} chunks for {src['label']}")
+    print(f"\n  Completed: {len(chunks)} chunks for {src['label']}")
 
 
 def parse_args():
@@ -583,7 +552,6 @@ def parse_args():
 def main():
     args = parse_args()
 
-    # Validate chunk numbers
     for c in args.chunks:
         if c < 1 or c > N_CHUNKS:
             print(f"ERROR: Chunk number {c} out of range (1-{N_CHUNKS})")

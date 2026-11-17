@@ -72,13 +72,18 @@ _MONTH_NAMES = {
     7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dec',
 }
 
+#: First and last day of a single series' delivery window, utils.paths.DELIVERY_WY
+DELIVERY_START = f'{DELIVERY_WY[0] - 1}-10-01'
+DELIVERY_END = f'{DELIVERY_WY[1]}-09-30'
+DELIVERY_SPAN = f'Oct {DELIVERY_WY[0] - 1} - Sep {DELIVERY_WY[1]}'
+
 
 def process_reservoir(
     reservoir_code: str,
     product: str,
-    start_date: str = '1921-10-01',
-    end_date: str = '2018-09-30',
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A',
+    output_dir: str,
+    start_date: str = DELIVERY_START,
+    end_date: str = DELIVERY_END,
 ) -> pd.DataFrame:
     """
     Process one reservoir and save results.
@@ -89,10 +94,10 @@ def process_reservoir(
         Reservoir code
     product : str
         Climate set: historical, A or B
-    start_date, end_date : str
-        Days of a single series kept (default: 1921-10-01 to 2018-09-30)
     output_dir : str
         Output directory of a single series' individual CSVs
+    start_date, end_date : str
+        Days of a single series kept (default: DELIVERY_START to DELIVERY_END)
 
     Returns:
     --------
@@ -121,10 +126,10 @@ def process_reservoir(
 
 def process_reservoirs(
     product: str,
+    output_dir: str,
     reservoir_codes: list = None,
-    start_date: str = '1921-10-01',
-    end_date: str = '2018-09-30',
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A',
+    start_date: str = DELIVERY_START,
+    end_date: str = DELIVERY_END,
 ) -> dict:
     """
     Process multiple reservoirs.
@@ -133,12 +138,12 @@ def process_reservoirs(
     -----------
     product : str
         Climate set: historical, A or B
+    output_dir : str
+        Output directory
     reservoir_codes : list, optional
         List of reservoir codes. If None, processes all.
     start_date, end_date : str
         Days of a single series kept
-    output_dir : str
-        Output directory
 
     Returns:
     --------
@@ -162,7 +167,7 @@ def process_reservoirs(
 
     for i, code in enumerate(reservoir_codes, 1):
         print(f"[{i:3d}/{len(reservoir_codes)}] {code:6s}: ", end='', flush=True)
-        evap_df = process_reservoir(code, product, start_date, end_date, output_dir)
+        evap_df = process_reservoir(code, product, output_dir, start_date, end_date)
         results[code] = evap_df
         annual_avg = evap_df['evaporation_in'].mean() * 12
         print(f"OK {len(evap_df):4d} months | {annual_avg:5.1f} in/yr")
@@ -179,7 +184,7 @@ def process_reservoirs(
 
 def create_combined_output(
     results: dict,
-    output_file: str = 'output/_2_run_reservoir_evap/Product_A/combined_evaporation.csv'
+    output_file: str
 ):
     """
     Combine all reservoir results into a single wide-format file.
@@ -214,7 +219,7 @@ def create_combined_output(
 
 def create_summary_statistics(
     results: dict,
-    output_file: str = 'output/_2_run_reservoir_evap/Product_A/summary_statistics.csv'
+    output_file: str
 ):
     """
     Create summary statistics for all reservoirs.
@@ -356,7 +361,7 @@ def create_validation_csv(product, output_dir=None):
 
 def create_product_b_chunk_outputs(
     results: dict,
-    output_dir: str = 'output/_2_run_reservoir_evap/_product_b_final'
+    output_dir: str
 ):
     """
     Write Product B evaporation into the 10 long-format chunk CSVs of utils.wgen_calendar
@@ -374,7 +379,7 @@ def create_product_b_chunk_outputs(
 
 
 def create_temperature_range_boxplot(
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A'
+    output_dir: str
 ):
     """
     Create boxplot comparing average daily temperature range (tmax - tmin)
@@ -393,7 +398,7 @@ def create_temperature_range_boxplot(
     # Load validation results for region mapping
     val_file = _gen / 'output' / '_1_excel_to_python_validation' / 'validation_results.csv'
     if not val_file.exists():
-        print("\nWarning: Validation results not found. Run 1_run_validation.py first.")
+        print("\nWarning: Validation results not found. Run _1_excel_to_python_validation.py first.")
         return
 
     val_df = pd.read_csv(val_file)
@@ -419,8 +424,8 @@ def create_temperature_range_boxplot(
             detail_df = pd.read_csv(detail_file)
             detail_df['date'] = pd.to_datetime(detail_df['date'])
             filtered = detail_df[
-                (detail_df['date'] >= '1921-10-01') &
-                (detail_df['date'] <= '2018-09-30')
+                (detail_df['date'] >= DELIVERY_START) &
+                (detail_df['date'] <= DELIVERY_END)
             ]
             if len(filtered) > 0 and 'tmax_c' in filtered.columns and 'tmin_c' in filtered.columns:
                 orig_dtr = (filtered['tmax_c'] - filtered['tmin_c']).mean()
@@ -429,7 +434,7 @@ def create_temperature_range_boxplot(
         # --- Product A (daily WGEN data) ---
         try:
             daily = reservoir_weather(res_code, 'A')
-            daily = daily.set_index(dates(daily)).loc['1921-10-01':'2018-09-30']
+            daily = daily.set_index(dates(daily)).loc[DELIVERY_START:DELIVERY_END]
             if len(daily) > 0:
                 # Aggregate to monthly means first, then compute range
                 monthly = daily.resample('ME').mean()
@@ -503,7 +508,7 @@ def create_temperature_range_boxplot(
     ax.set_ylabel('Mean Monthly Temperature Range (degC)', fontsize=7, fontweight='bold')
     ax.set_title(
         'Monthly Temperature Range (Tmax - Tmin) by Region\n'
-        'Average per Reservoir for Oct 1921 - Sep 2018',
+        f'Average per Reservoir for {DELIVERY_SPAN}',
         fontsize=7, fontweight='bold', pad=10
     )
     ax.grid(True, alpha=0.3, axis='y')
@@ -536,7 +541,7 @@ def create_temperature_range_boxplot(
 
 
 def create_climate_boxplots(
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A'
+    output_dir: str
 ):
     """
     Create boxplots of average monthly precipitation, tmin, and tmax
@@ -555,7 +560,7 @@ def create_climate_boxplots(
 
     val_file = _gen / 'output' / '_1_excel_to_python_validation' / 'validation_results.csv'
     if not val_file.exists():
-        print("\nWarning: Validation results not found. Run 1_run_validation.py first.")
+        print("\nWarning: Validation results not found. Run _1_excel_to_python_validation.py first.")
         return
 
     val_df = pd.read_csv(val_file)
@@ -568,8 +573,8 @@ def create_climate_boxplots(
     # Data structure: {variable: {source: {region: [mean_values]}}}
     regions = ['Sacramento Valley', 'San Joaquin Valley', 'Other']
     variables = {
-        'tmin_c':    {'label': 'Avg Monthly Tmin (\u00b0C)',  'has_original': True, 'wgen': 'tmin'},
-        'tmax_c':    {'label': 'Avg Monthly Tmax (\u00b0C)',  'has_original': True, 'wgen': 'tmax'},
+        'tmin_c':    {'label': 'Avg Monthly Tmin (deg C)',  'has_original': True, 'wgen': 'tmin'},
+        'tmax_c':    {'label': 'Avg Monthly Tmax (deg C)',  'has_original': True, 'wgen': 'tmax'},
     }
     climate_data = {}
     for var in variables:
@@ -588,8 +593,8 @@ def create_climate_boxplots(
             detail_df = pd.read_csv(detail_file)
             detail_df['date'] = pd.to_datetime(detail_df['date'])
             filtered = detail_df[
-                (detail_df['date'] >= '1921-10-01') &
-                (detail_df['date'] <= '2018-09-30')
+                (detail_df['date'] >= DELIVERY_START) &
+                (detail_df['date'] <= DELIVERY_END)
             ]
             if len(filtered) > 0:
                 if 'tmin_c' in filtered.columns:
@@ -604,7 +609,7 @@ def create_climate_boxplots(
         # --- Product A (daily WGEN data): precip, tmin, tmax ---
         try:
             daily = reservoir_weather(res_code, 'A')
-            daily = daily.set_index(dates(daily)).loc['1921-10-01':'2018-09-30']
+            daily = daily.set_index(dates(daily)).loc[DELIVERY_START:DELIVERY_END]
             if len(daily) > 0:
                 monthly = daily.resample('ME').mean()
                 for var, info in variables.items():
@@ -676,7 +681,7 @@ def create_climate_boxplots(
 
     # Shared title
     fig.suptitle(
-        'Climate Variable Comparison by Region (Oct 1921 \u2013 Sep 2018)',
+        f'Climate Variable Comparison by Region ({DELIVERY_SPAN})',
         fontsize=7, fontweight='bold', y=1.02
     )
 
@@ -698,7 +703,7 @@ def create_climate_boxplots(
 
 
 def create_annual_boxplot(
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A'
+    output_dir: str
 ):
     """
     Create annual evaporation distribution boxplot comparing Excel, Validation, and Product A.
@@ -713,7 +718,7 @@ def create_annual_boxplot(
     # Load validation results
     val_file = _gen / 'output' / '_1_excel_to_python_validation' / 'validation_results.csv'
     if not val_file.exists():
-        print("\nWarning: Validation results not found. Run 1_run_validation.py first.")
+        print("\nWarning: Validation results not found. Run _1_excel_to_python_validation.py first.")
         return
     
     val_df = pd.read_csv(val_file)
@@ -742,9 +747,9 @@ def create_annual_boxplot(
             detail_df = pd.read_csv(detail_file)
             detail_df['date'] = pd.to_datetime(detail_df['date'])
             
-            # Filter to Oct 1921 - Sep 2018
-            filtered = detail_df[(detail_df['date'] >= '1921-10-01') & 
-                                (detail_df['date'] <= '2018-09-30')]
+            # Filter to the delivery window
+            filtered = detail_df[(detail_df['date'] >= DELIVERY_START) & 
+                                (detail_df['date'] <= DELIVERY_END)]
             
             if len(filtered) > 0:
                 # Calculate annual totals (water years)
@@ -779,9 +784,9 @@ def create_annual_boxplot(
                     else:
                         pa_df['date'] = pd.to_datetime(pa_df['date'])
                     
-                    # Filter to Oct 1921 - Sep 2018
-                    pa_filtered = pa_df[(pa_df['date'] >= '1921-10-01') & 
-                                       (pa_df['date'] <= '2018-09-30')]
+                    # Filter to the delivery window
+                    pa_filtered = pa_df[(pa_df['date'] >= DELIVERY_START) & 
+                                       (pa_df['date'] <= DELIVERY_END)]
                     
                     if len(pa_filtered) > 0:
                         # Calculate annual totals
@@ -854,7 +859,8 @@ def create_annual_boxplot(
     ax.set_xticklabels(labels, fontsize=7)
     ax.tick_params(axis='y', labelsize=7)
     ax.set_ylabel('Annual Average Evaporation (inches/year)', fontsize=7, fontweight='bold')
-    ax.set_title('Annual Reservoir Evaporation Distribution by Region\nAverage per Reservoir for Oct 1921 - Sep 2018 (97 Water Years)', 
+    ax.set_title('Annual Reservoir Evaporation Distribution by Region\nAverage per Reservoir for '
+                 f'{DELIVERY_SPAN} ({DELIVERY_WY[1] - DELIVERY_WY[0] + 1} Water Years)',
                 fontsize=7, fontweight='bold', pad=10)
     ax.grid(True, alpha=0.3, axis='y')
     

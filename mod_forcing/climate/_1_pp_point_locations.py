@@ -2,12 +2,12 @@
 Extract Monthly Precipitation for PP Point Locations
 ====================================================
 Monthly precipitation (inches) at each PP point location of reference/pp_point_locations.csv,
-summed from the daily weather of the nearest grid cell (utils.wgen.nearest_cell).
+summed from the daily climate data of the nearest grid cell (utils.wgen.nearest_cell).
 
 Inputs
 ------
 - reference/pp_point_locations.csv (location, latitude, longitude)
-- daily weather of the --product set (utils.wgen.read_met): WGEN Historical_Unsplit,
+- daily climate data of the --product set (utils.wgen.read_met): WGEN Historical_Unsplit,
   Product_A/1 or Product_B/1, or <base>/Historical_Climate_LTO/1_Historical
 
 Outputs
@@ -40,7 +40,6 @@ from pathlib import Path
 
 import pandas as pd
 
-# Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.csv_io import write_delivery_csv
 from utils.paths import DELIVERY, delivery_dir, get_module_generated_dir
@@ -59,13 +58,7 @@ def calculate_monthly_precip(product, path):
 
 
 def read_point_locations(csv_file):
-    """
-    Read the PP point locations from CSV file.
-
-    Returns:
-    --------
-    pd.DataFrame with columns: location_name, lat, lon
-    """
+    """The PP point locations: location_name, lat, lon."""
     df = pd.read_csv(csv_file)
     df.columns = df.columns.str.strip()
     df = df.rename(columns={'location': 'location_name', 'latitude': 'lat', 'longitude': 'lon'})
@@ -76,15 +69,8 @@ def read_point_locations(csv_file):
 
 
 def process_location(location_name, target_lat, target_lon, product, output_folder):
-    """
-    Process a single location: find nearest grid cell, extract monthly precip, and save the
-    per-location CSV (single series only; Product B goes to write_product_b_chunks).
-
-    Returns:
-    --------
-    dict : Summary information about the processing, with the monthly table under
-    '_monthly_data'
-    """
+    """Monthly precipitation of one location's nearest cell, written to its CSV for a single
+    series; returns the summary row, with the monthly table under '_monthly_data'."""
     print(f"\nProcessing {location_name}...")
     print(f"  Target location: {target_lat}degN, {target_lon}degE")
 
@@ -145,7 +131,7 @@ def write_product_b_chunks(summaries, output_folder):
 
 def parse_arguments():
     parser = argparse.ArgumentParser(
-        description='Extract monthly precipitation for PP point locations from gridded weather'
+        description='Extract monthly precipitation for PP point locations from gridded climate data'
     )
     parser.add_argument('--product', choices=SETS, required=True,
                         help='Climate set: historical (WGEN Historical_Unsplit), A, B '
@@ -153,16 +139,13 @@ def parse_arguments():
     parser.add_argument(
         '--locations',
         type=str,
-        default='input/pp_point_locations.csv',
-        help='CSV file with point locations (default: input/pp_point_locations.csv)'
+        default='reference/pp_point_locations.csv',
+        help='CSV file with point locations (default: reference/pp_point_locations.csv)'
     )
     return parser.parse_args()
 
 
 def main():
-    """
-    Main function to extract monthly precipitation for all PP point locations.
-    """
     args = parse_arguments()
     product = args.product
 

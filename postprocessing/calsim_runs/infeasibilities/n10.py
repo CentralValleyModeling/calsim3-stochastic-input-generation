@@ -10,12 +10,13 @@ n10 fails at its first timestep, October 1921 (wr_ranchomurieta.wresl, cycle 14
 sjrbase), reported as ``maxdiversionrate_total in svar definition: Initial data of
 rnchowr_rem_totaldv in dss file doesn't exist``. ``rnchowr_rem_totaldv`` is a
 decision variable, absent from any SV DSS, so the message follows from the failed
-first-month LP rather than a missing record. The compiled n10 DSS holds all 19,063
+first-month LP rather than a missing record; the compiled n10 DSS holds all 19,063
 paths at October 1921 with valid values. The trigger is n10's October 1921 draw:
-I_CSM035 (Cosumnes inflow, which drives the Rancho Murieta water right) is 19.5 TAF
-against the baseline's 0.33, with Sacramento unimpaired flows 10-17 times the
-baseline's, in the first month of the run. The binding LP constraint is not
-isolated. The other chunks fail later in their runs (WRESL fixes).
+I_CSM035 (Cosumnes inflow, which drives the Rancho Murieta water right) is 14.60 TAF
+against the baseline's 0.33, and the Sacramento unimpaired flows are 4.0 (UNIMP_SRBB),
+10.6 (UNIMP_OROV), 17.7 (UNIMP_YUBA) and 22.8 (UNIMP_FOLS) times the baseline's. The
+binding LP constraint is not isolated. The other chunks fail later in their runs (WRESL
+fixes).
 
 Steps: copy ProductB_SV_n10.dss (and its .dsd, .dsk, .dsc) to ProductB_SV_n10_fixed.dss;
 for every monthly path of the baseline whose D part holds 1920, write the n10 block
@@ -67,7 +68,8 @@ DSS_PATTERN = "/*/*/*/*/1MON/*"
 CUTOFF = pd.Timestamp(1921, 10, 31)
 
 def dss_eom(ts_pytimes):
-    """Convert pydsstools start-of-period dates to end-of-month timestamps."""
+    """Month-end timestamps of the months a monthly record holds; pydsstools stamps each
+    value at its period end, the first instant of the next month."""
     return (pd.to_datetime(ts_pytimes).to_period("M") - 1).to_timestamp("M")
 
 
@@ -83,7 +85,6 @@ def safe_write_ts(dss_out, pathname, ts_obj):
 def main():
     t0 = time.time()
 
-    # Validate inputs
     if not BASELINE_DSS.exists():
         sys.exit(f"ERROR: Baseline DSS not found: {BASELINE_DSS}")
     if not N10_DSS.exists():

@@ -53,14 +53,16 @@ Outputs
                                    and their ratios
   - <_historical_unsplit_validation|_product_a_validation>/
       _riminflow_<historicalUnsplit|productA>_1922_2018.csv  (historical, A; Part B, Part C,
-                                   Year, Month, Value over WY1922-2018, for the SV compiler)
+                                   Year, Month, Value over WY1922-2018, for the SV compiler;
+                                   utils.csv_io.write_delivery_csv)
   - run_manifest.json              the manifest of the model run the SVs come from, copied
-                                   from the arc flows; the absorb fits check it (utils.qmap_fit)
+                                   from the arc flows; the quantile-map drivers and the SV
+                                   compilers check it (utils.paths.require_pinned_run)
 
 Dependencies
 ------------
-utils.paths, utils.dss_io, utils.qmap_fit, utils.quantile_mapping, utils.wgen_calendar;
-pydsstools
+utils.paths, utils.csv_io, utils.dss_io, utils.qmap_fit, utils.quantile_mapping,
+utils.wgen_calendar; pydsstools
 
 Usage
 -----
@@ -78,6 +80,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
+from utils.csv_io import write_delivery_csv
 from utils.paths import (INFLOW_PROVENANCE, DELIVERY, DELIVERY_WY, get_arc_inflows, get_base_dir,
                          get_inventory_dir, get_rim_inflow_outputs, remove_tree,
                          require_pinned_run)
@@ -274,13 +277,11 @@ def main():
     print(fits[["CalSim", "Source", "cs3_ratio", "product_ratio"]].to_string(index=False))
 
     if args.product in DELIVERY:
-        wy_row = ts["Year"] + (ts["Month"] >= 10)
-        c = ts[wy_row.between(*DELIVERY_WY)]
-        sv = pd.DataFrame({"Part B": c["CalSim"], "Part C": c["CalSim"].map(part_c),
-                           "Year": c["Year"], "Month": c["Month"], "Value": c["qmap_postAdj"]})
-        paths["sv_dir"].mkdir(parents=True)
-        sv.sort_values(["Part B", "Year", "Month"]).to_csv(paths["sv"], index=False)
-        print(f"SV format, WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}: {paths['sv']}")
+        sv = pd.DataFrame({"Part B": ts["CalSim"], "Part C": ts["CalSim"].map(part_c),
+                           "Year": ts["Year"], "Month": ts["Month"], "Value": ts["qmap_postAdj"]})
+        out = write_delivery_csv(sv.sort_values(["Part B", "Year", "Month"]), paths["sv_dir"],
+                                 "_riminflow", args.product)
+        print(f"SV format, WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}: {out}")
 
     skipped = mapping[~mapping.index.isin(next(iter(built.values())))]
     print(f"Not built here: {skipped['Method'].value_counts().to_dict()}")

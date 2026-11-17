@@ -7,9 +7,9 @@ inventory.
 
 Inputs
 ------
-- Modules/<module>/CALSIM/DSS/<module>_SV.dss beside the script (not in the repo)
+- <base>/CalSim3/UpperWatershedModules/<module>/CALSIM/DSS/<module>_SV.dss
 - inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER: Part B
-  (column C) and Part C (column D) of the rows whose Input_Category is not
+  (column C) and Part C (column D) of the rows whose Input_Category is
   "Upper Watershed Modules"
 
 Outputs
@@ -37,13 +37,13 @@ from pathlib import Path
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
-from utils.paths import get_inventory_dir, get_module_generated_dir
+from utils.paths import get_base_dir, get_inventory_dir, get_module_generated_dir
 
 
 def main():
     # --- Configuration ---
     _GEN_DIR = get_module_generated_dir("mod_other/upper_watershed")
-    modules_dir = Path(__file__).parent / "Modules"
+    modules_dir = get_base_dir() / "CalSim3" / "UpperWatershedModules"
     excel_path = get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx"
     sheet_name = "MASTER"
     output_dir = _GEN_DIR / "output" / "_0_load_sv"
@@ -51,7 +51,7 @@ def main():
 
     # --- Load Master Inventory Spreadsheet ---
     print("Loading Master Inventory Spreadsheet...")
-    # Data starts on row 3, so skip first 2 rows
+    # Header on row 2, data from row 3
     df_master = pd.read_excel(excel_path, sheet_name=sheet_name, header=1)
     print(f"Master inventory loaded: {len(df_master)} rows")
 
@@ -75,7 +75,6 @@ def main():
 
         for dss_file in dss_folder.glob("*.dss"):
             file_name = dss_file.name
-            # Only include SV files
             if file_name == expected_sv_file:
                 dss_files.append({
                     "module": module_name,
@@ -121,19 +120,18 @@ def main():
                         try:
                             ts = dss.read_ts(path, trim_missing=True)
                             vals = np.asarray(ts.values, dtype=float)
-                            # Filter out missing values
+                            # Drop the DSS missing-value sentinel
                             valid_vals = vals[(vals > -900) & np.isfinite(vals)]
 
                             if len(valid_vals) > 0:
                                 avg_monthly_value = np.mean(valid_vals)
 
-                                # Check if constant (all values the same)
+                                # Constant within 1e-2
                                 if len(valid_vals) > 1:
                                     is_constant = np.allclose(valid_vals, valid_vals[0], rtol=1e-2, atol=1e-2)
 
-                                # Check if monthly repeating (pattern repeats every 12 months)
+                                # Every 12-month block repeats the first
                                 if len(valid_vals) >= 24 and not is_constant:
-                                    # Compare first 12 with subsequent 12-month blocks
                                     pattern = valid_vals[:12]
                                     is_repeating = True
                                     for i in range(12, len(valid_vals) - 11, 12):
@@ -181,65 +179,51 @@ def main():
         'Full_Path': 'count'  # Count how many paths share this B+C+Module
     }).reset_index()
 
-    # Rename columns for clarity
     df_simplified.rename(columns={'Full_Path': 'Num_Paths'}, inplace=True)
 
-    # Create B_C_Concat for matching
     df_simplified['B_C_Concat'] = df_simplified['Part_B'] + "_" + df_simplified['Part_C']
 
-    # Reorder columns
     df_simplified = df_simplified[['Part_B', 'Part_C', 'B_C_Concat', 'Module', 'Avg_Monthly_Value', 'Is_Constant', 'Is_Monthly_Repeating', 'Num_Paths']]
 
     print(f"Simplified to {len(df_simplified)} unique B+C+Module combinations (from {len(df_dss)} original paths)")
 
-    # Save simplified DSS records
     dss_output_file = output_dir / "all_dss_paths.csv"
     df_simplified.to_csv(dss_output_file, index=False)
     print(f"Saved simplified DSS data to: {dss_output_file}")
 
-    # Also save the detailed (full) version for reference
     dss_detailed_file = output_dir / "all_dss_paths_detailed.csv"
     df_dss.to_csv(dss_detailed_file, index=False)
     print(f"Saved detailed DSS paths to: {dss_detailed_file}")
 
     # --- Attempt to match against Master Inventory ---
-    # Master Inventory has DSS Part B in column C and DSS Part C in column D (starting row 3)
+    # The inventory holds DSS Part B in column C and Part C in column D
     print("\n\nMaster Inventory column names:")
     for i, col in enumerate(df_master.columns):
         print(f"  Column {i}: {col}")
 
-    # Filter master inventory to only include Upper Watershed Modules
-    df_master_filtered = df_master.loc[df_master["Input_Category"]!='Upper Watershed Modules'].copy()
+    df_master_filtered = df_master.loc[df_master["Input_Category"] == 'Upper Watershed Modules'].copy()
 
     print("\n\nAttempting to match DSS paths with Master Inventory...")
     print("Using columns C (Part B) and D (Part C) from Master Inventory...")
 
-    # Get column C (index 2) and column D (index 3) - these should be Part B and Part C
-    # The columns are accessed by their position since header starts at row 3
     col_names = list(df_master_filtered.columns)
     if len(col_names) >= 4:
-        # Columns C and D are at indices 2 and 3 (0-indexed)
         part_b_col = col_names[2]  # Column C
         part_c_col = col_names[3]  # Column D
 
         print(f"Using column '{part_b_col}' as DSS Part B")
         print(f"Using column '{part_c_col}' as DSS Part C")
 
-        # Create concatenated key in master inventory
         df_master_filtered['B_C_Concat'] = df_master_filtered[part_b_col].astype(str).str.strip() + "_" + df_master_filtered[part_c_col].astype(str).str.strip()
 
-        # Check which B_C_Concat values exist in the master inventory
         master_bc_set = set(df_master_filtered['B_C_Concat'].dropna())
 
-        # Add matched flag to simplified data
         df_simplified['Matched_In_Inventory'] = df_simplified['B_C_Concat'].isin(master_bc_set)
 
-        # Save matched results (only simplified data + match flag)
         matched_output_file = output_dir / "matched_dss_to_inventory.csv"
         df_simplified.to_csv(matched_output_file, index=False)
         print(f"\nMatched results saved to: {matched_output_file}")
 
-        # Summary statistics
         matched_count = df_simplified['Matched_In_Inventory'].sum()
         unmatched_count = len(df_simplified) - matched_count
         print("\nMatching statistics:")
@@ -251,11 +235,9 @@ def main():
         print("Manual inspection required. Here are the first few rows of the Master Inventory:")
         print(df_master.head())
 
-        # Still save the DSS records for manual matching
         print(f"\nDSS paths have been saved to: {dss_output_file}")
         print("You can manually match these against the Master Inventory.")
 
-        # Save summary statistics
         summary_stats = {
             "Total DSS Records (original)": len(df_dss),
             "Total DSS Records (simplified)": len(df_simplified),

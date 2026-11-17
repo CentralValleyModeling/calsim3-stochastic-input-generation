@@ -23,7 +23,7 @@ Under <generated>/mod_other/miscellaneous/output/:
 - _1_wyt_monthlyavg/monthly_avg_historical/miscellaneous_pattern_by_WYT_month.csv and
   miscellaneous_actual_vs_reconstructed.csv
 - _1_wyt_monthlyavg/figures/historical/<Part B>.png and <Part B>_monthly_error.png: baseline vs
-  the reconstruction on the CalSim3 year types, WY1972-2018
+  the reconstruction on the CalSim3 year types, WY1922-2018
 - _1_wyt_monthlyavg/figures/<historical_unsplit|product_a>/<Part B>.png and
   <Part B>_monthly_error.png: the set vs the baseline, WY1922-2018
 - _historical_unsplit_validation/<Part B>_historicalUnsplit_1922_2018.csv,
@@ -68,20 +68,12 @@ _wyt_gen = get_module_generated_dir("mod_hydrology/water_year_types")
 dss_file = str(get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss")
 terms_csv = str(_SCRIPT_DIR / "reference" / "wyt_avg_terms.csv")
 
-# Historical DSS date window used to build the monthly index.
 DSS_READ_START = "1921-10-31"
 DSS_READ_END = "2021-09-30"
 
-# Output prefix for filenames.
+# Prefix of the historical pattern files
 OUTPUT_PREFIX = "miscellaneous"
 
-# The term spec CSV now controls the WYT basin for each term.
-# Required columns in wyt_avg_terms.csv:
-#   - term_part_b
-#   - term_part_c
-#   - basin_wyt    (sj or sac; can vary by term)
-
-# Where the historical WYT CSVs live
 wyt_hist_dir = str(_REPO_DIR / "mod_hydrology" / "water_year_types" / "reference")
 
 # -- RESULTS ROOT ------------------------------------------------------
@@ -116,7 +108,6 @@ def main() -> None:
     prefix = OUTPUT_PREFIX.strip() if OUTPUT_PREFIX else Path(terms_csv).stem
     products = [args.product]
 
-    # Read DSS and compute pattern once
     print("Reading DSS and computing historical pattern...")
     pattern_df, hist_cmp_df, pat_wide, term_specs = compute_wyt_pattern(
         term_specs_csv=terms_csv,
@@ -129,7 +120,7 @@ def main() -> None:
     basin_tags = sorted({spec.wyt_tag for spec in term_specs})
     print(f"Using basin_wyt values from CSV: {', '.join(basin_tags)}")
 
-    # Write historical outputs (same for all products)
+    # Historical outputs, the same for every climate set
     hist_dir = BASE_RESULTS_DIR / "monthly_avg_historical"
     hist_dir.mkdir(parents=True, exist_ok=True)
 
@@ -147,7 +138,6 @@ def main() -> None:
     print(f"  - {hist_cmp_path}")
     print(f"  - {figures_dir}/ (TS+CDF per term)")
 
-    # Compute and write targets per product
     for prod_key in products:
         print(f"\n{'='*60}\nComputing {CLIMATE_SETS[prod_key]['name']} targets\n{'='*60}")
         wyt_product_dir = str(

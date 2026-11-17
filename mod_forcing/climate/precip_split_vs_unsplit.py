@@ -9,8 +9,8 @@ Inputs
 ------
 - <base>/WGEN/Historical_Unsplit/data_<lat>_<lon>, x10 days corrected (utils.wgen.read_met)
 - <base>/Historical_Climate_LTO/1_Historical/data_<lat>_<lon> (utils.wgen.read_met)
-- SAC-SMA checkout (env SACSMA_REPO, default C:/Users/warnold_la/Local/repos/SAC-SMA):
-  data/hru/hruinfo_11obs.csv, hruinfo_9unimp.csv (basin cells and area_weight; a cell shared
+- SAC-SMA checkout (``inflow_repo``; stops unless ``inflow_model`` is sacsma):
+  data/inputs/domains/<11obs|9unimp>/hruinfo.csv (basin cells and area_weight; a cell shared
   by nested basins counts in each)
 
 Outputs
@@ -28,7 +28,6 @@ utils.paths, utils.wgen; matplotlib
 Usage
 -----
     python mod_forcing/climate/precip_split_vs_unsplit.py
-    SACSMA_REPO=<SAC-SMA checkout> python mod_forcing/climate/precip_split_vs_unsplit.py
 """
 import os
 import re
@@ -41,21 +40,19 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# Resolve repo data through utils.paths (the sanctioned resolver) instead of
-# hard-coded relative hops, so BASE inputs and GENERATED outputs follow config.json.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_module_generated_dir
+from utils.paths import get_inflow_model, get_inflow_repo, get_module_generated_dir
 from utils.wgen import met_dir, read_met
 
-# Plain strings for os.listdir in index_dir (the long-path prefix is harmless here and
-# these dirs are well under MAX_PATH).
+# strings for os.listdir
 SP = os.path.normpath(str(met_dir("LTO")))         # split
 UN = os.path.normpath(str(met_dir("historical")))  # unsplit
 
-# external SAC-SMA repo: supplies the basin->cell definitions (hruinfo) read below.
-# Input only -- the comparison artifacts now go to this repo's GENERATED tree.
-# Override via the SACSMA_REPO env var if the checkout moves.
-SACSMA_REPO = os.environ.get("SACSMA_REPO", r"C:/Users/warnold_la/Local/repos/SAC-SMA")
+# The SAC-SMA checkout (inflow_repo) holds the basin cells (hruinfo) read below.
+if get_inflow_model() != "sacsma":
+    raise SystemExit(f"precip_split_vs_unsplit.py reads SAC-SMA's basin cells; inflow_model is "
+                     f"{get_inflow_model()!r}, not 'sacsma'")
+SACSMA_REPO = str(get_inflow_repo())
 
 N = 37986                                                 # 1915-01-01 .. 2018-12-31
 YR = pd.date_range("1915-01-01", "2018-12-31", freq="D").year.to_numpy()
@@ -99,7 +96,7 @@ def main():
 
     rows = []
     for dom in ["11obs", "9unimp"]:
-        h = pd.read_csv(os.path.join(SACSMA_REPO, "data", "hru", f"hruinfo_{dom}.csv"))
+        h = pd.read_csv(os.path.join(SACSMA_REPO, "data", "inputs", "domains", dom, "hruinfo.csv"))
         for basin, gall in h.groupby("basin"):
             g = gall.drop_duplicates(["lat", "lon"])
             w = g["area_weight"].to_numpy(float)
@@ -130,15 +127,15 @@ def main():
         # north -> south: ascending latitude puts south at the bottom, north at the top (barh)
         sub = res[res.domain == dom].sort_values("lat").reset_index(drop=True)
         y = np.arange(len(sub))
-        ax.barh(y + 0.25, sub["P1_diff_pct"], height=0.25, color="#c1666b", label="1915–49")
+        ax.barh(y + 0.25, sub["P1_diff_pct"], height=0.25, color="#c1666b", label="1915-49")
         ax.barh(y, sub["full_diff_pct"], height=0.25, color="#4d4d4d", label="full")
-        ax.barh(y - 0.25, sub["P2_diff_pct"], height=0.25, color="#48a9a6", label="1950–2018")
+        ax.barh(y - 0.25, sub["P2_diff_pct"], height=0.25, color="#48a9a6", label="1950-2018")
         ax.axvline(0, color="k", lw=0.6)
         ax.set_yticks(y)
         ax.set_yticklabels([f"{b} ({l})" if l != b else b for b, l in zip(sub["basin"], sub["label"])],
                            fontsize=7)
         ax.set_title(dom, fontsize=10)
-        ax.set_xlabel("unsplit − split precip (% of split)", fontsize=8)
+        ax.set_xlabel("unsplit - split precip (% of split)", fontsize=8)
         ax.tick_params(axis="x", labelsize=7)
         ax.grid(axis="x", lw=0.3, alpha=0.5)
     axes[0].legend(fontsize=7, loc="lower right", framealpha=0.9)
@@ -150,8 +147,7 @@ def main():
     print("->", out_png)
 
     # ---- per-cell maps: diff% AND magnitude (mm/yr), for full / pre-1950 / post-1950 ----
-    # Reuse the cells already loaded for the basin averages: the cache holds the
-    # per-period split/unsplit totals per cell, so this adds no extra file I/O.
+    # from the per-period totals the basin averages cached
     periods = [("full", "full (1915-2018)"),
                ("P1", "pre-1950 (1915-1949)"),
                ("P2", "post-1950 (1950-2018)")]
@@ -182,7 +178,7 @@ def main():
          "Livneh Unsplit - Split precip by cell, magnitude (mm/yr)"),
     ]
     for suffix, unit, fname, title in map_specs:
-        # shared color scale across the three periods so they are directly comparable
+        # one color scale for the three periods
         allvals = pd.concat([cdf[f"{p}_{suffix}"].abs() for p, _ in periods])
         vmax = max(1e-6, float(np.nanpercentile(allvals, 98)))  # clip outliers
         fig, axes = plt.subplots(1, 3, figsize=(15, 7.2), dpi=300)

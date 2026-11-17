@@ -2,13 +2,14 @@
 Compile WBA Precipitation for CalSimHydroEE
 ============================================
 Simple-average daily precipitation (in/day) over the grid cells of each Water Balance Area (WBA)
-from the daily weather of the --product set, written for CalSimHydroEE. Cells of the coordinate
-list with no weather file (water cells of Suisun Bay and the Delta) are left out of the average.
+from the daily climate data of the --product set, written for CalSimHydroEE. Cells of the
+coordinate list with no climate file (water cells of Suisun Bay and the Delta) are left out of
+the average.
 
 Inputs
 ------
 - reference/CalSimHydroEE_WBA_Coordinate_List.csv (or --coord_file): WBA, Lat, Long, gridID
-- daily weather of the set (utils.wgen.weighted_daily)
+- daily climate data of the set (utils.wgen.weighted_daily)
 
 Outputs
 -------
@@ -29,7 +30,6 @@ Usage
     python mod_hydrology/calsimhydro_ee/_1_compile_precip_EE.py --product A
     python mod_hydrology/calsimhydro_ee/_1_compile_precip_EE.py --product A --clip_period 1920-10-01 2018-09-30
     python mod_hydrology/calsimhydro_ee/_1_compile_precip_EE.py --product B
-    python mod_hydrology/calsimhydro_ee/_1_compile_precip_EE.py --product A --wbas 2 5 10 --no_dss
 """
 
 import argparse
@@ -51,16 +51,16 @@ DSS_PART = "/IWFM/E{wba}/PRECIP//1DAY/PRECIPITATION"
 
 
 def wba_daily_precip(product: str, cells: pd.DataFrame) -> pd.Series:
-    """Simple-average daily precipitation (in/day) over a WBA's cells that have a weather file,
+    """Simple-average daily precipitation (in/day) over a WBA's cells that have a climate file,
     indexed by date (by stamp day for Product B)."""
     paths = [met_path(product, row.Lat, row.Long)
              for row in cells.drop_duplicates(subset=['gridID']).itertuples(index=False)]
     found = [p for p in paths if p.exists()]
     missing = [p.name for p in paths if not p.exists()]
     if not found:
-        raise ValueError(f"No cell of the WBA has a weather file: {missing}")
+        raise ValueError(f"No cell of the WBA has a climate file: {missing}")
     if missing:
-        print(f"    no weather file, left out: {', '.join(missing)}")
+        print(f"    no climate file, left out: {', '.join(missing)}")
     daily = weighted_daily(product, [(p, 1.0) for p in found], ['precip'])
     out = daily['precip'] * MM_TO_IN
     if product != 'B':
