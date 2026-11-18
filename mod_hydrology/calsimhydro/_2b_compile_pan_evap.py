@@ -18,8 +18,8 @@ Inputs
 
 Outputs
 -------
-Under <generated>/mod_hydrology/calsimhydro/output/_2_compile_et/, beside the RefET and CropET
-of mod_forcing/climate/_3_refet_cimis_adj (steps 11a and 14):
+Under <generated>/mod_hydrology/calsimhydro/output/_2_compile_et/, beside CS3_RefETo.dss and
+CS3_ET.dss of mod_forcing/climate/_4_refet_product_et.py (steps 11 and 14):
 - <Historical_Unsplit|Product_A>/PanEvap_QMAP_results.csv (date, hs_eto_in, pan_evap_in,
   cs3_pan_evap_in) and CS3_PanEvap.dss, WY1921-2018
 - Product_B/PanEvap_QMAP_results.csv by stamp month, and CS3_PanEvap_n01.dss ... _n10.dss,
