@@ -18,8 +18,8 @@ Inputs
 
 Outputs
 -------
-Under <generated>/mod_hydrology/calsimhydro/output/_2_compile_et/, beside the ET of
-_2_compile_et.py:
+Under <generated>/mod_hydrology/calsimhydro/output/_2_compile_et/, beside the RefET and CropET
+of mod_forcing/climate/_3_refet_cimis_adj (steps 11a and 14):
 - <Historical_Unsplit|Product_A>/PanEvap_QMAP_results.csv (date, hs_eto_in, pan_evap_in,
   cs3_pan_evap_in) and CS3_PanEvap.dss, WY1921-2018
 - Product_B/PanEvap_QMAP_results.csv by stamp month, and CS3_PanEvap_n01.dss ... _n10.dss,
@@ -27,7 +27,8 @@ _2_compile_et.py:
 
 Dependencies
 ------------
-utils.paths, utils.dss_io, utils.quantile_mapping, utils.wgen, utils.wgen_calendar; pydsstools
+utils.paths, utils.dss_io, utils.hargreaves_samani, utils.quantile_mapping, utils.wgen,
+utils.wgen_calendar; pydsstools
 
 Usage
 -----
@@ -47,6 +48,7 @@ from pydsstools.core import TimeSeriesContainer
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
+from utils.hargreaves_samani import hs_eto_mm, ra_daily
 from utils.paths import CLIMATE_SETS, get_module_generated_dir
 from utils.quantile_mapping import qmap_single
 from utils.wgen import dates, met_path, read_met
@@ -72,20 +74,6 @@ def gerber_cells(grid_info_file: Path) -> pd.DataFrame:
     return grid.loc[grid["wba_id"] == "Gerber", ["lat", "lon", "pct_area"]]
 
 
-def hargreaves_samani_mm(lat_deg: float, doy: np.ndarray, tmax: np.ndarray, tmin: np.ndarray) -> np.ndarray:
-    """Daily Hargreaves-Samani ETo (mm/day) on days of the year ``doy``, the form of step 10a in
-    mod_forcing/climate/_3_refet_cimis_adj."""
-    phi = np.radians(lat_deg)
-    dr =1 + 0.033 * np.cos(2 * np.pi * doy / 365.25)
-    delta = 0.409 * np.sin(2 * np.pi * doy / 365.25 - 1.39)
-    omega_s = np.arccos(-np.tan(phi) * np.tan(delta))
-    ra_mj = (24 * 60 / np.pi) * 0.0820 * dr * (
-        omega_s * np.sin(phi) * np.sin(delta) + np.cos(phi) * np.cos(delta) * np.sin(omega_s)
-    )
-    delta_t = np.maximum(tmax - tmin, 0.0)
-    return 0.0023 * (ra_mj / 2.45) * ((tmax + tmin) / 2.0 + 17.8) * np.sqrt(delta_t)
-
-
 def monthly_gerber_eto(product: str, cells: pd.DataFrame) -> pd.Series:
     """Area-weighted monthly Hargreaves-Samani ETo (inches) over the Gerber cells, WY 1921-2018,
     of a single series (Historical_Unsplit or Product A)."""
@@ -93,8 +81,8 @@ def monthly_gerber_eto(product: str, cells: pd.DataFrame) -> pd.Series:
     for cell in cells.itertuples():
         met = read_met(product, met_path(product, cell.lat, cell.lon), usecols=["tmax", "tmin"])
         days = dates(met)
-        eto = hargreaves_samani_mm(cell.lat, days.dayofyear.to_numpy(), met["tmax"].to_numpy(),
-                                   met["tmin"].to_numpy())
+        eto = hs_eto_mm(ra_daily(cell.lat, days.dayofyear.to_numpy()), met["tmax"].to_numpy(),
+                        met["tmin"].to_numpy())
         weighted = pd.Series(eto * cell.pct_area, index=days)
         total = weighted if total is None else total + weighted
     monthly = (total / cells["pct_area"].sum()).resample("ME").sum() / MM_PER_INCH
@@ -111,8 +99,8 @@ def stamp_monthly_gerber_eto(cells: pd.DataFrame) -> np.ndarray:
     for cell in cells.itertuples():
         # read_met checks that the rows are the stamp days in order, so row i is stamp day i
         met = read_met("B", met_path("B", cell.lat, cell.lon), usecols=["tmax", "tmin"])
-        eto = hargreaves_samani_mm(cell.lat, stamp_day_of_year(), met["tmax"].to_numpy(),
-                                   met["tmin"].to_numpy()) * cell.pct_area
+        eto = hs_eto_mm(ra_daily(cell.lat, stamp_day_of_year()), met["tmax"].to_numpy(),
+                        met["tmin"].to_numpy()) * cell.pct_area
         total = eto if total is None else total + eto
     return np.bincount(stamp_month_of_day(), weights=total / cells["pct_area"].sum()) / MM_PER_INCH
 
@@ -184,7 +172,7 @@ def main():
     out_folder = CLIMATE_SETS[args.product]["name"]
     cs3_pan = read_cs3_pan()
 
-    # Beside the CalSimHydro RefET and CropET of _2_compile_et.py
+    # Beside the CalSimHydro RefET and CropET of the CIMIS steps 11 and 14
     out_dir = get_module_generated_dir("mod_hydrology/calsimhydro") / "output" / "_2_compile_et" / out_folder
     out_dir.mkdir(parents=True, exist_ok=True)
     if args.product == "B":
