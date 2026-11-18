@@ -5,8 +5,10 @@ Daily VOL-FRACTION patterns of each Product B chunk: every chunk water year take
 baseline pattern of the donor water year (WY1955 or later, 12 complete months) with the nearest
 annual flow index, the water-year sum of the reference inflows.
 
-When donor and target February differ in day count, the February fractions are resampled by
-cumulative-volume interpolation so the month sums to 1. Days without a fraction get 0.
+When donor and target February differ in day count, the donor's fractions on its real February
+days are resampled by cumulative-volume interpolation onto the target's real days, so the month
+still sums to 1. Days past the end of a month get 0, and the script stops if any month of a chunk
+does not sum to 1 over its days.
 
 Inputs
 ------
@@ -33,7 +35,6 @@ Usage
     python mod_other/day_volume_fractions/_2_generate_product_b.py
 """
 
-# Imports
 import calendar
 import os
 import sys
@@ -60,68 +61,27 @@ PRODUCT_B_FINAL = _GEN_DIR / "output" /"_product_b_final"
 
 MAX_WORKERS = max(1, (os.cpu_count() or 4) - 1)
 
-# Earliest water year allowed in the donor pool. Patterns before 1955 are
-# themselves borrowed (a 1921-1954 year copies a 1955-2003 year), so they must
-# not serve as donor candidates; only the observation-based 1955-2021 record is
-# eligible.
+# First donor water year: the patterns of WY1921-1954 are themselves copied from WY1955-2003
+# years
 DONOR_WY_MIN = 1955
 
 
-# Helper: read a single DSS monthly time series (multi-block merge)
-def _read_dss_series(dss, plist):
-    """Merge multi-block DSS paths into a single Series, sorted by Part D."""
-    master = {}
-    for p in sorted(plist, key=lambda x: x.strip("/").split("/")[3]):
-        ts = dss.read_ts(p, trim_missing=True)
-        vals = np.asarray(ts.values, dtype=float)
-        vals[vals <= -900] = np.nan
-        idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
-        s = pd.Series(vals, index=idx)
-        master.update(s.to_dict())
-    return pd.Series(master).sort_index() if master else pd.Series(dtype="float64")
-
-
-# Extract all Vol-Fraction records from historical DSS
 def extract_vol_fractions(dss_path: Path) -> pd.DataFrame:
     """Read all monthly series with Part C = 'VOL-FRACTION' from DSS."""
-
-    dss_monthly = {}
     print(f"Opening DSS: {Path(dss_path).name}")
-    with dss_io.open_dss(dss_path, version=6, catalog_flag=True) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-        print(f"  {len(all_paths)} monthly paths in catalog")
-
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            if len(parts) < 6:
-                continue
-            part_b = parts[1].upper()
-            part_c = parts[2].upper()
-            if part_c == "VOL-FRACTION":
-                buckets.setdefault(part_b, []).append(p)
-
-        print(f"  {len(buckets)} Part B keys with Part C = VOL-FRACTION")
-
-        for part_b in sorted(buckets):
-            series = _read_dss_series(dss, buckets[part_b])
-            if series.notna().any():
-                series.name = part_b
-                dss_monthly[part_b] = series
-
-    df = pd.DataFrame(dss_monthly).sort_index()
+    with dss_io.open_dss(dss_path) as dss:
+        keys = {(p.strip("/").split("/")[1].strip().upper(), "VOL-FRACTION")
+                for p in dss.getPathnameList("/*/*/*/*/1MON/*")
+                if p.strip("/").split("/")[2].strip().upper() == "VOL-FRACTION"}
+        print(f"  {len(keys)} Part B keys with Part C = VOL-FRACTION")
+        df = dss_io.read_monthly_columns(dss, keys)
     print(f"  Extracted {df.shape[1]} vol-fraction series, {df.shape[0]} months")
     return df
 
 
-# Build historical vol-fraction lookup keyed by WY
 def build_vf_by_wy(df_vf: pd.DataFrame, min_wy: int = DONOR_WY_MIN) -> dict:
-    """Return {wy: DataFrame of 12 monthly rows} for eligible donor WYs.
-
-    Only water years >= ``min_wy`` with a complete 12-month record are kept.
-    Pre-1955 years are excluded because their patterns are themselves borrowed
-    from the 1955-2003 pool.
-    """
+    """{wy: DataFrame of its 12 monthly rows} of the donor WYs: ``min_wy`` and later, with a
+    complete 12-month record."""
     df = df_vf.copy()
     df.index = pd.to_datetime(df.index)
     df["WY"] = water_year(df.index.year, df.index.month)
@@ -134,55 +94,35 @@ def build_vf_by_wy(df_vf: pd.DataFrame, min_wy: int = DONOR_WY_MIN) -> dict:
     return lookup
 
 
-# Build historical annual flow index from DSS inflows
 def build_historical_annual_index(dss_path: Path, ref_csv: Path) -> pd.Series:
     """Extract reference inflows from DSS and compute annual flow sum per WY."""
 
     ref = pd.read_csv(ref_csv)
     wanted = {(r["partb"].strip().upper(), r["partc"].strip().upper()) for _, r in ref.iterrows()}
 
-    dss_monthly = {}
-    with dss_io.open_dss(dss_path, version=6, catalog_flag=True) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            if len(parts) < 6:
-                continue
-            key = (parts[1].upper(), parts[2].upper())
-            if key in wanted:
-                buckets.setdefault(key, []).append(p)
+    with dss_io.open_dss(dss_path) as dss:
+        df = dss_io.read_monthly_columns(dss, wanted)
 
-        found_keys = set(buckets.keys())
-        missing = wanted - found_keys
-        if missing:
-            print(f"  WARNING: {len(missing)} reference inflows NOT found in DSS:")
-            for pb, pc in sorted(missing):
-                print(f"    - {pb}/{pc}")
-        print(f"  Found {len(found_keys)}/{len(wanted)} reference inflows in DSS")
+    # The synthetic index sums every reference inflow, so the historical one must too
+    missing = {(pb, pc) for pb, pc in wanted if pb not in df.columns}
+    if missing:
+        raise ValueError(f"{len(missing)} reference inflows not found, or without values, in "
+                         f"{Path(dss_path).name}: "
+                         + ", ".join(f"{pb}/{pc}" for pb, pc in sorted(missing)))
+    print(f"  Found {df.shape[1]}/{len(wanted)} reference inflows in DSS")
 
-        for key in sorted(buckets):
-            part_b, _ = key
-            series = _read_dss_series(dss, buckets[key])
-            if series.notna().any():
-                dss_monthly[part_b] = series
-
-    df = pd.DataFrame(dss_monthly).sort_index()
-    df.index = pd.to_datetime(df.index)
+    inflows = list(df.columns)
     df["WY"] = water_year(df.index.year, df.index.month)
 
-    annual = df.groupby("WY")[list(dss_monthly.keys())].sum().sum(axis=1)
+    annual = df.groupby("WY")[inflows].sum().sum(axis=1)
     annual.name = "flow_index"
     print(f"  Historical annual index: {len(annual)} water years")
     return annual
 
 
-# Load Product B inflows for one chunk from rim_inflow CSVs
 def load_chunk_inflows(rim_dir: Path, chunk: int, ref_csv: Path) -> pd.DataFrame:
-    """Read qmap_postAdj from rim inflow Product B CSVs for one chunk.
-
-    Returns DataFrame with columns = Part B names, indexed by (Year, Month).
-    """
+    """The qmap_postAdj of each reference inflow's ``<Part B>_qmo_nXX.csv`` of one chunk, one
+    column per Part B, indexed by (Year, Month); a missing file stops the run."""
     ref = pd.read_csv(ref_csv)
     partb_list = [r["partb"].strip().upper() for _, r in ref.iterrows()]
 
@@ -191,7 +131,6 @@ def load_chunk_inflows(rim_dir: Path, chunk: int, ref_csv: Path) -> pd.DataFrame
     missing = []
 
     for partb in partb_list:
-        # Filename pattern: <CalSim>_qmo_n01.csv
         csv_path = rim_dir / f"{partb}_qmo_{chunk_tag}.csv"
         if not csv_path.exists():
             missing.append(partb)
@@ -211,7 +150,6 @@ def load_chunk_inflows(rim_dir: Path, chunk: int, ref_csv: Path) -> pd.DataFrame
     return result
 
 
-# Compute annual flow index from chunk inflows
 def compute_chunk_annual_index(df_chunk: pd.DataFrame) -> pd.Series:
     """Sum all inflow columns by water year for a Product B chunk."""
     df = df_chunk.copy()
@@ -224,20 +162,13 @@ def compute_chunk_annual_index(df_chunk: pd.DataFrame) -> pd.Series:
     return annual
 
 
-# Match each synthetic WY to nearest historical WY
 def match_to_historical(
     synthetic_index: pd.Series,
     hist_index: pd.Series,
     available_wys: set | None = None,
 ) -> pd.DataFrame:
-    """For each synthetic WY, find the historical WY with nearest annual flow.
-
-    Parameters
-    ----------
-    available_wys : set, optional
-        If provided, restrict matching to only these historical WYs
-        (e.g. those present in the vol-fraction lookup).
-    """
+    """For each synthetic WY, the historical WY of nearest annual flow, among ``available_wys``
+    when given (the donor WYs of the vol-fraction lookup)."""
     if available_wys is not None:
         hist_index = hist_index[hist_index.index.isin(available_wys)]
 
@@ -254,11 +185,9 @@ def match_to_historical(
     return pd.DataFrame(records)
 
 
-# Resample daily fractions for February leap-year mismatch
 def _resample_feb_fractions(fractions, tgt_days):
-    """Cumulative-volume interpolation: redistribute daily fractions
-    onto *tgt_days* bins, preserving the total (sum stays the same).
-    """
+    """Redistribute daily fractions onto ``tgt_days`` bins by cumulative-volume interpolation,
+    keeping their sum."""
     n_src = len(fractions)
     cum_src = np.concatenate(([0.0], np.cumsum(fractions)))
     t_src = np.linspace(0.0, 1.0, n_src + 1)
@@ -267,17 +196,25 @@ def _resample_feb_fractions(fractions, tgt_days):
     return np.diff(cum_tgt)
 
 
-# Borrow vol-fraction pattern and format as standard Product B output
+def _day_number(part_b: str) -> int:
+    """DAY7 -> 7."""
+    if not (part_b.startswith("DAY") and part_b[3:].isdigit()):
+        raise ValueError(f"VOL-FRACTION Part B {part_b!r} is not DAY<n>")
+    return int(part_b[3:])
+
+
+def day_columns(columns) -> list:
+    """The DAY<n> columns in day order, which must run DAY1, DAY2, ... without a gap."""
+    days = sorted((c for c in columns if c != "Month"), key=_day_number)
+    if [_day_number(c) for c in days] != list(range(1, len(days) + 1)):
+        raise ValueError(f"VOL-FRACTION days are not DAY1..DAY{len(days)}: {days}")
+    return days
+
+
 def build_product_b_vf(df_match: pd.DataFrame, vf_lookup: dict) -> pd.DataFrame:
-    """For each matched WY, borrow vol-fraction pattern from historical year.
-
-    Returns long-format DataFrame: Part B, Part C, Year, Month, Value
-
-    February handling: Part B columns are daily bins whose fractions sum to 1
-    for each month.  If source and target February have the same day count
-    (both 28 or both 29), use the fractions directly.  If they differ,
-    resample via cumulative-volume interpolation so the sum stays 1.
-    """
+    """The donor pattern of each matched WY as a long table (Part B, Part C, Year, Month,
+    Value), Part B being the daily bins DAY1 ... DAY31; a February whose day count differs from
+    the donor's is resampled as the module docstring says."""
     rows = []
     for _, match_row in df_match.iterrows():
         syn_wy = int(match_row["WY"])
@@ -288,7 +225,7 @@ def build_product_b_vf(df_match: pd.DataFrame, vf_lookup: dict) -> pd.DataFrame:
             continue
 
         vf_data = vf_lookup[hist_wy]  # DataFrame with Month column + Part B columns
-        part_b_cols = sorted(c for c in vf_data.columns if c != "Month")
+        part_b_cols = day_columns(vf_data.columns)
 
         # February day counts for source / target
         src_feb_days = 29 if calendar.isleap(hist_wy) else 28
@@ -297,61 +234,31 @@ def build_product_b_vf(df_match: pd.DataFrame, vf_lookup: dict) -> pd.DataFrame:
 
         for _, vf_row in vf_data.iterrows():
             month = int(vf_row["Month"])
-            # Compute calendar year from WY and month
             if month >= 10:
                 year = syn_wy - 1
             else:
                 year = syn_wy
 
-            # -- February with a day-count mismatch: resample daily bins --
+            # -- February with a day-count mismatch: resample the real days --
             if month == 2 and feb_mismatch:
-                # Collect non-NaN daily fractions in Part B sort order
-                src_parts = []
-                src_vals = []
+                src_vals = np.nan_to_num(
+                    np.array([vf_row[pb] for pb in part_b_cols[:src_feb_days]], dtype=float))
+                new_fracs = dict(zip(part_b_cols[:tgt_feb_days],
+                                     _resample_feb_fractions(src_vals, tgt_feb_days)))
                 for pb in part_b_cols:
-                    v = vf_row[pb]
-                    if not np.isnan(v):
-                        src_parts.append(pb)
-                        src_vals.append(v)
-
-                new_fracs = _resample_feb_fractions(
-                    np.array(src_vals), tgt_feb_days,
-                )
-
-                written_parts = set()
-                for i, new_val in enumerate(new_fracs):
-                    if i < len(src_parts):
-                        pb = src_parts[i]
-                    else:
-                        # Extra day (28 -> 29): pick next unused Part B bin
-                        used = set(src_parts)
-                        extra = [p for p in part_b_cols if p not in used]
-                        pb = extra[0] if extra else src_parts[-1]
-                    written_parts.add(pb)
                     rows.append({
                         "Part B": pb,
                         "Part C": "VOL-FRACTION",
                         "Year": year,
                         "Month": month,
-                        "Value": new_val,
+                        "Value": new_fracs.get(pb, 0.0),
                     })
-                # Write 0 for any Part B columns not covered by resampling
-                for pb in part_b_cols:
-                    if pb not in written_parts:
-                        rows.append({
-                            "Part B": pb,
-                            "Part C": "VOL-FRACTION",
-                            "Year": year,
-                            "Month": month,
-                            "Value": 0.0,
-                        })
                 continue
 
             # -- All other months (or Feb with matching day count): direct --
             for part_b in part_b_cols:
                 val = vf_row[part_b]
-                # Write 0.0 for NaN (day does not contribute flow)
-                # so every Part B gets a row for every month.
+                # NaN (a day without flow) becomes 0, so every Part B has a row every month
                 rows.append({
                     "Part B": part_b,
                     "Part C": "VOL-FRACTION",
@@ -366,9 +273,24 @@ def build_product_b_vf(df_match: pd.DataFrame, vf_lookup: dict) -> pd.DataFrame:
     return df
 
 
-# Process a single chunk (top-level for pickling by ProcessPoolExecutor)
+def check_month_sums(df: pd.DataFrame, label: str, tol: float = 1e-6) -> None:
+    """Every month sums to 1 over its real days and holds 0 on the days past its end."""
+    day = df["Part B"].map(_day_number)
+    month_days = [calendar.monthrange(int(y), int(m))[1] for y, m in zip(df["Year"], df["Month"])]
+    real = day <= np.asarray(month_days)
+    sums = df["Value"].where(real, 0.0).groupby([df["Year"], df["Month"]]).sum()
+    spill = df["Value"].where(~real, 0.0).abs().groupby([df["Year"], df["Month"]]).sum()
+    bad = sums.index[((sums - 1).abs() > tol) | (spill > tol)]
+    if len(bad):
+        y, m = bad[0]
+        raise ValueError(f"{label}: {len(bad)} months do not sum to 1 over their days, first "
+                         f"{y}-{m:02d} (real days {sums[(y, m)]:.6f}, past the end {spill[(y, m)]:.6f})")
+
+
+# Top-level so ProcessPoolExecutor can pickle it
 def _process_chunk(chunk, rim_dir, ref_csv, hist_annual, vf_lookup, out_dir, match_dir):
-    """Process one Product B chunk: load inflows, match WYs, write output."""
+    """One Product B chunk: load its inflows, match its WYs, write its vol fractions and
+    matches."""
     chunk_tag = f"n{chunk:02d}"
 
     df_chunk = load_chunk_inflows(rim_dir, chunk, ref_csv)
@@ -379,6 +301,7 @@ def _process_chunk(chunk, rim_dir, ref_csv, hist_annual, vf_lookup, out_dir, mat
     df_match = match_to_historical(syn_annual, hist_annual,
                                     available_wys=set(vf_lookup.keys()))
     df_vf_chunk = build_product_b_vf(df_match, vf_lookup)
+    check_month_sums(df_vf_chunk, f"chunk {chunk_tag}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_csv = out_dir / f"vol_fraction_productB_{chunk_tag}.csv"
@@ -391,11 +314,9 @@ def _process_chunk(chunk, rim_dir, ref_csv, hist_annual, vf_lookup, out_dir, mat
     return chunk_tag, len(df_vf_chunk), "ok"
 
 
-# Main
 def main():
     PRODUCT_B_FINAL.mkdir(parents=True, exist_ok=True)
 
-    # Step 1: Extract historical vol-fraction patterns from DSS
     print("=" * 60)
     print("Step 1: Extract historical VOL-FRACTION from DSS")
     print("=" * 60)
@@ -403,13 +324,11 @@ def main():
     vf_lookup = build_vf_by_wy(df_vf)
     print(f"  {len(vf_lookup)} complete water years available for borrowing")
 
-    # Step 2: Build historical annual flow index
     print("\n" + "=" * 60)
     print("Step 2: Build historical annual flow index")
     print("=" * 60)
     hist_annual = build_historical_annual_index(DEFAULT_DSS, REFERENCE_CSV)
 
-    # Step 3: Process Product B chunks in parallel
     print("\n" + "=" * 60)
     print(f"Step 3: Process Product B chunks ({MAX_WORKERS} workers)")
     print("=" * 60)

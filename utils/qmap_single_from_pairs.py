@@ -1,31 +1,22 @@
 """
 Single-series quantile mapping driven by qmap_pairs.csv
 =======================================================
-Maps the rim-inflow model's predictor of a single series (Historical_Unsplit or
-Product A) onto each target of a ``qmap_pairs.csv`` file, and compares the
-result with the CalSim3 target. Product B's chunks go through
-``utils.qmap_product_b_from_pairs``.
+Maps the rim-inflow model's predictor of a single series (Historical_Unsplit or Product A) onto
+each target of a ``qmap_pairs.csv`` file (``utils.qmap_fit.read_qmap_pairs``) and compares the
+result with the CalSim3 target. Product B's chunks go through ``utils.qmap_product_b_from_pairs``.
 
-Workflow per (target, predictor) pair (``run_single_qmap_from_pairs``)
-----------------------------------------------------------------------
-1. Read the CalSim3 target from the baseline DSS, and the training predictor
-   by the pair's ``fit`` (``utils.qmap_fit``): the CalSim3 predictor (pass)
-   or the model's historical-unsplit predictor (absorb).
-2. Fit the quantile map on WY1950-2018 (``utils.qmap_fit.FIT_WY``).
-3. Load the model's predictor of the set from its rim-inflow SV CSV for the
-   simulation window (default ``utils.paths.DELIVERY_WY``, WY1922-2018). A ``+``
-   predictor is summed.
-4. Apply the map (``utils.quantile_mapping.qmap_single``) and clip the result
-   to the pair's ``lower_bound`` and ``upper_bound``.
-5. Compare with the CalSim3 target (R2, NSE, PBIAS). The fit window lies within
-   the simulation window, so this is a comparison, not a held-out validation.
-6. Write the detail CSV, the delivery CSV and three figures.
+Per pair, ``run_single_qmap_from_pairs`` fits the map on WY1950-2018 by the pair's ``fit``
+(``utils.qmap_fit``; a ``+`` predictor is summed) and applies it
+(``utils.quantile_mapping.qmap_single``) to every month of the set's predictor in the simulation
+window (default ``utils.paths.DELIVERY_WY``, WY1922-2018). The set's predictor is read only from
+a run of the configured model at its pin (``utils.paths.require_pinned_run``). Mapped values are
+clipped to the pair's ``lower_bound`` and ``upper_bound``; a blank or absent allow_negative cell
+takes the ``allow_negative`` argument. R2, NSE and PBIAS compare the result with the CalSim3
+target on the months both hold; the fit window lies within the simulation window, so this is
+not a held-out validation.
 
-A pair without training data, target or simulation months is skipped with a
-warning. ``read_qmap_pairs`` reads the pairs file: target_part_b, target_part_c,
-predictor_part_b, predictor_part_c and fit, optional lower_bound, upper_bound and
-allow_negative (absent: the ``allow_negative`` argument); target_part_b must be
-unique, and reversed bounds are swapped.
+A pair without training data, target or simulation months stops the run, so a previous run's
+delivery CSV is never left in place of a pair that was not mapped.
 
 Inputs
 ------
@@ -37,11 +28,12 @@ Inputs
 
 Outputs
 -------
-- ``<output_dir>/<target_part_b>_qmap_validation.csv``: year, month, basis_qm_sim,
+- ``<output_dir>/<target_part_b>_qmap_validation.csv``, the compared months:
+  target_historical_train, basis_historical_train, fit, year, month, basis_qm_sim,
   target_historical_sim, target_qm_sim, error, error_pct
 - ``<output_dir>/figures/<target_part_b>_timeseries.png``, ``_monthly_error.png``,
   ``_monthly_pct_error.png``
-- ``<validation_dir>/<target_part_b>_<tag>_<first WY>_<last WY>.csv``
+- ``<validation_dir>/<target_part_b>_<tag>_<first WY>_<last WY>.csv``, every mapped month
   (``utils.csv_io.write_delivery_csv``)
 
 Usage
@@ -61,19 +53,15 @@ import numpy as np
 import pandas as pd
 
 from utils import csv_io, dss_io
-from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS
+from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, get_rim_inflow_outputs, require_pinned_run
 from utils.qmap_fit import (
-    FIT_END, FIT_START, FIT_WY, predictor_label, predictor_parts, read_fit_column,
-    read_historical_predictors, sum_parts, training_basis,
+    FIT_END, FIT_START, FIT_WY, predictor_label, predictor_parts, read_historical_predictors,
+    read_qmap_pairs, sum_parts, training_basis,
 )
 from utils.validation_plots import (
     Series, format_metric_line, nse, pbias, plot_monthly_box, plot_ts_cdf, r2,
 )
-from utils.quantile_mapping import qmap_single
-
-_REQUIRED_COLS = ["target_part_b", "target_part_c",
-                  "predictor_part_b", "predictor_part_c"]
-_OPTIONAL_COLS = ["lower_bound", "upper_bound", "allow_negative"]
+from utils.quantile_mapping import qmap_single, ser_to_df
 
 # -- Defaults -----------------------------------------------------------------
 SIM_START = f"{DELIVERY_WY[0] - 1}-10-01"
@@ -83,146 +71,12 @@ DSS_READ_END = "2018-12-31"
 ALLOW_NEGATIVE = False
 
 
-# -- Text helpers -------------------------------------------------------------
-
-def clean_text(value) -> str:
-    if pd.isna(value):
-        return ""
-    return str(value).strip()
-
-
-def norm_token(value) -> str:
-    return clean_text(value).upper()
-
-
-# -- Pair CSV reader ----------------------------------------------------------
-def read_qmap_pairs(pair_csv: str | Path) -> pd.DataFrame:
-    """Read and validate qmap_pairs.csv.
-
-    Required columns:
-      target_part_b, target_part_c, predictor_part_b, predictor_part_c,
-      fit (pass or absorb, see utils.qmap_fit)
-
-    A predictor_part_b of the form ``I_A+I_B`` is the sum of those SVs.
-
-    Optional columns (created with defaults if missing):
-      lower_bound, upper_bound, allow_negative (True/False, default False)
-
-    Rows with every cell blank, as a spreadsheet can leave below the table, are dropped.
-    """
-    pair_csv = Path(pair_csv)
-    df = csv_io.read_sv_csv(pair_csv).dropna(how="all")
-
-    missing = [c for c in _REQUIRED_COLS if c not in df.columns]
-    if missing:
-        raise KeyError(f"qmap_pairs.csv missing required columns: {missing}")
-    df["fit"] = read_fit_column(df, pair_csv.name)
-
-    for col in _OPTIONAL_COLS:
-        if col not in df.columns:
-            df[col] = np.nan
-
-    for col in _REQUIRED_COLS:
-        df[col] = df[col].apply(clean_text)
-
-    df["lower_bound"] = pd.to_numeric(df["lower_bound"], errors="coerce")
-    df["upper_bound"] = pd.to_numeric(df["upper_bound"], errors="coerce")
-
-    # Parse allow_negative: accept True/False/1/0/yes/no; default to False.
-    if "allow_negative" in df.columns:
-        _truthy = {"true", "yes", "t", "y"}
-        df["allow_negative"] = (
-            df["allow_negative"]
-            .apply(lambda v: str(v).strip().lower() in _truthy if pd.notna(v) else False)
-        )
-    else:
-        df["allow_negative"] = False
-
-    df = df[
-        (df["target_part_b"] != "")
-        & (df["target_part_c"] != "")
-        & (df["predictor_part_b"] != "")
-        & (df["predictor_part_c"] != "")
-    ].copy()
-
-    if df.empty:
-        raise ValueError(f"{pair_csv} has no valid rows.")
-
-    dup_targets = df["target_part_b"].duplicated(keep=False)
-    if dup_targets.any():
-        dups = sorted(df.loc[dup_targets, "target_part_b"].astype(str).unique().tolist())
-        raise ValueError(
-            "target_part_b values must be unique because each names its outputs "
-            f"(<target_part_b>_qmap_validation.csv and its delivery CSV). Duplicates: {dups}"
-        )
-
-    swap_mask = (
-        df["lower_bound"].notna()
-        & df["upper_bound"].notna()
-        & (df["lower_bound"] > df["upper_bound"])
-    )
-    if swap_mask.any():
-        lower_values = df.loc[swap_mask, "upper_bound"].to_numpy()
-        upper_values = df.loc[swap_mask, "lower_bound"].to_numpy()
-        df.loc[swap_mask, "lower_bound"] = lower_values
-        df.loc[swap_mask, "upper_bound"] = upper_values
-        print(f"  WARNING: swapped lower/upper bounds for "
-              f"{int(swap_mask.sum())} row(s) in {pair_csv.name}")
-
-    return df.reset_index(drop=True)
-
-
-# -- Batch DSS reader ---------------------------------------------------------
-
-def read_calsim_monthly_pairs(
-    dssfile,
-    specs,
-    dss_read_start=DSS_READ_START,
-    dss_read_end=DSS_READ_END,
-):
-    """Read multiple CalSim monthly DSS series keyed by (B-part, C-part).
-
-    Returns ``dict[(B_upper, C_upper)] -> pd.Series`` with month-end index.
-    Thin wrapper over ``utils.dss_io``; opens the DSS file directly (no
-    junction, ``catalog_flag=True``) to preserve this engine's historical
-    behavior of reading the long-path-prefixed file directly.
-    """
-    requested = {
-        (norm_token(b), norm_token(c))
-        for b, c in specs
-        if clean_text(b) and clean_text(c)
-    }
-    if not requested:
-        return {}
-
-    with dss_io.open_dss(str(dssfile), version=6, catalog_flag=True,
-                         use_junction=False) as dss:
-        return dss_io.read_monthly_series(
-            dss, requested, dss_read_start, dss_read_end,
-        )
-
-
-# -- Series helpers -----------------------------------------------------------
-
-def ser_to_df(series):
-    """Convert a monthly Series with month-end index to (year, month, value)."""
-    return pd.DataFrame({
-        "year": series.index.year.astype(int),
-        "month": series.index.month.astype(int),
-        "value": pd.to_numeric(series.values, errors="coerce"),
-    })
-
-
 # -- Plotting -----------------------------------------------------------------
 
 def _plot_timeseries_cdf(common_sim, actual_vals, qmap_vals, target_b,
                          r2_val, nse_val, pbias_val, plots_dir, label):
-    """Two-panel figure: monthly time series (left) + non-exceedance CDF (right).
-
-    Thin wrapper over ``utils.validation_plots.plot_ts_cdf`` that supplies the
-    pre-computed metrics of the set (``label``) vs Historical as a single
-    annotation line.
-    """
+    """Monthly time series and non-exceedance CDF of the set (``label``) against Historical,
+    annotated with the precomputed metrics (``utils.validation_plots.plot_ts_cdf``)."""
     plot_ts_cdf(
         series=[
             Series("Historical", common_sim, actual_vals, linewidth=0.8),
@@ -236,7 +90,7 @@ def _plot_timeseries_cdf(common_sim, actual_vals, qmap_vals, target_b,
 
 def _plot_monthly_box(detail, target_b, column, ylabel,
                       title_suffix, filename_suffix, plots_dir):
-    """Thin wrapper over ``utils.validation_plots.plot_monthly_box``."""
+    """Box plot of ``column`` by month (``utils.validation_plots.plot_monthly_box``)."""
     plot_monthly_box(
         detail, value_col=column, ylabel=ylabel,
         title=f"{target_b} - {title_suffix}",
@@ -260,40 +114,35 @@ def run_single_qmap_from_pairs(
     dss_read_end=DSS_READ_END,
     allow_negative=ALLOW_NEGATIVE,
 ):
-    """Run the QM of a single series for all pairs in a CSV, fitted on WY1950-2018.
+    """Run the QM of a single series for all pairs of ``pair_csv`` (module docstring).
 
     Parameters
     ----------
     product : str
         Climate set with a delivery (utils.paths.DELIVERY): historical or A.
-    pair_csv : str or Path
-        Path to qmap_pairs.csv (target/predictor definitions and fit).
-    dss_file : str or Path
-        Path to CalSim baseline DSS (targets; predictors of pass fits).
-    rim_csv : str or Path
-        Path to the set's rim-inflow SV CSV (simulation predictor source).
+    pair_csv, dss_file, rim_csv : str or Path
+        The pairs file, the CalSim3 baseline DSS and the set's rim-inflow SV CSV.
     output_dir : str or Path
-        Per-context directory (caller is expected to encode the context, e.g.
-        ``.../_2_qmap/product_a``). Detail CSVs and a ``figures/`` subdir are
-        written here.
+        Directory of the detail CSVs and ``figures/``, e.g. ``.../_2_qmap/product_a``.
     validation_dir : str or Path
-        Directory for the delivery CSVs.
+        Directory of the delivery CSVs.
     sim_start, sim_end : str
-        Simulation/validation period boundaries (default ``DELIVERY_WY``).
+        Simulation window (default ``DELIVERY_WY``).
     dss_read_start, dss_read_end : str
-        DSS read window boundaries.
+        DSS read window.
     allow_negative : bool
-        Fallback default when the CSV does not include an ``allow_negative``
-        column.  Per-pair values in the CSV take precedence.
+        For a pair whose ``allow_negative`` cell is blank or absent.
 
     Returns
     -------
     dict
-        ``{pairs_requested, pairs_processed, pairs_skipped}``.
+        ``{pairs_requested, pairs_processed}``; a pair that cannot be mapped
+        raises ``ValueError``.
     """
     if product not in DELIVERY:
         raise ValueError(f"product must be one of {list(DELIVERY)}")
     name = CLIMATE_SETS[product]["name"]
+    require_pinned_run(get_rim_inflow_outputs(product)["dir"])
     pair_csv = Path(pair_csv)
     rim_csv = Path(rim_csv)
     output_dir = str(output_dir)
@@ -321,18 +170,12 @@ def run_single_qmap_from_pairs(
                 absorb_parts.add(part)
 
     print(f"Scanning DSS: {dss_file}")
-    dss_data = read_calsim_monthly_pairs(
-        dssfile=str(dss_file),
-        specs=dss_specs,
-        dss_read_start=dss_read_start,
-        dss_read_end=dss_read_end,
-    )
+    dss_data = dss_io.read_monthly_pairs(dss_file, dss_specs, dss_read_start, dss_read_end)
     print(f"  Read {len(dss_data)} monthly DSS series")
     historical = read_historical_predictors(absorb_parts) if absorb_parts else {}
 
     # -- Process each pair ----------------------------------------------------
     pairs_processed = 0
-    pairs_skipped = 0
 
     for _, row in df_pairs.iterrows():
         target_b = row["target_part_b"]
@@ -343,7 +186,9 @@ def run_single_qmap_from_pairs(
         parts = predictor_parts(pred_b)
         lb = row["lower_bound"]
         ub = row["upper_bound"]
-        pair_allow_neg = row.get("allow_negative", allow_negative)
+        flag = row["allow_negative"]
+        pair_allow_neg = allow_negative if flag is None or pd.isna(flag) else bool(flag)
+        pair = f"{pair_csv.name} {target_b}/{target_c} <- {pred_b}/{pred_c}"
 
         print(f"\n{'='*60}")
         print(f"Target: {target_b} / {target_c}")
@@ -359,15 +204,9 @@ def run_single_qmap_from_pairs(
         target_full = dss_data.get(tgt_key)
 
         if predictor_full is None or predictor_full.dropna().empty:
-            print(f"  WARNING: No {fit} training data for predictor "
-                  f"{pred_b}/{pred_c}, skipping.")
-            pairs_skipped += 1
-            continue
+            raise ValueError(f"{pair}: no {fit} training data for the predictor")
         if target_full is None or target_full.dropna().empty:
-            print(f"  WARNING: No DSS data for target "
-                  f"{target_b}/{target_c}, skipping.")
-            pairs_skipped += 1
-            continue
+            raise ValueError(f"{pair}: no DSS data for the target in {dss_file}")
 
         # 2) Slice the fit window
         pred_train = predictor_full.loc[FIT_START:FIT_END].dropna()
@@ -375,9 +214,7 @@ def run_single_qmap_from_pairs(
 
         common_train = pred_train.index.intersection(tgt_train.index)
         if common_train.empty:
-            print("  WARNING: No common training months, skipping.")
-            pairs_skipped += 1
-            continue
+            raise ValueError(f"{pair}: no common training months")
         pred_train = pred_train.loc[common_train]
         tgt_train = tgt_train.loc[common_train]
 
@@ -389,52 +226,43 @@ def run_single_qmap_from_pairs(
             parts, lambda p: csv_io.load_sv_series(rim_csv, p, pred_c),
         )
         if pred_sim is None:
-            print(f"  WARNING: No {name} data for a part of predictor "
-                  f"{pred_b}/{pred_c}, skipping.")
-            pairs_skipped += 1
-            continue
+            raise ValueError(f"{pair}: no {name} data for a part of the predictor in {rim_csv}")
         pred_sim = pred_sim.loc[sim_start:sim_end].dropna()
 
         if pred_sim.empty:
-            print(f"  WARNING: No {name} data for predictor "
-                  f"{pred_b}/{pred_c}, skipping.")
-            pairs_skipped += 1
-            continue
-
-        tgt_actual = target_full.loc[sim_start:sim_end].dropna()
-        common_sim = pred_sim.index.intersection(tgt_actual.index)
-        if common_sim.empty:
-            print("  WARNING: No common simulation months, skipping.")
-            pairs_skipped += 1
-            continue
-        pred_sim = pred_sim.loc[common_sim]
-        tgt_actual = tgt_actual.loc[common_sim]
+            raise ValueError(f"{pair}: no {name} predictor data in {sim_start} to {sim_end}")
 
         print(f"  Simulation: {len(pred_sim)} months "
-              f"({common_sim.min().date()} to {common_sim.max().date()})")
+              f"({pred_sim.index.min().date()} to {pred_sim.index.max().date()})")
 
-        # 4) Quantile map
+        # 4) Quantile map every simulation month of the predictor
         qmap_result = qmap_single(
             ser_to_df(pred_sim),
             ser_to_df(pred_train),
             ser_to_df(tgt_train),
             allow_negative=pair_allow_neg,
         )
-        qmap_vals = qmap_result["quantile_mapped_value"].values.astype(float)
+        mapped = qmap_result["quantile_mapped_value"].values.astype(float)
 
         # 5) Clamp to bounds
         if np.isfinite(lb):
-            qmap_vals = np.maximum(qmap_vals, lb)
+            mapped = np.maximum(mapped, lb)
         if np.isfinite(ub):
-            qmap_vals = np.minimum(qmap_vals, ub)
+            mapped = np.minimum(mapped, ub)
 
-        # 6) Metrics
-        actual_vals = tgt_actual.values.astype(float)
+        # 6) Metrics on the months the CalSim3 target also holds
+        tgt_actual = target_full.loc[sim_start:sim_end].dropna()
+        common_sim = pred_sim.index.intersection(tgt_actual.index)
+        if common_sim.empty:
+            raise ValueError(f"{pair}: no common simulation months")
+        actual_vals = tgt_actual.loc[common_sim].values.astype(float)
+        qmap_vals = pd.Series(mapped, index=pred_sim.index).loc[common_sim].values
         r2_val = r2(actual_vals, qmap_vals)
         nse_val = nse(actual_vals, qmap_vals)
         pbias_val = pbias(actual_vals, qmap_vals)
 
-        print(f"  R2 = {r2_val:.3f}, NSE = {nse_val:.3f}, PBIAS = {pbias_val:.1f}%")
+        print(f"  R2 = {r2_val:.3f}, NSE = {nse_val:.3f}, PBIAS = {pbias_val:.1f}% "
+              f"({len(common_sim)} months with a CalSim3 target)")
 
         # 7) Detail dataframe
         detail = pd.DataFrame({
@@ -443,7 +271,7 @@ def run_single_qmap_from_pairs(
             "fit": fit,
             "year": common_sim.year.astype(int),
             "month": common_sim.month.astype(int),
-            "basis_qm_sim": pred_sim.values,
+            "basis_qm_sim": pred_sim.loc[common_sim].values,
             "target_historical_sim": actual_vals,
             "target_qm_sim": qmap_vals,
         })
@@ -460,13 +288,13 @@ def run_single_qmap_from_pairs(
             index=False,
         )
 
-        # 9) Write the delivery CSV
+        # 9) Write the delivery CSV, every mapped month
         val_df = pd.DataFrame({
             "Part B": target_b,
             "Part C": target_c,
-            "Year": common_sim.year.astype(int),
-            "Month": common_sim.month.astype(int),
-            "Value": qmap_vals,
+            "Year": pred_sim.index.year.astype(int),
+            "Month": pred_sim.index.month.astype(int),
+            "Value": mapped,
         })
         val_csv = csv_io.write_delivery_csv(val_df, validation_dir, target_b, product)
         print(f"  Wrote: {val_csv}")
@@ -487,11 +315,9 @@ def run_single_qmap_from_pairs(
 
         pairs_processed += 1
 
-    print(f"\nDone: {pairs_processed} processed, {pairs_skipped} skipped "
-          f"out of {len(df_pairs)} pair(s).")
+    print(f"\nDone: {pairs_processed} of {len(df_pairs)} pair(s) mapped.")
 
     return {
         "pairs_requested": len(df_pairs),
         "pairs_processed": pairs_processed,
-        "pairs_skipped": pairs_skipped,
     }

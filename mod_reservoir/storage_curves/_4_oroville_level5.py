@@ -46,14 +46,13 @@ Usage
     python mod_reservoir/storage_curves/_4_oroville_level5.py --product historical
     python mod_reservoir/storage_curves/_4_oroville_level5.py --product A
     python mod_reservoir/storage_curves/_4_oroville_level5.py --product B
-    python mod_reservoir/storage_curves/_4_oroville_level5.py --product B --chunks 1 2 3
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import sys
 
@@ -66,13 +65,15 @@ from utils.csv_io import write_delivery_csv
 from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
 from utils.validation_plots import Series, plot_monthly_box, plot_ts_cdf
 from utils.wgen import set_name
-from utils.wgen_calendar import N_CHUNKS, water_year
+from utils.wgen_calendar import N_CHUNKS, water_year, write_chunk_csvs
 
 _gen = get_module_generated_dir("mod_reservoir/storage_curves")
 INPUT_DIR = _gen / "output" / "_3_oroville_daily_precip"
 OUTPUT_DIR = _gen / "output" / "_4_oroville_level5"
 PRODUCT_B_DIR = _gen / "output" / "_product_b_final"
 DEFAULT_DSS = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
+#: Month ends read from the DSS file, beyond the record at both ends
+DSS_READ_WINDOW = ("1900-01-31", "2100-12-31")
 
 
 def load_daily_precip_csv(csv_path: Path) -> pd.DataFrame:
@@ -85,38 +86,19 @@ def load_daily_precip_csv(csv_path: Path) -> pd.DataFrame:
 
 def load_level5(dss_path: Path, part_b: str = "S_OROVLLEVEL5",
                 part_c: str = "STORAGE-LEVEL") -> pd.DataFrame:
-    """Read S_OROVLLEVEL5 monthly series from a CalSim DSS file."""
-    target_bc = (part_b.upper(), part_c.upper())
-    with dss_io.open_dss(dss_path, version=6, catalog_flag=False) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*/")
-        matched = [
-            p for p in all_paths
-            if (p.strip("/").split("/")[1].upper(),
-                p.strip("/").split("/")[2].upper()) == target_bc
-        ]
-        if not matched:
-            raise ValueError(
-                f"No DSS path found for B={part_b}, C={part_c} in {dss_path}"
-            )
-        master = {}
-        for p in sorted(matched, key=lambda x: x.strip("/").split("/")[3]):
-            ts = dss.read_ts(p, trim_missing=True)
-            vals = np.asarray(ts.values, dtype=float)
-            vals[vals <= -900] = np.nan
-            idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
-            master.update(pd.Series(vals, index=idx).to_dict())
-
-    series = pd.Series(master, dtype=float).sort_index().dropna()
+    """The months with a value of the S_OROVLLEVEL5 series of a CalSim DSS file
+    (``utils.dss_io.read_monthly_pairs``)."""
+    series = dss_io.read_monthly_pairs(dss_path, [(part_b, part_c)], *DSS_READ_WINDOW).get(
+        (part_b.upper(), part_c.upper()))
+    if series is None:
+        raise ValueError(f"No DSS path found for B={part_b}, C={part_c} in {dss_path}")
+    series = series.dropna()
     return pd.DataFrame({"month_end": series.index, "S_OROVLLEVEL5": series.values})
 
 
 def compute_wetness_index(precip: np.ndarray, x_init_prevday: float, a: float = 0.97) -> np.ndarray:
-    """
-    x_t = a*x_{t-1} + p_t
-
-    First day:
-      x[0] = a * x_init_prevday + precip[0]
-    """
+    """Daily wetness index of the Method section; ``x_init_prevday`` is the index on the day
+    before ``precip[0]``."""
     precip = np.asarray(precip, dtype=float)
     x = np.zeros_like(precip, dtype=float)
     if precip.size == 0:
@@ -134,15 +116,12 @@ def compute_target_storage(
     smax: float,
     b_taf_per_day: float,
 ) -> np.ndarray:
-    """
-    Seasonal rule curve using fixed dates (Sep15, Oct15, Mar31),
-    with season-year handling so Oct15->Mar31 spans across calendar years.
-    """
+    """Daily target storage (TAF) by the seasonal rule of the Method section, from the daily
+    ``smin``."""
     S = np.zeros(len(dates), dtype=float)
 
     for i, d in enumerate(dates):
-        # "season_year" = year containing Sep15 that STARTS the cycle for this date
-        # If date is before Sep15 in a calendar year, it belongs to the cycle that started Sep15 of prior year.
+        # A date's cycle starts on the last Sep 15 on or before it
         season_year = d.year if d >= dt.datetime(d.year, 9, 15) else d.year - 1
 
         sep15 = dt.datetime(season_year, 9, 15)
@@ -150,15 +129,12 @@ def compute_target_storage(
         mar31 = dt.datetime(season_year + 1, 3, 31)
 
         if sep15 <= d < oct15:
-            # ramp down from Smax at Sep15 to Smin(x_t) at Oct15
             frac = (d - sep15).days / (oct15 - sep15).days
             S[i] = smax + frac * (smin[i] - smax)
         elif oct15 <= d < mar31:
-            # flood season constant at Smin(x_t)
             S[i] = smin[i]
         else:
-            # mar31 <= d < sep15_next  (refill/summer capped by Smax)
-            days_since = (d - mar31).days  # Mar31 => 0
+            days_since = (d - mar31).days
             S[i] = min(smax, smin[i] + b_taf_per_day * days_since)
 
     return S
@@ -166,7 +142,8 @@ def compute_target_storage(
 
 def compute_storage_from_precip(daily_csv_path: Path, smax: float, b_taf_per_day: float,
                       x_init_prevday: float) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Run the full pipeline for one precip CSV and return monthly EOM DataFrame."""
+    """The daily (date, wetness_index, S_target_TAF) and month-end (month_end,
+    S_target_eom_TAF) frames of one daily precipitation CSV."""
     daily_in = load_daily_precip_csv(daily_csv_path)
     dates = daily_in["date"].dt.to_pydatetime()
     precip = daily_in["precip_inches"].fillna(0.0).to_numpy(dtype=float)
@@ -196,9 +173,10 @@ def compute_storage_from_precip(daily_csv_path: Path, smax: float, b_taf_per_day
     return daily_out, monthly
 
 
-def _process_one_chunk(csv_path: Path, smax: float, b_taf_per_day: float,
-                       x_init_prevday: float, out_csv: Path) -> str:
-    """Process a single Product B chunk. Top-level for ProcessPoolExecutor."""
+def _process_one_chunk(chunk: int, csv_path: Path, smax: float, b_taf_per_day: float,
+                       x_init_prevday: float) -> pd.DataFrame:
+    """The S_OROVLLEVEL5 rows (chunk, Part B, Part C, Year, Month, Value) of one Product B chunk.
+    Top-level for ProcessPoolExecutor."""
     _, monthly_b = compute_storage_from_precip(csv_path, smax, b_taf_per_day, x_init_prevday)
     val_df = pd.DataFrame({
         "Part B": "S_OROVLLEVEL5",
@@ -209,17 +187,32 @@ def _process_one_chunk(csv_path: Path, smax: float, b_taf_per_day: float,
     })
     val_df = val_df.dropna(subset=["Value"])
     val_df = val_df.sort_values(["Part B", "Part C", "Year", "Month"]).reset_index(drop=True)
-    val_df.to_csv(out_csv, index=False)
-    return str(out_csv)
+    return val_df.assign(chunk=chunk)
+
+
+def run_product_b(input_dir: Path, out_dir: Path, smax: float, b_taf_per_day: float,
+                  x_init_prevday: float) -> list[Path]:
+    """S_OROVLLEVEL5 of the ten Product B chunks from oroville_daily_precip_productB_nKK.csv
+    in ``input_dir``, written to ``out_dir`` through ``utils.wgen_calendar.write_chunk_csvs``."""
+    jobs = []
+    for chunk in range(1, N_CHUNKS + 1):
+        csv_path = input_dir / f"oroville_daily_precip_productB_n{chunk:02d}.csv"
+        if not csv_path.exists():
+            raise FileNotFoundError(f"{csv_path}: no daily precipitation for chunk n{chunk:02d}; "
+                                    "run _3_oroville_daily_precip.py --product B")
+        jobs.append((chunk, csv_path))
+    print(f"  Processing {len(jobs)} chunks ({N_CHUNKS} workers) ...")
+    with ProcessPoolExecutor(max_workers=N_CHUNKS) as pool:
+        futures = [pool.submit(_process_one_chunk, chunk, csv_path, smax, b_taf_per_day,
+                               x_init_prevday) for chunk, csv_path in jobs]
+        frames = [f.result() for f in futures]  # raises if a worker failed
+    return write_chunk_csvs(pd.concat(frames, ignore_index=True), out_dir, "S_OROVLLEVEL5_productB")
 
 
 def _plot_set_vs_calsim(dates, actual_vals, set_vals, target_b, set_label,
                         out_path: Path) -> None:
-    """Two-panel monthly time series + non-exceedance CDF of a climate set's series vs CalSim 3.
-
-    Thin wrapper over :func:`utils.validation_plots.plot_ts_cdf` that lets the helper compute
-    R2 / NSE / PBIAS from the CalSim 3 baseline (``compute_metrics_from=0``).
-    """
+    """:func:`utils.validation_plots.plot_ts_cdf` of a climate set's series and CalSim 3
+    ("Historical"), with the metrics against CalSim 3."""
     plot_ts_cdf(
         series=[
             Series("Historical", dates, actual_vals, linewidth=0.8),
@@ -240,11 +233,6 @@ def main() -> None:
         "--product", choices=["historical", "A", "B"], required=True,
         help='Climate set: historical (Historical_Unsplit), A or B',
     )
-    parser.add_argument(
-        "--chunks", nargs="+", type=int,
-        default=list(range(1, N_CHUNKS + 1)),
-        help="Chunk numbers to process for Product B, 1-10 (default: all)",
-    )
 
     args = parser.parse_args()
 
@@ -255,9 +243,7 @@ def main() -> None:
     b_taf = 10.0
     x_init = 3.5
 
-    # =====================
-    # Historical_Unsplit, Product A
-    # =====================
+    # -- Historical_Unsplit, Product A --
     if args.product in DELIVERY:
         output_dir.mkdir(parents=True, exist_ok=True)
         daily_path = input_dir / f"Oroville_Daily_Precip_{set_name(args.product)}.csv"
@@ -270,12 +256,10 @@ def main() -> None:
         daily_out, monthly = compute_storage_from_precip(daily_path, smax, b_taf, x_init)
         level5 = load_level5(dss_path)
 
-        # Merge with historical Level-5
         monthly = monthly.merge(level5, on="month_end", how="left")
 
         monthly["WY"] = water_year(monthly["month_end"].dt.year, monthly["month_end"].dt.month)
 
-        # Delivery format: Part B, Part C, Year, Month, Value over DELIVERY_WY
         start_wy = DELIVERY_WY[0]
         val_df = pd.DataFrame({
             "Part B": "S_OROVLLEVEL5",
@@ -290,7 +274,6 @@ def main() -> None:
         out_csv = write_delivery_csv(val_df, delivery_dir(_gen / "output", args.product),
                                      "S_OROVLLEVEL5", args.product)
 
-        # Excel workbook
         compare = monthly.dropna(subset=["S_OROVLLEVEL5"]).copy()
         compare["diff_eom_TAF"] = compare["S_target_eom_TAF"] - compare["S_OROVLLEVEL5"]
         compare["abs_diff_eom_TAF"] = compare["diff_eom_TAF"].abs()
@@ -301,7 +284,6 @@ def main() -> None:
             monthly.drop(columns=["WY"]).to_excel(writer, sheet_name="monthly", index=False)
             compare.drop(columns=["WY"]).to_excel(writer, sheet_name="compare_level5", index=False)
 
-        # The set vs CalSim 3 (timeseries + CDF)
         figures_dir = output_dir / "figures"
         figures_dir.mkdir(parents=True, exist_ok=True)
         cmp = compare.dropna(subset=["S_OROVLLEVEL5", "S_target_eom_TAF"])
@@ -342,37 +324,10 @@ def main() -> None:
         print(f"Wrote: {out_csv}")
         print(f"Wrote: {out_xlsx}")
 
-    # =====================
-    # Product B
-    # =====================
+    # -- Product B --
     if args.product == "B":
-        PRODUCT_B_DIR.mkdir(parents=True, exist_ok=True)
-
-        # Build work list
-        jobs = []
-        for chunk_num in args.chunks:
-            chunk_tag = f"n{chunk_num:02d}"
-            csv_path = input_dir / f"oroville_daily_precip_productB_{chunk_tag}.csv"
-            if not csv_path.exists():
-                raise FileNotFoundError(f"{csv_path}: no daily precipitation for chunk {chunk_tag}; "
-                                        "run _3_oroville_daily_precip.py --product B")
-            out_csv = PRODUCT_B_DIR / f"S_OROVLLEVEL5_productB_{chunk_tag}.csv"
-            jobs.append((chunk_tag, csv_path, out_csv))
-
-        if not jobs:
-            print("  No Product B chunk files found.")
-        else:
-            n_workers = min(N_CHUNKS, len(jobs))
-            print(f"  Processing {len(jobs)} chunks ({n_workers} workers) ...")
-            with ProcessPoolExecutor(max_workers=n_workers) as pool:
-                futures = {
-                    pool.submit(_process_one_chunk, csv_path, smax, b_taf, x_init, out_csv): tag
-                    for tag, csv_path, out_csv in jobs
-                }
-                for fut in as_completed(futures):
-                    futures[fut]
-                    result = fut.result()  # raises if the worker failed
-                    print(f"  Wrote: {result}")
+        for path in run_product_b(input_dir, PRODUCT_B_DIR, smax, b_taf, x_init):
+            print(f"  Wrote: {path}")
 
 
 if __name__ == "__main__":

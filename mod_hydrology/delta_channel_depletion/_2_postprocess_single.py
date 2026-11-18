@@ -60,16 +60,16 @@ excel_path = str(get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_G
 sheet_name = "MASTER"
 df_master = pd.read_excel(excel_path, sheet_name=sheet_name)
 
-# Filter SmallWatersheds rows
-SmallWatersheds_rows = df_master[(df_master.iloc[:, 8] == 'Delta Channel Depletion') & (df_master.iloc[:, 9] == 'DCD_island_month.dss')]
-SmallWatersheds_SVnames = [str(name).strip().upper() for name in SmallWatersheds_rows.iloc[:, 7].tolist()]
+# Filter the Delta Channel Depletion rows
+DCD_rows = df_master[(df_master.iloc[:, 8] == 'Delta Channel Depletion') & (df_master.iloc[:, 9] == 'DCD_island_month.dss')]
+DCD_SVnames = [str(name).strip().upper() for name in DCD_rows.iloc[:, 7].tolist()]
 
 # Create mapping: formatted PartB/PartC -> original SV name
 excel_to_part_BC = lambda n: n.upper().replace(" ", "_")
-excel_partcs = {excel_to_part_BC(n): n for n in SmallWatersheds_SVnames}
+excel_partcs = {excel_to_part_BC(n): n for n in DCD_SVnames}
 
 # Get desired sort order based on master file (column 7)
-desired_order = [excel_to_part_BC(name) for name in SmallWatersheds_rows.iloc[:, 7].tolist()]
+desired_order = [excel_to_part_BC(name) for name in DCD_rows.iloc[:, 7].tolist()]
 
 # DSS File Paths
 _dcd_runs = _GEN_DIR / "DeltaChannelDepletion_Runs"
@@ -87,48 +87,20 @@ def set_label(product):
     return CLIMATE_SETS[product]["name"].replace("_", "")
 
 
-# Function to Extract DSS Time Series
 def extract_dss_data(dss_path):
-    # Open via utils.dss_io (a directory junction for a long path, version=7,
-    # catalog_flag=True). The read loop below (no-trailing-slash pattern, sort by
-    # Part C) differs from dss_io.read_monthly_frame, so it stays here.
+    """The inventory SVs of a run's DSS as a wide monthly frame (utils.dss_io.read_monthly_frame,
+    opened through utils.dss_io.open_dss)."""
     dss_path = Path(dss_path).resolve()
     print(f"    Reading DSS: {dss_path.name}")
-
-    data_dict = {}
-    with dss_io.open_dss(dss_path, version=7, catalog_flag=True) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            part_BC = parts[1].upper() + '/' + parts[2]
-            buckets.setdefault(part_BC, []).append(p)
-
-        wanted = {b: buckets[b] for b in buckets if b in excel_partcs} or buckets
-
-        for part_BC, plist in wanted.items():
-            master = {}
-            for p in sorted(plist, key=lambda x: x.strip("/").split("/")[2]):
-                ts = dss.read_ts(p, trim_missing=True)
-                vals = np.asarray(ts.values, dtype=float)
-                vals[vals <= -900] = np.nan
-                idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
-                s = pd.Series(vals, index=idx)
-                master.update(s.to_dict())
-            if master:
-                series = pd.Series(master).sort_index()
-                series.name = excel_partcs.get(part_BC, part_BC)
-                data_dict[series.name] = series
-
-    return pd.DataFrame(data_dict).sort_index()
+    with dss_io.open_dss(dss_path) as dss:
+        return dss_io.read_monthly_frame(dss, excel_partcs)
 
 
 def to_validation_csv(df, start_wy=DELIVERY_WY[0], end_wy=DELIVERY_WY[1]):
     """Convert wide DataFrame to validation format (Part B, Part C, Year, Month, Value).
 
-    The format transform delegates to csv_io.to_validation_df; the CFS->TAF
-    unit conversion is DCD-specific (DSS outputs are CFS PER-AVER; CalSim
-    baseline expects TAF) and is preserved verbatim.
+    The format comes from csv_io.to_validation_df; the values go from CFS to TAF per month,
+    since the DCD outputs are CFS (PER-AVER) and CalSim 3 takes TAF.
     """
     long = csv_io.to_validation_df(df, start_wy, end_wy)
     if long.empty:

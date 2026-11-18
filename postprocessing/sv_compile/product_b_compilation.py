@@ -3,25 +3,32 @@ Product B SV Compiler
 =====================
 Compiles every module's Product B chunk CSVs into one SV CSV and one SV DSS per chunk, each
 labelled Oct 1921 to Sep 2021 (``utils.wgen_calendar.LABEL_MONTHS``): the CalSim 3 baseline
-with every provided SV replaced. Cross-checks the result against the master inventory and
-compares each chunk with the baseline.
+with every provided SV replaced, cross-checked against the master inventory and compared with
+the baseline.
 
 1. Reads the chunk CSVs (``*_n01.csv`` ... ``*_n10.csv``) of each module folder of
-   ``MODULE_CONFIG_B`` and copies them to compiled_input_files/<module>/. Stops when a module,
-   or one of the chunks compiled, has no CSVs, unless ``--allow-missing``; stops when no module
-   has CSVs, and when the rim inflows' run is not the configured model at its pin
-   (``utils.paths.require_pinned_run``).
+   ``MODULE_CONFIG_B``. Stops when a module, or one of the chunks compiled, has no CSVs, unless
+   ``--allow-missing``; stops when no module has CSVs, and when the rim inflows' run is not the
+   configured model at its pin (``utils.paths.require_pinned_run``).
 2. Cross-references the inventory (sheet MASTER): expected SVs provided or missing, and SVs it
    does not expect; SVs flagged Missing = T or Used in DCR = F are skipped.
 3. Fills each Constant/Rept SV that no module provides with the baseline's last complete water
    year, repeated over the 1,200 label months.
 4. Merges each chunk's rows within the label months. Stops when an SV has two rows for one
-   month (in one module or from two modules). Reports an SV without 1,200 months.
-   Writes ProductB_SV_<chunk>.csv, then (unless ``--skip-dss``) ProductB_SV_<chunk>.dss: a copy
-   of the baseline with the chunk's values written into the baseline records of its SVs.
-5. Writes the coverage and inventory diagnostics.
-6. Unless ``--skip-comparison``, compares the monthly means of every SV per chunk with the
-   baseline's over WY1922-2021 and draws the figures.
+   month (in one module or from two modules). Reports an SV without 1,200 months. Once every
+   chunk has merged, copies the source CSVs to compiled_input_files/<module>/ and writes
+   ProductB_SV_<chunk>.csv, then ProductB_SV_<chunk>.dss: a copy of the baseline with the
+   chunk's values written into the baseline records of its SVs. ``--skip-dss`` deletes the
+   chunk's DSS of an earlier compile instead, so no DSS is left beside a CSV it does not match.
+   Rewriting chunk n10 deletes ProductB_SV_n10_fixed.dss, which
+   ``postprocessing/calsim_runs/infeasibilities/n10.py`` makes from ProductB_SV_n10.dss.
+5. Writes the SV coverage by chunk.
+6. Writes the inventory diagnostics.
+7. Unless ``--skip-comparison``, compares the monthly means of every SV per chunk with the
+   baseline's over WY1922-2021 and draws the figures. Their annual values take the
+   end-of-September value of a storage SV (Part C STORAGE, STORAGE-LEVEL or STORAGE-FORECAST),
+   the sum of a TAF or inch SV and the mean of any other, as their Ann_Aggregation column says.
+8. Writes the compilation summary.
 
 A run waits until the inventory workbook is closed in Excel.
 
@@ -42,15 +49,16 @@ Outputs
 In <generated>/postprocessing/sv_compile/product_b_compilation/:
 
 - _product_b_compiled_sv/ProductB_SV_n01.csv ... _n10.csv and .dss
-- compiled_input_files/<module>/*.csv: copies of the source CSVs
+- compiled_input_files/<module>/*.csv: copies of this compile's source CSVs
 - sv_coverage_by_chunk.csv: chunks and months of every SV, and its source module
 - inventory_expected_modified.csv, inventory_expected_missing.csv, inventory_constant_rept.csv,
   inventory_skipped_missing.csv, inventory_skipped_not_in_dcr.csv, inventory_unexpected.csv
 - product_b_vs_calsim_base_comparison.csv: per SV and month of the year, the baseline mean,
   each chunk's mean, their median and its percent difference from the baseline
 - compilation_summary.txt
-- figures/: weighted_annual_pctdiff_by_category.png and .csv,
-  unweighted_annual_pctdiff_by_category.png, wy_exceedance_rank_shift_concept.png,
+- figures/: weighted_annual_pctdiff_by_category.csv and .png (with _clipped),
+  unweighted_annual_pctdiff_by_category.png (with _clipped and _symlog),
+  wy_exceedance_rank_shift_concept.png,
   wy_exceedance_distribution_metrics.csv, wy_exceedance_distribution_summary.csv,
   summary_term_exceedance/, chunk_spread_by_category/<category>.png,
   monthly_climatology/<category>/<B>__<C>.png
@@ -64,11 +72,11 @@ Usage
     python postprocessing/sv_compile/product_b_compilation.py
     python postprocessing/sv_compile/product_b_compilation.py --chunks 1 2 3
     python postprocessing/sv_compile/product_b_compilation.py --skip-dss --skip-comparison
-    python postprocessing/sv_compile/product_b_compilation.py --allow-missing
     python postprocessing/sv_compile/product_b_compilation.py --summary-figures
 
-``--summary-figures`` redraws the figures (without monthly_climatology/) from the comparison
-CSV and chunk CSVs of an earlier run and skips the compile.
+A compile clears compiled_input_files/ and figures/ before it writes them.
+``--summary-figures`` redraws the Step 7 figures (without monthly_climatology/) from the
+comparison CSV and chunk CSVs of an earlier run and skips the compile.
 """
 
 import sys
@@ -87,7 +95,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.wgen_calendar import CHUNK_MONTHS, LABEL_MONTHS, LABEL_WY, N_CHUNKS, water_year
 from utils.paths import (get_base_dir, get_generated_dir, get_module_generated_dir, get_inventory_dir,
-                         get_rim_inflow_outputs, require_pinned_run)
+                         get_rim_inflow_outputs, remove_tree, require_pinned_run)
 
 warnings.filterwarnings("ignore", message="Mean of empty slice")
 warnings.filterwarnings("ignore", message="All-NaN slice encountered")
@@ -118,10 +126,21 @@ PB_LAST_YM   = int(LABEL_MONTHS["Year"].iloc[-1] * 100 + LABEL_MONTHS["Month"].i
 CB_START = pd.Timestamp(LABEL_WY[0] - 1, 10, 31)
 CB_END   = pd.Timestamp(LABEL_WY[1],  9, 30)
 
+#: Part C of the storage SVs, whose water-year value is the end-of-September storage
+STORAGE_PART_C = {"STORAGE", "STORAGE-LEVEL", "STORAGE-FORECAST"}
+#: Units summed over a water year; an SV in any other unit averages over it
+SUM_UNITS = {"TAF", "IN", "INCHES"}
 
-# Junction lifecycle (mklink /J + Windows long-path handling) lives in
-# utils.dss_io; this script uses dss_io.open_dss / create_junction /
-# remove_junction.
+
+def annual_aggregation(part_c, unit) -> str:
+    """Water-year aggregation of an SV, the Ann_Aggregation of the figure CSVs: "end_of_sep"
+    for a storage Part C, "sum" for a unit of SUM_UNITS, else "mean"."""
+    if str(part_c).upper() in STORAGE_PART_C:
+        return "end_of_sep"
+    return "sum" if str(unit).upper() in SUM_UNITS else "mean"
+
+
+# utils.dss_io makes the junctions that shorten long DSS paths.
 
 
 # -- CLI arguments ---------------------------------------------------------
@@ -148,8 +167,8 @@ _parser.add_argument(
 )
 _parser.add_argument(
     "--summary-figures", action="store_true", default=False,
-    help="Regenerate only the summary figures from a previous comparison CSV. "
-         "Skips Steps 1-6, 8, and monthly climatology plots.",
+    help="Redraw the Step 7 figures, without monthly_climatology/, from the comparison CSV "
+         "and chunk CSVs of an earlier run. Skips the compile (Steps 1-8).",
 )
 CLI_ARGS = _parser.parse_args()
 
@@ -289,17 +308,13 @@ def _inventory_partc_map() -> dict:
 
 
 # ======================================================================
-# Step 0: Detect chunk tag from filename
+# Chunk tag of a file name
 # ======================================================================
 def detect_chunk_tag(filename: str) -> str:
-    """Extract chunk tag (n01-n10) from a CSV filename.
-
-    Tries several patterns used across modules.
-    Returns empty string if no chunk tag found.
-    """
+    """Return the chunk tag (n01-n10) of a CSV file name, from its ``_nNN`` followed by ".",
+    "_" or the end; "" without one."""
     import re
     name = filename.lower()
-    # Match _n01, _n02 .. _n10
     m = re.search(r'_n(\d{2})(?:\.|_|$)', name)
     if m:
         num = int(m.group(1))
@@ -309,10 +324,11 @@ def detect_chunk_tag(filename: str) -> str:
 
 
 # ======================================================================
-# Step 1: Read & normalize module CSVs
+# Reading the module CSVs
 # ======================================================================
 def read_standard_csv(csv_path: Path) -> pd.DataFrame:
-    """Read a standard SV CSV (Part B, Part C, Year, Month, Value)."""
+    """Read a standard SV CSV (Part B, Part C, Year, Month, Value) without its NaN values;
+    empty when a column is missing."""
     _p = str(csv_path)
     if sys.platform == "win32" and len(_p) >= 260 and not _p.startswith("\\\\?\\"):
         _p = "\\\\?\\" + _p
@@ -332,18 +348,16 @@ def read_standard_csv(csv_path: Path) -> pd.DataFrame:
 
 
 def read_rim_inflow_csv(csv_path: Path) -> pd.DataFrame:
-    """Read a rim_inflow non-standard CSV and normalise to standard format.
-
-    Input columns:  CalSim, Matched_inflow, Year, Month, qmap_postAdj
-    Output columns: Part B, Part C, Year, Month, Value
-    """
+    """Read a rim-inflow CSV (CalSim, Matched_inflow, Year, Month, qmap_postAdj) as a standard
+    one (Part B, Part C, Year, Month, Value), Part C from the inventory (FLOW-INFLOW for an SV
+    it lacks)."""
     _p = str(csv_path)
     if sys.platform == "win32" and len(_p) >= 260 and not _p.startswith("\\\\?\\"):
         _p = "\\\\?\\" + _p
     df = pd.read_csv(_p)
     df.columns = [c.strip() for c in df.columns]
     if "CalSim" not in df.columns or "qmap_postAdj" not in df.columns:
-        # Try case-insensitive lookup
+        # Case-insensitive lookup
         col_map = {c.lower(): c for c in df.columns}
         if "calsim" not in col_map or "qmap_postadj" not in col_map:
             print(f"    WARNING: {csv_path.name} missing CalSim/qmap_postAdj columns -- skipping")
@@ -366,14 +380,9 @@ def read_rim_inflow_csv(csv_path: Path) -> pd.DataFrame:
 
 
 def scan_module_csvs(label, src_dir, reader_type):
-    """Scan a module directory for CSVs, group by chunk tag.
-
-    Returns:
-        chunk_data: dict  chunk_tag -> list[pd.DataFrame]
-        n_files: int
-        n_svs: set of (Part B, Part C)
-        source_paths: list[Path]  -- original CSV file paths (for copying)
-    """
+    """Read the chunk CSVs of ``src_dir`` and return ``(chunk_data, n_files, svs,
+    source_paths)``: the DataFrames by chunk tag, the number of files read, their
+    (Part B, Part C) set and their paths."""
     chunk_data = {tag: [] for tag in CHUNK_TAGS}
     n_files = 0
     all_svs = set()
@@ -406,10 +415,12 @@ def scan_module_csvs(label, src_dir, reader_type):
 
 
 # ======================================================================
-# Step 2: Constant/Rept auto-fill from baseline
+# Constant/Rept auto-fill from the baseline
 # ======================================================================
 def _extract_wy_pattern(ser_clean):
-    """Extract a 12-month repeating pattern from non-missing baseline data."""
+    """Return ``(pattern, complete)``: ``pattern`` maps month (1-12) to the value of the last
+    complete water year of ``ser_clean``, or, without one, to the last value of each calendar
+    month; ``complete`` is True when all 12 months are."""
     WY_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     wy = water_year(ser_clean.index.year, ser_clean.index.month)
     for year in sorted(set(wy), reverse=True):
@@ -429,11 +440,9 @@ def _extract_wy_pattern(ser_clean):
 
 
 def build_constant_rept_rows(dss_in, baseline_bucket, part_key):
-    """Build 100 WY of constant/rept values from the baseline pattern.
-
-    Returns a DataFrame with Part B, Part C, Year, Month, Value
-    covering Oct 1921 - Sep 2021 (1200 months).
-    """
+    """Return the rows (Part B, Part C, Year, Month, Value) of a Constant/Rept SV over the
+    1,200 label months, its baseline pattern (``_extract_wy_pattern``) repeated; empty when the
+    baseline has no values for it."""
     if part_key not in baseline_bucket:
         return pd.DataFrame()
 
@@ -483,7 +492,7 @@ def build_constant_rept_rows(dss_in, baseline_bucket, part_key):
 
 
 # ======================================================================
-# Step 3: Read CalSim baseline DSS for comparison
+# Baseline comparison
 # ======================================================================
 def read_calsim_base_monthly_means(baseline_bucket: dict,
                                    keys_to_read: set,
@@ -670,7 +679,6 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
 
     _MONTH_LABELS = ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar",
                      "Apr", "May", "Jun", "Jul", "Aug", "Sep"]
-    _SUM_UNITS = {"TAF", "IN", "INCHES"}
     _CATS_GROUPED_BY_MODULE = [
         "CalSimHydro", "CalSimHydroEE", "Rim Inflow",
         "Delta Channel Depletion", "Small Watersheds",
@@ -808,25 +816,28 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
         for _, r in inv.iterrows()
     }
 
-    # -- Aggregate to mean-annual values --
+    # -- Aggregate the monthly means to mean water-year values (annual_aggregation) --
+    def _mean_annual(grp, col, ann_agg):
+        if ann_agg == "end_of_sep":
+            return float(grp.loc[grp["Month"] == 9, col].mean())
+        vals = grp[col].values
+        return float(np.nansum(vals) if ann_agg == "sum" else np.nanmean(vals))
+
     annual_rows = []
     for (b, c), grp in cmp_df.groupby(["Part_B", "Part_C"]):
         unit = units_map.get((b, c), "UNKNOWN")
         cat = grp["Input_Category"].iloc[0]
-        use_sum = unit.upper() in _SUM_UNITS
-        ref_vals = grp["Ref_mean"].values
-        ref_ann = float(np.nansum(ref_vals) if use_sum
-                        else np.nanmean(ref_vals))
+        ann_agg = annual_aggregation(c, unit)
+        ref_ann = _mean_annual(grp, "Ref_mean", ann_agg)
         row = {"Part_B": b, "Part_C": c, "Units": unit,
                "Input_Category": cat, "Ref_annual": ref_ann,
+               "Ann_Aggregation": ann_agg,
                "Constant_Rept": const_rept_map.get((b, c), False)}
         for tag in active_tags:
             col = f"{tag}_mean"
             if col not in grp.columns:
                 continue
-            ch_vals = grp[col].values
-            ch_ann = float(np.nansum(ch_vals) if use_sum
-                           else np.nanmean(ch_vals))
+            ch_ann = _mean_annual(grp, col, ann_agg)
             row[f"{tag}_annual"] = ch_ann
             if (np.isfinite(ref_ann) and abs(ref_ann) > 1e-6
                     and np.isfinite(ch_ann)):
@@ -875,6 +886,7 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
                         "Part_B": row["Part_B"],
                         "Part_C": row["Part_C"],
                         "Units": row["Units"],
+                        "Ann_Aggregation": row["Ann_Aggregation"],
                         "Chunk": tag,
                         "Ref_annual": row["Ref_annual"],
                         "Chunk_annual": row.get(ann_col, np.nan),
@@ -1023,7 +1035,8 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
             safe = safe.replace("__", "_")
         return safe.strip("_") or "category"
 
-    def _annual_values_from_monthly_df(df_monthly, unit):
+    def _annual_values_from_monthly_df(df_monthly, ann_agg):
+        """Values of the complete water years, aggregated as ``ann_agg`` (annual_aggregation)."""
         if df_monthly.empty:
             return np.array([], dtype=float)
         work = df_monthly[["Year", "Month", "Value"]].copy()
@@ -1033,14 +1046,17 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
         work["WY"] = water_year(work["Year"], work["Month"])
         grouped = work.groupby("WY")["Value"]
         counts = grouped.count()
-        if str(unit).upper() in _SUM_UNITS:
+        if ann_agg == "end_of_sep":
+            sep = work[work["Month"] == 9]
+            annual = sep.groupby("WY")["Value"].last().reindex(counts.index)
+        elif ann_agg == "sum":
             annual = grouped.sum()
         else:
             annual = grouped.mean()
         annual = annual[counts == 12]
         return annual.replace([np.inf, -np.inf], np.nan).dropna().values
 
-    def _annual_values_from_series(ser, unit):
+    def _annual_values_from_series(ser, ann_agg):
         if ser is None or len(ser) == 0:
             return np.array([], dtype=float)
         idx = pd.DatetimeIndex(ser.index)
@@ -1049,10 +1065,10 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
             "Month": idx.month,
             "Value": pd.to_numeric(ser.values, errors="coerce"),
         })
-        return _annual_values_from_monthly_df(df_monthly, unit)
+        return _annual_values_from_monthly_df(df_monthly, ann_agg)
 
     def _build_pb_annual_lookup():
-        """Returns {pk: np.array} -- pooled 1000-year annual values (all chunks)."""
+        """Return {pk: np.array} of the water-year values of all chunks pooled."""
         lookup = {}
         if not compiled_chunks:
             return lookup
@@ -1061,8 +1077,8 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
             if df_chunk is None or df_chunk.empty:
                 continue
             for pk, grp in df_chunk.groupby(["Part B", "Part C"]):
-                unit = units_map.get(pk, "UNKNOWN")
-                vals = _annual_values_from_monthly_df(grp, unit)
+                ann_agg = annual_aggregation(pk[1], units_map.get(pk, "UNKNOWN"))
+                vals = _annual_values_from_monthly_df(grp, ann_agg)
                 if len(vals) == 0:
                     continue
                 lookup.setdefault(pk, []).append(vals)
@@ -1152,13 +1168,11 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
     _NEAR_COPY_ATOL_FRAC = 0.01
 
     def _generate_summary_exceedance_figures():
-        """Per-section exceedance figures using summary-level aggregation.
-
-        Mirrors generate_summary_tables() grouping (Part-C groups, UNIMP flows,
-        Rim Total, individual Part-B terms).  For each summary term plots 10
-        individual chunk curves (n01-n10) plus a median; one figure per section
-        per metric (rank-shift and pct-diff).
-        """
+        """Draw in summary_term_exceedance/ the rank shift and percent difference of each
+        summary term's water-year exceedance curve against the baseline, one curve per chunk
+        and their median, one figure per section and metric. The terms follow the sections of
+        single_series_compilation.generate_summary_tables: Part C groups, UNIMP flows, the rim
+        total and Part B terms."""
         import math
 
         if not ref_series_by_pk or not compiled_chunks:
@@ -1201,7 +1215,8 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
         ]
 
         out_dir = fig_dir / "summary_term_exceedance"
-        out_dir.mkdir(exist_ok=True)
+        remove_tree(out_dir)
+        out_dir.mkdir()
 
         _n_ch = len(active_tags)
         _clrs = [plt.cm.tab10(i % 10) for i in range(_n_ch)]
@@ -1240,7 +1255,7 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
             return pd.Series(agg_vals.values,
                              index=pd.DatetimeIndex(idx)).sort_index()
 
-        def _to_annual(ser, unit):
+        def _to_annual(ser, ann_agg):
             if ser is None or ser.empty:
                 return np.array([], dtype=float)
             df_m = pd.DataFrame({
@@ -1248,7 +1263,7 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
                 "Month": ser.index.month,
                 "Value": pd.to_numeric(ser.values, errors="coerce"),
             })
-            return _annual_values_from_monthly_df(df_m, unit)
+            return _annual_values_from_monthly_df(df_m, ann_agg)
 
         # -- Exceedance metric computation ------------------------------------
         def _compute_curves(ref_ann, chunk_ann_by_tag):
@@ -1278,11 +1293,14 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
             term_rank, term_pct, valid = {}, {}, []
             for term, pk_set in term_pk_sets.items():
                 agg = agg_by_term.get(term, "sum")
-                unit = unit_by_term.get(term, "UNKNOWN")
-                ref_ann = _to_annual(_agg_ref(pk_set, agg), unit)
+                # A term of one storage Part C takes its end-of-September value
+                part_cs = {pc for _, pc in pk_set}
+                ann_agg = annual_aggregation(part_cs.pop() if len(part_cs) == 1 else "",
+                                             unit_by_term.get(term, "UNKNOWN"))
+                ref_ann = _to_annual(_agg_ref(pk_set, agg), ann_agg)
                 ch_ann = {}
                 for tag in active_tags:
-                    ann = _to_annual(_agg_chunk(tag, pk_set, agg), unit)
+                    ann = _to_annual(_agg_chunk(tag, pk_set, agg), ann_agg)
                     if len(ann) >= 5:
                         ch_ann[tag] = ann
                 rank_d, pct_d = _compute_curves(ref_ann, ch_ann)
@@ -1434,8 +1452,8 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
         pb_annual_lookup = _build_pb_annual_lookup()
         ref_annual_lookup = {}
         for pk, ser in ref_series_by_pk.items():
-            unit = units_map.get(pk, "UNKNOWN")
-            vals = _annual_values_from_series(ser, unit)
+            ann_agg = annual_aggregation(pk[1], units_map.get(pk, "UNKNOWN"))
+            vals = _annual_values_from_series(ser, ann_agg)
             if len(vals) > 0:
                 ref_annual_lookup[pk] = vals
 
@@ -1483,6 +1501,7 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
                     "Part_B": row["Part_B"],
                     "Part_C": row["Part_C"],
                     "Units": row["Units"],
+                    "Ann_Aggregation": row["Ann_Aggregation"],
                     "Exceedance_Probability": ex_prob,
                     "Quantile_Probability": q_prob,
                     "Ref_Quantile": ref_q,
@@ -1522,7 +1541,7 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
             metrics_df.to_csv(metrics_path, index=False)
 
             summary = metrics_df.groupby(
-                ["Input_Category", "Part_B", "Part_C", "Units"],
+                ["Input_Category", "Part_B", "Part_C", "Units", "Ann_Aggregation"],
                 as_index=False,
             ).agg(
                 Mean_Rank_Shift_Ppt=("Rank_Shift_Ppt", "mean"),
@@ -1553,7 +1572,8 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
 
     # -- Per-category chunk spread (one figure per category) --
     spread_dir = fig_dir / "chunk_spread_by_category"
-    spread_dir.mkdir(exist_ok=True)
+    remove_tree(spread_dir)
+    spread_dir.mkdir()
 
     for cat in cats_present:
         cat_df = annual_df[annual_df["Input_Category"] == cat]
@@ -1638,7 +1658,8 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
     # -- Monthly climatology (per SV, per category) --
     if not skip_climatology:
         scatter_dir = fig_dir / "monthly_climatology"
-        scatter_dir.mkdir(exist_ok=True)
+        remove_tree(scatter_dir)
+        scatter_dir.mkdir()
 
         for cat in cats_present:
             cat_cmp = cmp_df[cmp_df["Input_Category"] == cat]
@@ -1836,8 +1857,8 @@ if (missing_modules or incomplete_modules) and not CLI_ARGS.allow_missing:
 if not module_files:
     sys.exit("ERROR: No module CSVs found. Nothing to compile.")
 
-# The rim inflows come from the configured model at its pin, on inputs G2 passed
-# (utils.paths.require_pinned_run): a run of another model or version stops the compile.
+# A rim-inflow run of another model or version, or one that failed a gate, stops the compile
+# (utils.paths.require_pinned_run).
 if "rim_inflow" in module_files:
     _run = require_pinned_run(get_rim_inflow_outputs("B")["dir"])
     print(f"Rim inflows: {_run['inflow_model']} at {_run['model_pin']}\n")
@@ -1847,18 +1868,6 @@ all_module_keys = set()
 for svs in module_svs.values():
     all_module_keys |= svs
 print(f"  Total unique (Part B, Part C) from modules: {len(all_module_keys):,}")
-
-
-# -- Copy source CSVs into compiled_input_files/<module>/ --
-print()
-print("  Copying source CSVs into compiled_input_files/ ...")
-COMPILED_CSV.mkdir(parents=True, exist_ok=True)
-for label, src_paths in module_src_paths.items():
-    dest_dir = COMPILED_CSV / label
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    for csv_path in src_paths:
-        shutil.copy2(csv_path, dest_dir / csv_path.name)
-    print(f"    {label:40s}  -> {len(src_paths)} file(s) copied")
 
 
 # ==================================================================
@@ -1893,8 +1902,7 @@ inv_const_rept_all = inventory_df[
 ].copy()
 const_rept_all_keys = set(zip(inv_const_rept_all["Part_B"], inv_const_rept_all["Part_C"]))
 
-# Active SVs: not missing, used in DCR, not constant/rept,
-# in a category with a module (or a known no-module category)
+# Expected SVs: not missing, used in DCR, not Constant/Rept, in a category with a module
 expected_svs = inventory_df[
     (~inventory_df["Missing"])
     & (inventory_df["Used_in_DCR"])
@@ -2014,15 +2022,9 @@ for chunk_idx in ACTIVE_CHUNKS:
                  "row for a month, e.g. " + "; ".join(f"{b}/{c} from {sorted(ms)}" for (b, c), ms in mods.items()))
     compiled = compiled.drop(columns="_module")
 
-    # Sort
     compiled = compiled.sort_values(
         ["Part B", "Part C", "Year", "Month"]
     ).reset_index(drop=True)
-
-    # Write per-chunk compiled CSV
-    COMPILED_DIR.mkdir(parents=True, exist_ok=True)
-    chunk_csv_path = COMPILED_DIR / f"ProductB_SV_{tag}.csv"
-    compiled.to_csv(chunk_csv_path, index=False)
 
     compiled_chunks[tag] = compiled
 
@@ -2049,6 +2051,35 @@ for chunk_idx in ACTIVE_CHUNKS:
 
 print("-" * 72)
 print(f"  Merge completed in {time.time()-t0_compile:.1f}s")
+print()
+
+# Every chunk merged without a stop, so the outputs of an earlier compile can be replaced
+print("  Copying source CSVs into compiled_input_files/ ...")
+remove_tree(COMPILED_CSV)
+COMPILED_CSV.mkdir(parents=True)
+for label, src_paths in module_src_paths.items():
+    dest_dir = COMPILED_CSV / label
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for csv_path in src_paths:
+        shutil.copy2(csv_path, dest_dir / csv_path.name)
+    print(f"    {label:40s}  -> {len(src_paths)} file(s) copied")
+COMPILED_DIR.mkdir(parents=True, exist_ok=True)
+for tag, compiled in compiled_chunks.items():
+    compiled.to_csv(COMPILED_DIR / f"ProductB_SV_{tag}.csv", index=False)
+    if tag == "n10":
+        for suffix in (".dss", ".dsc", ".dsd", ".dsk"):
+            stale = COMPILED_DIR / f"ProductB_SV_n10_fixed{suffix}"
+            if stale.exists():
+                stale.unlink()
+                print(f"    deleted {stale.name}; postprocessing/calsim_runs/infeasibilities/"
+                      "n10.py remakes it")
+    if CLI_ARGS.skip_dss:
+        for suffix in (".dss", ".dsc", ".dsd", ".dsk"):
+            stale = COMPILED_DIR / f"ProductB_SV_{tag}{suffix}"
+            if stale.exists():
+                stale.unlink()
+                print(f"    deleted {stale.name} of an earlier compile (--skip-dss)")
+print(f"  Wrote {len(compiled_chunks)} chunk CSVs to {COMPILED_DIR}")
 print()
 
 
@@ -2112,10 +2143,8 @@ if not CLI_ARGS.skip_dss:
     print(f"  Cached {len(baseline_ts_cache):,} baseline pathnames ({time.time()-t0_cache:.1f}s)")
 
     # -- 4b-iii: Prepare output files (copy baseline sequentially) -----
-    # The chunk-write loop sets up the junction once for all 10 writes (rather
-    # than per-iteration) to avoid the mklink/rmdir overhead; that's why we
-    # call dss_io.create_junction / remove_junction explicitly here instead
-    # of using dss_io.open_dss for each write inside the loop.
+    # One junction serves every chunk write, so the writes open their DSS with
+    # use_junction=False.
     link = None
     if dss_io.needs_junction(COMPILED_DIR / "ProductB_SV_n01.dss"):
         link = dss_io.create_junction(COMPILED_DIR)
@@ -2137,7 +2166,7 @@ if not CLI_ARGS.skip_dss:
             if src.exists():
                 shutil.copy2(src, chunk_dss.with_suffix(ext))
 
-    # -- 4b-iv: Worker function ----------------------------------------
+    # -- 4b-iv: Write one chunk ----------------------------------------
     def _write_chunk(tag):
         """Overlay cached baseline with chunk values and write to DSS."""
         chunk_dss = COMPILED_DIR / f"ProductB_SV_{tag}.dss"
@@ -2184,9 +2213,8 @@ if not CLI_ARGS.skip_dss:
         return tag, n_paths_written, len(n_svs_written)
 
     # -- 4b-v: Execute (sequential) ------------------------------------
-    # NOTE: DSS writing must be sequential. The HEC-DSS C library uses
-    # global state that is not thread-safe; concurrent writes to separate
-    # files can corrupt DSS internal pointers.
+    # The HEC-DSS C library keeps global state, so concurrent writes, even to separate
+    # files, can corrupt them.
     tags_to_write = sorted(chunk_lookups)
     print(f"  Writing {len(tags_to_write)} chunks (sequential) ...")
     for tag in tags_to_write:
@@ -2222,7 +2250,6 @@ for pk in sorted(all_compiled_svs):
     row = {"Part_B": pk[0], "Part_C": pk[1]}
     for tag in ACTIVE_TAGS:
         row[tag] = pk in chunk_sv_sets.get(tag, set())
-    # Source module
     source_mod = "constant_rept" if pk in const_rept_filled else "unknown"
     for label, svs in module_svs.items():
         if pk in svs:
@@ -2363,9 +2390,10 @@ if not CLI_ARGS.skip_comparison:
     print(f"  Extracted units for {len(units_map):,} SVs")
 
     fig_root = OUTPUT_DIR / "figures"
-    fig_root.mkdir(exist_ok=True)
+    remove_tree(fig_root)
+    fig_root.mkdir()
 
-    # -- CalSim baseline comparison (full 1921-2021) --
+    # -- CalSim baseline comparison (WY1922-2021) --
     print()
     print("  Comparing against CalSim baseline (WY 1922-2021) ...")
     cb_means = read_calsim_base_monthly_means(
@@ -2385,7 +2413,6 @@ if not CLI_ARGS.skip_comparison:
         cb_means, pb_means_cb, all_compiled_svs, ACTIVE_TAGS
     )
 
-    # Write CSV
     cmp_b_out = cmp_b.rename(columns={"Ref_mean": "CalSim_Base_mean"})
     fp = OUTPUT_DIR / "product_b_vs_calsim_base_comparison.csv"
     cmp_b_out.to_csv(fp, index=False)

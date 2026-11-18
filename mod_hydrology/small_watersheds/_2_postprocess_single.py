@@ -214,7 +214,7 @@ def run_postprocess(product):
             plt.legend(loc='upper right')
         plt.tight_layout()
         plt.savefig(os.path.join(out_dir, f"Boxplot_{partc}_with_mean.png"), dpi=300)
-        plt.show()
+        plt.close()
 
     print("Postprocessing complete.")
 

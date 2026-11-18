@@ -16,7 +16,7 @@ Inputs
   hypsographic_polynomial_coeffs.csv (--product)
 - S_PEDRO_SV of _1_wyt_monthlyavg.py, in <generated>/mod_other/upper_watershed/output/:
   <delivery folder>/S_PEDRO_SV_<tag>_1922_2018.csv, or
-  _product_b_final/S_PEDRO_SV_product_b_n01.csv ... _n10.csv
+  _product_b_final/S_PEDRO_SV_productB_n01.csv ... _n10.csv
 - ER_PEDRO rows of mod_reservoir/evaporation/_2_run_reservoir_evap.py, in
   <generated>/mod_reservoir/evaporation/output/_2_run_reservoir_evap/:
   <delivery folder>/_reservoir_evaporation_<tag>_1922_2018.csv, or
@@ -100,10 +100,8 @@ def load_polynomial(coeffs_path: Path) -> np.poly1d:
 
 def _compute_surface_area(e_cfs: np.ndarray, er_in: np.ndarray,
                            days: np.ndarray) -> np.ndarray:
-    """Back-calculate surface area (acres) from total evaporation and ER.
-
-    A = [E (cfs) x seconds_in_month] / [ER (ft) x ft2_per_acre]
-    """
+    """Surface area (acres) back-calculated from evaporation (cfs) and ER (in/month), NaN where
+    ER is not positive."""
     seconds = days * 86_400
     return np.where(
         er_in > 0,
@@ -237,12 +235,8 @@ def run_calibrate() -> None:
 # -------------------------------------------------------------------------------
 
 def _load_storage_ref(product: str) -> pd.DataFrame:
-    """
-    Load the S_PEDRO_SV storage (TAF) of a single series from its delivery folder.
-
-    Expects standard SV CSV format: Part B, Part C, Year, Month, Value.
-    Reads ``utils.csv_io.delivery_name("S_PEDRO_SV", product)``.
-    """
+    """The S_PEDRO_SV storage (TAF) of a single series, from the SV CSV
+    ``utils.csv_io.delivery_name("S_PEDRO_SV", product)`` in its delivery folder."""
     path = delivery_dir(_GEN_DIR / "output", product) / delivery_name("S_PEDRO_SV", product)
     df = pd.read_csv(path)
     df["date"] = pd.to_datetime(df[["Year", "Month"]].assign(Day=1))
@@ -253,17 +247,12 @@ def _load_storage_ref(product: str) -> pd.DataFrame:
 
 
 def _load_storage_chunks_b() -> list:
-    """
-    Load the S_PEDRO_SV Product B chunk CSVs S_PEDRO_SV_product_b_n01.csv ... _n10.csv
-    from _product_b_final/.
-
-    Returns a list of (label, df) pairs, one per chunk (n01-n10). Each df has
-    columns: date, storage_taf.
-    """
+    """(label, df) per Product B chunk, n01 ... n10, from S_PEDRO_SV_productB_n01.csv ...
+    _n10.csv in _product_b_final/; each df has date (month start) and storage_taf."""
     chunks = []
     for k in range(1, N_CHUNKS + 1):
         label = f"n{k:02d}"
-        f = CSV_B_DIR / f"S_PEDRO_SV_product_b_{label}.csv"
+        f = CSV_B_DIR / f"S_PEDRO_SV_productB_{label}.csv"
         if not f.exists():
             raise FileNotFoundError(f"No S_PEDRO_SV Product B chunk file {f.name} in:\n  {CSV_B_DIR}")
         df = pd.read_csv(f)
@@ -276,13 +265,9 @@ def _load_storage_chunks_b() -> list:
 
 
 def _load_er_single(product: str) -> pd.DataFrame:
-    """
-    Load the ER_PEDRO (inches/month) of a single series from the evaporation delivery CSV.
-
-    Reads ``utils.csv_io.delivery_name("_reservoir_evaporation", product)`` in the set's
-    delivery folder, filters rows where Part B == 'ER_PEDRO'.
-    Returns df with columns: date (month-start), er_inches.
-    """
+    """The ER_PEDRO rows (in/month) of a single series' evaporation delivery CSV
+    ``utils.csv_io.delivery_name("_reservoir_evaporation", product)``, as columns date (month
+    start) and er_inches."""
     path = (delivery_dir(_EVAP_OUTROOT, product)
             / delivery_name("_reservoir_evaporation", product))
     df = pd.read_csv(path)
@@ -297,12 +282,9 @@ def _load_er_single(product: str) -> pd.DataFrame:
 
 
 def _load_er_b_chunks() -> dict:
-    """
-    Load ER_PEDRO for each Product B chunk from the evaporation _product_b_final/ dir:
-    reservoir_evaporation_productB_n01.csv ... _n10.csv, rows where Part B == 'ER_PEDRO'.
-    Returns dict {label: df} where label is 'n01'..'n10' and df has
-    columns: date (month-start), er_inches.
-    """
+    """{label: df} per Product B chunk, n01 ... n10: the ER_PEDRO rows of
+    reservoir_evaporation_productB_n01.csv ... _n10.csv in the evaporation _product_b_final/, as
+    columns date (month start) and er_inches."""
     search_dir = _EVAP_OUTROOT / "_product_b_final"
     chunks = {}
     for k in range(1, N_CHUNKS + 1):
@@ -437,9 +419,8 @@ def run_generate(product: str) -> None:
 
     missing_er = storage["er_inches"].isna().sum()
     if missing_er:
-        print(f"  WARNING: {missing_er} months missing ER - will output NaN")
-    else:
-        print(f"  ER matched for all {len(storage)} months")
+        raise SystemExit(f"{name}: {missing_er} months have no ER")
+    print(f"  ER matched for all {len(storage)} months")
 
     storage["days"]  = storage["date"].dt.days_in_month
     storage["e_cfs"] = _calc_evap_cfs(
@@ -461,14 +442,15 @@ def run_generate(product: str) -> None:
     print(f"  Wrote: {out_csv.name}")
 
     # -- Plots ----------------------------------------------------------------
+    # The historical files are dated by month end; the generated series by month start
     e_hist = s_hist = None
     if (REF_DIR / "s_pedro_sv_historical.csv").exists():
         s_hist = pd.read_csv(REF_DIR / "s_pedro_sv_historical.csv")
-        s_hist["date"] = pd.to_datetime(s_hist["Date"])
+        s_hist["date"] = pd.to_datetime(s_hist["Date"]).dt.to_period("M").dt.to_timestamp()
         s_hist = s_hist.rename(columns={"value": "storage_taf"})
     if (REF_DIR / "e_pedro_sv_historical.csv").exists():
         e_hist = pd.read_csv(REF_DIR / "e_pedro_sv_historical.csv")
-        e_hist["date"] = pd.to_datetime(e_hist["Date"])
+        e_hist["date"] = pd.to_datetime(e_hist["Date"]).dt.to_period("M").dt.to_timestamp()
         e_hist = e_hist.rename(columns={"value": "e_cfs"})
 
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 10), sharex=True)
