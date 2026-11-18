@@ -11,9 +11,11 @@ Do not use emojis or non-ASCII characters in code or outputs.
 
 **Historical_Unsplit** (`--product historical`, WY1922-2018): the historical weather record without the temperature detrending (WGEN `Historical_Unsplit`). Single continuous time series per SV; the validation basis.
 
-**Product A** (`--product A`, WY1922-2018, `utils.paths.DELIVERY_WY`): Historical-length scenarios. WGEN matched to historical period, actual wind merged. Single continuous time series per SV.
+**Product A** (`--product A`, WY1922-2018, `utils.paths.DELIVERY_WY`): the historical record with its temperature detrended (WGEN scenario 1). Single continuous time series per SV.
 
-**Product B** (1000 years): Stochastic planning sequences. WGEN stochastic generation, resampled wind. 10 chunks x 100 water years (`*_n01.csv` through `*_n10.csv`). First 9 months skipped for Oct WY alignment.
+**Product B** (1000 years): stochastic planning sequences (WGEN scenario 1). 10 chunks x 100 water years (`*_n01.csv` through `*_n10.csv`); each chunk skips the first 9 months of its stamp years so it starts in October, and every chunk is labelled WY1922-2021 (`utils/wgen_calendar.py`).
+
+Only the VIC adapter reads wind: the LTO wind of the same day for Historical_Unsplit and Product A, of the day WGEN resampled for Product B.
 
 ---
 
@@ -43,7 +45,7 @@ root/
 │   ├── closure_terms/        Product B closure terms from the WGEN resampling record
 │   ├── day_volume_fractions/ Product B daily VOL-FRACTION patterns (date-stitching)
 │   ├── instream_flows/       Feather River minimum instream flow, SJR restoration
-│   ├── miscellaneous/        Misc SVs (extract baseline, NDOI accretion, WYT/hybrid)
+│   ├── miscellaneous/        Misc SVs (extract baseline, NDOI accretion, WYT/hybrid/QM) and I_JBP006
 │   └── upper_watershed/      Lower Yuba, Don Pedro: WYT/QM/hybrid reconstruction
 │
 ├── postprocessing/           Final compilation and validation
@@ -102,7 +104,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.paths import get_base_dir, get_module_generated_dir
 ```
 
-**Climate set selection**: `--product historical|A|B` (required, no default; the keys of `utils.paths.CLIMATE_SETS`). Climate and storage curves `_3` also take `LTO` (Historical_Climate_LTO). A few scripts add a choice for non-product output (e.g., `--product validation` on `_1_min_flow_feather.py` / `_2_sjr_rest_req.py`, or a separate `--calibrate` flag on `_5_dnp_evaporation.py`). The sets are always run separately; there is no "all" mode. WGEN files are read through `utils/wgen.py` and dated through `utils/wgen_calendar.py` (Product B: `label`, `write_chunk_csvs`, `LABEL_MONTHS`, `LABEL_DAYS`).
+**Climate set selection**: `--product historical|A|B` (required, no default; the keys of `utils.paths.CLIMATE_SETS`). Climate and storage curves `_3` also take `LTO` (Historical_Climate_LTO). A few scripts add a choice for non-product output (e.g., `--product validation` on `_1_min_flow_feather.py` / `_2_sjr_rest_req.py`, or a separate `--calibrate` flag on `_5_dnp_evaporation.py`). Module scripts run one set at a time; `utils/check_outputs.py` and the single-series scripts of `postprocessing/calsim_runs` default to both Historical_Unsplit and Product A. WGEN files are read through `utils/wgen.py` and dated through `utils/wgen_calendar.py` (Product B: `label`, `write_chunk_csvs`, `LABEL_MONTHS`, `LABEL_DAYS`).
 
 **Output dirs**: `_gen / "output" / "_N_script_name"`. Delivery of the single series: `utils.paths.delivery_dir(<output root>, product)`, i.e. `_historical_unsplit_validation/` or `_product_a_validation/` (all of them: `utils.paths.delivery_dirs`). Product B final: a `_product_b_final/` folder in the module's output, `output/_product_b_final/` or under a script's folder (`output/_4_postprocess_product_b/_product_b_final/`); `product_b_compilation.py` lists each in `MODULE_CONFIG_B`.
 
@@ -163,10 +165,10 @@ The config names the model (`inflow_model`, an adapter in `adapters/`), its fold
 
 | Script | Purpose | Product |
 |--------|---------|---------|
-| `_1_pp_point_locations.py` | Monthly precip for PP point locations from WGEN | historical, A, B, LTO (`--product`) |
-| `_2_uhh_basin_averages.py` | Basin-average precip/temp/VPD for UHH locations (VPD quantile-mapped from temperature, fit on Historical_Unsplit) | historical, A, B, LTO (`--product`, `--start_date`, `--end_date`, `--validate-outputs`, `--compare-historical-productB`) |
-| `_3_refet_f1_factors.py` | Reference ETo correction factors on the historical weather: grid cell weights of every WBA, subregion and small watershed (step 0), Hargreaves-Samani ETo per cell (5), Spatial CIMIS monthly means at the cells (6), F1 = CIMIS mean / H-S mean per cell and month over 2004-2018 (7), polygon averages over those years (8); outputs under `output/_3_refet_cimis_adj/step0..step8/` | historical, run once (`--step`, `--plots`) |
-| `_4_refet_product_et.py` | Per climate set: H-S ETo with the step 7 F1 table (10), polygon averages and `CS3_RefETo.dss` (11), daily ETo by the CUP+ workbook spline (12), daily WBA precipitation, CalSimHydro _1's series (13), PyCUP crop ET and `CS3_ET.dss` with the legacy CropET terms (14); outputs under `output/_3_refet_cimis_adj/<set>/step10..step14/` and `calsimhydro/output/_2_compile_et/<set>/`; Product B as 10 chunks (`_n01`..`_n10`) | historical, A, B (`--product`, `--step`, `--chunks`, `--workers`, `--plots`) |
+| `_1_pp_point_locations.py` | Monthly precip for PP point locations from WGEN | historical, A, B, LTO (`--product`, `--locations`) |
+| `_2_uhh_basin_averages.py` | Basin-average precip/temp/VPD for UHH locations (VPD quantile-mapped from temperature, fit on Historical_Unsplit); `--validate-outputs` compares a set with CalSim 3 over WY1922-2018 into `<set>/_validation/` | historical, A, B, LTO (`--product`, `--locations`, `--start_date`, `--end_date`, `--validate-outputs --product historical\|A`, `--compare-historical-productB`) |
+| `_3_refet_f1_factors.py` | Reference ETo correction factors on the historical weather: grid cell weights of every WBA, subregion and small watershed (step 0), Hargreaves-Samani ETo per cell (5), Spatial CIMIS monthly means at the cells (6), F1 = CIMIS mean / H-S mean per cell and month over 2004-2018 (7), polygon averages over those years (8); outputs under `output/_3_refet_cimis_adj/step0..step8/` | historical, run once (`--step`, `--workers`, `--plots`) |
+| `_4_refet_product_et.py` | Per climate set: H-S ETo with the step 7 F1 table (10), polygon averages and `CS3_RefETo.dss` (11), daily ETo by the CUP+ workbook spline (12), daily WBA precipitation, CalSimHydro _1's series (13), PyCUP crop ET and `CS3_ET.dss` with the legacy CropET terms (14); outputs under `output/_3_refet_cimis_adj/<set>/step10..step14/` and `calsimhydro/output/_2_compile_et/<set>/`; Product B as 10 chunks (`_n01`..`_n10`) | historical, A, B (`--product`, `--step`, `--chunks`, `--f1-table`, `--workers`, `--plots`) |
 | `refet_cimis_adj.py` | Library of the two programs above (not a script): one implementation of each piece of the method, sections named after the user manual | |
 | `reference/build_8RI_SRBB_gridinfo.py` | Build-time only (needs geopandas): merges Shasta + 7 rim tributary GridInfo components and rasterizes the CT_BENDBRIDGE valley floor (WBA 02/03) from `BASE/CalSim3/calsim3.gpkg` into `CS3_8RI_SRBB_GridInfo.txt`, and writes the valley floor alone as `CS3_I_SRBB_VAL_GridInfo.txt` | n/a |
 | `reference/build_no_gooselake_gridinfo.py` | Build-time only (needs geopandas): `--target {I_SHSTA,SRBB,all}` drops the ~1000 sq mi Goose Lake over-extension outside the authoritative SHSTA / CT_BENDBRIDGE drainage, writing `CS3_I_SHSTA_no_gooselake_GridInfo.txt` and `CS3_8RI_SRBB_no_gooselake_GridInfo.txt` | n/a |
@@ -176,16 +178,16 @@ The config names the model (`inflow_model`, an adapter in `adapters/`), its fold
 | Script | Purpose | Product |
 |--------|---------|---------|
 | `_1_compile_precip.py` | Daily WBA precip from WGEN met files | historical, A & B (`--product`) |
-| `_2b_compile_pan_evap.py` | Gerber pan evaporation per WBA from WGEN temperature | historical, A & B (`--product`) |
-| `_3_postprocess_single.py` | Extract & postprocess CalSimHydro/Rebalance/Rice DSS -> delivery CSVs | historical, A (`--product`, `--sources`, `--skip-compare`, `--skip-validate`) |
-| `_4_postprocess_product_b.py` | Extract Product B DSS (10 chunks) -> per-chunk CSVs | B (`--sources`, `--chunks`, `--compare-a`) |
+| `_2b_compile_pan_evap.py` | Gerber (WBA 02) pan evaporation: H-S ETo at the eight Gerber cells quantile-mapped onto the CS3 pan record, fit on Historical_Unsplit | historical, A & B (`--product`) |
+| `_3_postprocess_single.py` | Extract & postprocess CalSimHydro/Rebalance/Rice DSS -> delivery CSVs; annual differences from the CalSim 3 baseline SVs by Part C (`<set>/baseline/`) | historical, A (`--product`, `--sources`, `--skip-compare`, `--skip-validate`, `--skip-baseline`) |
+| `_4_postprocess_product_b.py` | Extract Product B DSS (10 chunks) -> per-chunk CSVs | B (`--sources`, `--chunks`, `--compare-a`, `--plot`) |
 
 ### mod_hydrology/calsimhydro_ee/
 
 | Script | Purpose | Product |
 |--------|---------|---------|
 | `_1_compile_precip_EE.py` | East Side precip from WGEN grids | historical, A & B (`--product`) |
-| `_2_postprocess_single.py` | Extract & postprocess CSHydroEE DSS -> delivery CSVs | historical, A (`--product`) |
+| `_2_postprocess_single.py` | Extract & postprocess CSHydroEE DSS -> delivery CSVs; annual difference of each SV from the CalSim 3 baseline in TAF | historical, A (`--product`, `--skip-validate`) |
 | `_3_postprocess_product_b.py` | Extract Product B DSS (10 chunks) -> per-chunk CSVs | B (`--chunks`, `--compare-a`, `--plot`) |
 
 ### mod_hydrology/rim_inflow/
@@ -194,14 +196,14 @@ The config names the model (`inflow_model`, an adapter in `adapters/`), its fold
 |--------|---------|---------|
 | `_0_stochastic_inflow_explore.py` | Interactive exploration (30-yr rolling drought scatter) | Analysis |
 | `_0_stochastic_precipitation.py` | Precipitation exploration | Analysis |
-| `_1_build_rim_inflow.py` | The 241 rim-inflow SVs from the model's arc flows (arcs, anchor sums, gap arcs, alias maps) | A, B, historical (`--product`) |
+| `_1_build_rim_inflow.py` | The 241 rim-inflow SVs from the model's arc flows (arcs, anchor sums, alias maps) | A, B, historical (`--product`) |
 
 ### mod_hydrology/water_year_types/
 
 | Script | Purpose | Product |
 |--------|---------|---------|
 | `_1_calc_WYTs.py` | Sac (40-30-30) and SJ (60-20-20) WYT indices | historical, A & B (`--product`) |
-| `_2_compare_wyts.py` | Compare WYT outputs (diagnostic) | Comparison |
+| `_2_compare_wyts.py` | Compare a set's WYT indices and year types with CDEC's over WY1922-2018 | historical, A (`--product`, `--compare-set`, `--compare-cdf`) |
 
 Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 
@@ -212,7 +214,7 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 | `_1_compile_precip_DETAW.py` | Daily precip for DCD stations from WGEN | historical, A & B (`--product`) |
 | `_1b_prepare_dcd_run.py` | Write a set's weather and Sacramento WYT into a DETAW-DCD run folder | historical, A & B (`--product`, `--chunk`, `--run-dir`) |
 | `_1c_build_cs3sv_dss.py` | Island sums + node series of a finished run -> CS3sv_DCD_PRISM_Dtrnd.dss (DSS 6) | any run (`--run-dir`) |
-| `_2_postprocess_single.py` | Extract & postprocess DCD DSS -> delivery CSVs | historical, A (`--product`) |
+| `_2_postprocess_single.py` | Extract & postprocess DCD DSS -> delivery CSVs; annual difference of each SV from the planning study run in TAF | historical, A (`--product`, `--skip-validate`) |
 | `_3_postprocess_product_b.py` | Extract Product B DSS (10 chunks) -> per-chunk CSVs | B (`--chunks`, `--compare-a`, `--plot`) |
 
 ### mod_hydrology/small_watersheds/
@@ -221,8 +223,8 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 |--------|---------|---------|
 | `_1_compile_precip_sws.py` | Monthly precip (in/mo) for SWS from WGEN | historical, A & B (`--product`) |
 | `_1b_check_precip_output.py` | Verify compiled precip outputs (diagnostic) | -- |
-| `_2_postprocess_single.py` | Extract & postprocess SWS DSS -> delivery CSVs | historical, A (`--product`) |
-| `_3_postprocess_product_b.py` | Extract Product B DSS (10 chunks) -> per-chunk CSVs | B (`--chunks`, `--compare-a`) |
+| `_2_postprocess_single.py` | Extract & postprocess SWS DSS -> delivery CSVs; annual difference of each SV from the CalSim 3 baseline in TAF | historical, A (`--product`, `--skip-validate`) |
+| `_3_postprocess_product_b.py` | Extract Product B DSS (10 chunks) -> per-chunk CSVs | B (`--chunks`, `--compare-a`, `--plot`) |
 
 ### mod_hydrology/tulare_gw_terms/
 
@@ -237,16 +239,16 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 | `evaporation.py` | Core Hargreaves-Samani engine (imported by others) | Utility |
 | `_0_extract_reservoir_database.py` | Extract reservoir params from Excel -> JSON | Setup |
 | `_1_excel_to_python_validation.py` | Validate Python vs Excel evap results | Validation |
-| `_2_run_reservoir_evap.py` | Calculate evap for 95 reservoirs + delivery output | historical, A & B (`--product`, `--compare-a`) |
+| `_2_run_reservoir_evap.py` | Calculate evap for 95 reservoirs + delivery output; mean annual evap of each reservoir against the CalSim 3 baseline | historical, A & B (`--product`, `--compare-a`, `--compare-baseline`) |
 
 ### mod_reservoir/storage_curves/
 
 | Script | Purpose | Product |
 |--------|---------|---------|
-| `_1_wyt_index_curves.py` | Storage-level index curves from schedule tables and WYTs | historical, A & B (`--product`) |
+| `_1_wyt_index_curves.py` | Storage-level index curves from schedule tables and WYTs | historical, A & B (`--product`, `--yr-type-map`) |
 | `_2_qmap.py` | Quantile-map Mammoth Pool storage via qmap_pairs.csv | historical, A & B (`--product`) |
 | `_3_oroville_daily_precip.py` | Daily Oroville basin precip from WGEN | historical, A, B, LTO (`--product`, `--compare`) |
-| `_4_oroville_level5.py` | S_OROVLLEVEL5 from the Oroville daily basin precipitation of `_3` (Smax 3,425.2 TAF) | historical, A & B (`--product`) |
+| `_4_oroville_level5.py` | S_OROVLLEVEL5 from the Oroville daily basin precipitation of `_3` (Smax 3,425.2 TAF) | historical, A & B (`--product`, `--chunks`) |
 
 ### mod_other/closure_terms/
 
@@ -265,7 +267,7 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 
 | Script | Purpose | Product |
 |--------|---------|---------|
-| `_1_min_flow_feather.py` | MINFLOWFEATHER via threshold logic on annual Oroville flow | validation, historical, A & B (`--product`) |
+| `_1_min_flow_feather.py` | MINFLOWFEATHER via threshold logic on annual Oroville flow; TS+CDF figure against the baseline for historical and A | validation, historical, A & B (`--product`) |
 | `_2_sjr_rest_req.py` | SJR restoration flow requirements (REST_REQ_NP, REST_REQ_P) from UNIMP_SJ | validation, historical, A & B (`--product`) |
 
 ### mod_other/miscellaneous/
@@ -273,8 +275,8 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 | Script | Purpose | Product |
 |--------|---------|---------|
 | `_0_extract_others.py` | Extract misc SVs from CalSim baseline DSS | Setup |
-| `_1_wyt_monthlyavg.py` | WYT monthly average reconstruction for misc SVs | historical, A & B (`--product`) |
-| `_2_DeltaAccretionForNDOI.py` | Delta accretion: precip x area x coeff (direct calc) | historical, A & B (`--product`) |
+| `_1_wyt_monthlyavg.py` | WYT monthly average reconstruction for misc SVs and the rim-inflow SV I_JBP006 | historical, A & B (`--product`) |
+| `_2_DeltaAccretionForNDOI.py` | Delta accretion: precip x area x coeff (direct calc); TS+CDF figure against the baseline for historical and A | historical, A & B (`--product`) |
 | `_3_hybrid.py` | Hybrid (WYT+QM)/2 for misc terms | historical, A & B (`--product`) |
 | `_4_qmap.py` | Quantile mapping via qmap_pairs.csv for misc SVs | historical, A & B (`--product`) |
 
@@ -286,7 +288,7 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 | `_1_wyt_monthlyavg.py` | WYT monthly average reconstruction for upper watershed SVs | historical, A & B (`--product`) |
 | `_2_qmap.py` | Quantile mapping via qmap_pairs.csv for upper watershed SVs | historical, A & B (`--product`) |
 | `_3_hybrid.py` | Hybrid (WYT+QM)/2 for upper watershed terms | historical, A & B (`--product`) |
-| `_4_pge_wy_allocation.py` | PGE_WY_ALLOCATION_SV: threshold logic on annual Folsom flow | historical, A & B (`--product`) |
+| `_4_pge_wy_allocation.py` | PGE_WY_ALLOCATION_SV: threshold logic on annual Folsom flow; TS+CDF figure against the baseline for historical and A | historical, A & B (`--product`) |
 | `_5_dnp_evaporation.py` | Don Pedro evaporation | historical, A & B (`--product`), `--calibrate` |
 
 ### postprocessing/calsim_runs/

@@ -7,11 +7,11 @@
 Sacramento 40-30-30 and San Joaquin 60-20-20 index classification
 ```
 
-Water year types (WYTs) are computed from rim inflows produced by the quantile mapping module and consumed by several downstream modules including Reservoir Storage Curves, Tulare Groundwater Terms, Upper Watershed, and Other/Miscellaneous variables.
+Water year types (WYTs) are computed from the rim inflows of `mod_hydrology/rim_inflow/` and consumed by several downstream modules including Delta Channel Depletion, Reservoir Storage Curves, Tulare Groundwater Terms, Upper Watershed, and Other/Miscellaneous variables.
 
 ## Methodology
 
-Two independent indices are calculated from the quantile-mapped rim inflows:
+Two independent indices are calculated from the rim inflows:
 
 **Sacramento Valley 40-30-30 Index** aggregates unimpaired flows from four rim watersheds (SRBB, OROV, YUBA, FOLS). The index is computed recursively, where each year's value depends on the prior year:
 
@@ -28,22 +28,24 @@ Each index value maps to one of five WYT classes (Wet (W), Above Normal (AN), Be
 | Sacramento | < 5.4 | < 6.5 | < 7.8 | < 9.2 / >= 9.2 |
 | San Joaquin | < 2.1 | < 2.5 | < 3.1 | < 3.8 / >= 3.8 |
 
-The recursion is seeded with the prior water year's index. Product A begins at WY1972 using CDEC's 1971 values (Sac 10.37, SJ 2.89). For Product B, indices are computed independently for each of the 10 chunks; because every chunk is an independent sequence mapped to a WY1922 start, each is seeded identically from CDEC's 1921 values (Sac 9.20, SJ 3.23), the year preceding WY1922. The script (`_1_calc_WYTs.py`) accepts a `--product {A, B}` flag; a companion `_2_compare_wyts.py` produces the validation figures below.
+The recursion starts from CDEC's index for the water year before the first one computed. Historical_Unsplit and Product A cover every water year of the rim-inflow model run, WY1916-2018, and start from CDEC's WY1915 values. Each of the 10 Product B chunks is labelled from WY1922 and, like its CalSim 3 run, starts from the baseline's WY1921 state, so the recursion of every chunk starts from CDEC's WY1921 values (Sac 9.20, SJ 3.23). `_1_calc_WYTs.py` takes `--product historical|A|B`, and `_2_compare_wyts.py --product historical|A` draws the validation figures below.
 
 ## Results
 
-Product A index values track CDEC historical values for both Sacramento and San Joaquin indices across the 1972--2018 validation period. WYT classification matches CDEC in most years, and diverges in years where the index falls near a threshold boundary.
+`_2_compare_wyts.py --product historical` compares the Historical_Unsplit indices and year types with CDEC's over WY 1922-2018.
 
-The CDF comparison reveals distinct behavior between the two indices. For Sacramento, Product A is noticeably wetter and this wet bias propagates into all 10 Product B stochastic traces: every 100-year chunk CDF sits to the right of the historical CDF. This systematic wet shift originates from the underlying VIC hydrology and WGEN wet bias for the Sacramento hydrologic region (SRBB, OROV, YUBA, FOLS). For San Joaquin, the pattern differs: Product A is somewhat drier than historical, but the dry bias does not persist into Product B. Instead, the 10 stochastic chunk CDFs spread around the historical 100-year CDF, with some chunks wetter and some drier.
+The Sacramento index averages 7.52 MAF against CDEC's 7.89 MAF. Most of the shortfall falls before 1950: the index runs 0.97 MAF below CDEC on average over WY 1922-1949 and 0.13 MAF below over WY 1950-2018. SAC-SMA's volume deficit at Bend Bridge and Shasta falls in the same early years ({doc}`mod-hydrology-rim-inflow`). The year type matches CDEC in 77 of 97 years, 14 of the 28 years before 1950 and 63 of the 69 after. Historical_Unsplit is the drier class in 19 of the 20 mismatches, and 18 of them are one class apart.
+
+The San Joaquin index averages 3.11 MAF against CDEC's 3.19 MAF, 0.19 MAF higher than CDEC over WY 1922-1949 and 0.19 MAF lower over WY 1950-2018. Its year type matches in 78 of 97 years. Each of the 19 mismatches is one class apart, 14 drier and 5 wetter.
 
 ::::{tab-set}
-:::{tab-item} Product A Validation
-![WYT Index Time Series: Product A vs Historical](figures/s3-inputs_wyt-index-comparison.png)
-*Sacramento 40-30-30 (top) and San Joaquin 60-20-20 (bottom) index values for Product A (orange) vs CDEC historical (blue). Dashed lines mark WYT class thresholds (C, D, BN, AN). Divergences in WYT occur near threshold boundaries where small index differences can shift classification by one category.*
+:::{tab-item} Index time series
+![WYT index time series of Historical_Unsplit and CDEC](figures/water-year-types_index-comparison.png)
+*Sacramento 40-30-30 (top) and San Joaquin 60-20-20 (bottom) indices of Historical_Unsplit (orange) and CDEC (blue), WY 1922-2018. Dashed lines mark the class thresholds. The figure labels Historical_Unsplit "Product A (non-det)".*
 :::
-:::{tab-item} CDF Comparison
-![WYT Index CDF: Historical vs Product A vs Product B](figures/s3-input_wyt-index-cdf-comparison.png)
-*Cumulative distribution of index values for Sacramento (left) and San Joaquin (right). Historical CDEC (blue), Product A (orange), and Product B 100-year chunks (gray).*
+:::{tab-item} CDF comparison
+![WYT index CDF of CDEC, Historical_Unsplit and Product B](figures/water-year-types_index-cdf.png)
+*Cumulative distribution of the Sacramento (left) and San Joaquin (right) indices: CDEC over WY 1922-2021 (blue), Historical_Unsplit over WY 1922-2018 (orange) and the 10 Product B chunks (gray). The chunk means of the Sacramento index range from 7.73 to 8.91 MAF against CDEC's 7.86 MAF, and those of the San Joaquin index from 2.83 to 3.27 MAF against 3.18 MAF.*
 :::
 ::::
 

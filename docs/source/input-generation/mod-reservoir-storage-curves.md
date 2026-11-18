@@ -12,13 +12,14 @@ Reservoir storage curves define operational "level" targets, flood control
 reservation space, top of conservation, and minimum pool thresholds for
 major California reservoirs in CalSim 3.
 
+The validation below compares the Historical_Unsplit series with the CalSim 3 baseline SVs (DCR 2023) over WY 1922-2018. `_1_wyt_index_curves.py`, `_2_qmap.py` and `_4_oroville_level5.py` draw the figures with `--product historical`, and the figures label Historical_Unsplit "Product A (non-det)".
+
 Seven series are reconstructed and grouped by how they are generated:
 
 1. **Quantile Mapping**: reconstructs the target series from a strongly
    correlated hydrologic basis series by mapping between their monthly
-   empirical distributions; trained on 1921-1971 and applied on 1972-2018
-   for validation, then trained on the full historical record and applied
-   to the Product B stochastic sequences; used for Mammoth Pool storage
+   empirical distributions, fitted once on WY 1950-2018 and applied to
+   every set; used for Mammoth Pool storage
    (`MAMMOTH_STORAGE`) with Millerton inflow as the basis
 2. **Wetness Index Rule Curve**: implements the USACE flood
    control rule curve for Lake Oroville, in which daily Feather River
@@ -54,29 +55,26 @@ between 0 and 123 TAF. The procedure follows the same quantile mapping
 implementation used elsewhere in the pipeline
 (`utils/quantile_mapping.py`), stratified by month to preserve seasonal
 distributions.
-Training uses WY 1921-1971 from the DCR 2023 CalSim 3 historical
-baseline (`CalSim3/__calsim_sv_default__.dss`); validation applies the
-trained relationship to the Product A reconstruction of Millerton inflow
-over WY 1972-2018.
+The map is a pass fit (`utils/qmap_fit.py`): fitted from CalSim 3's
+Millerton inflow to CalSim 3's Mammoth Pool storage over WY 1950-2018
+(`CalSim3/__calsim_sv_default__.dss`) and applied to the rim-inflow
+model's Millerton inflow of each set.
 
 #### Validation
 
-Validation achieved $R^2 = 0.78$, with the Product A series following the
-timing and magnitude of the historical CalSim 3 input across its seasonal
-range, from roughly 10-30 TAF in the drawdown months to peaks of
-120-124 TAF during the spring-summer refill, although some mid to high
-storage values are underestimated. Misalignments concentrate in two
-contexts: minimum storage values during September through February, and
-the 2012-2015 drought, when the historical input maintains storage
-consistently higher than Product A. The drought departure
-likely reflects maintenance or operational constraints in actual
-operations.
+The Historical_Unsplit series reaches $R^2 = 0.82$ (NSE = 0.82,
+PBIAS = -1.8%) and follows the seasonal cycle of the baseline: its May
+and June means are 101.3 and 108.7 TAF against the baseline's 103.9 and
+110.1 TAF. The largest departure is the 2012-2015 drought. Over
+WY 2012-2015 the baseline averages 44.9 TAF and reaches 121.2 TAF, while
+Historical_Unsplit averages 34.5 TAF and peaks at 87.0 TAF.
 
-![Mammoth Pool QM Validation](figures/s3-inputs_storage-mammoth-qm-validation.png)
+![Mammoth Pool QM Validation](figures/storage-curves_mammoth-storage.png)
 
-*Mammoth Pool storage quantile mapping validation, WY 1972-2018:
-the Product A series compared against the historical CalSim 3 input
-($R^2 = 0.78$).*
+*Mammoth Pool storage (MAMMOTH_STORAGE), WY 1922-2018: the
+Historical_Unsplit series quantile-mapped from the rim-inflow model's
+Millerton inflow against the CalSim 3 baseline, as monthly time series and non-exceedance
+CDF ($R^2 = 0.82$).*
 
 ---
 
@@ -192,25 +190,21 @@ where $b$ is the refill rate of 10 TAF per day. For synthetic sequences, the sam
 
 #### Validation
 
-Validation against the historical CalSim 3 input over WY 1972-2018 shows
-that the wetness index approach closely reproduces the timing, magnitude,
-and distribution of the historical series, with $R^2 = 0.98$, NSE = 0.98,
-and negligible bias (PBIAS = -0.2%). The reconstruction captures the
-seasonal drawdown from the sedimentation corrected maximum of
-approximately 3,425 TAF to winter flood control levels of roughly
-2,700-3,050 TAF, as well as the spring refill.
+On the Historical_Unsplit precipitation the wetness index reproduces the
+baseline with $R^2 = 0.98$ and NSE = 0.98, and the mean differs by less
+than 0.05% (PBIAS = -0.0%). Both series draw down from the
+sedimentation-corrected maximum of 3,425.2 TAF to November-February levels
+between 2,687 and 3,057 TAF, and refill in the spring.
 
-Remaining differences occur mainly in months when the rule curve
-transitions between conservation storage and flood control drawdown.
-They arise because the reconstruction estimates the required flood
-reservation from wetness derived from Product A precipitation
-over the Feather River basin rather than reproducing the historical
-CalSim 3 input.
+The two series differ by more than 0.5 TAF in 480 of the 1,164 months,
+all between September and April, by a median of 17.1 TAF. In those months
+the wetness of the Historical_Unsplit basin precipitation sets a different
+flood reservation than the baseline carries.
 
-![Oroville Level 5 Validation](figures/s3-inputs_storage-orovl-level5-validation.png)
+![Oroville Level 5 Validation](figures/storage-curves_orovl-level5.png)
 
-*Oroville Level 5 storage target validation, WY 1972-2018: the Product A
-reconstruction compared against the DCR 2023 CalSim 3 input, shown as
+*Oroville Level 5 storage target (S_OROVLLEVEL5), WY 1922-2018: the
+Historical_Unsplit reconstruction against the CalSim 3 baseline, as
 monthly time series and non-exceedance CDF ($R^2 = 0.98$).*
 
 ---
@@ -234,22 +228,22 @@ Because the synthetic series begins in October, the initial October-December per
 
 #### Validation
 
-The reconstruction was evaluated with two comparisons that separate reproduction of the target assignment logic from the effects of substituting the Product A hydrology.
+Two comparisons separate the target assignment logic from the year types it is given.
 
-The first comparison drives the target assignment with the historical Sacramento Valley WYT classification, so remaining differences reflect the fixed target mapping alone. Over WY 1972-2018, Trinity Level 2 and Trinity Level 3 match the DCR 2023 CalSim 3 inputs exactly ($R^2 = 1.00$), and Folsom Level 2 is nearly identical ($R^2 = 0.99$), with only a few isolated departures where the benchmark input briefly differs from the fixed WYT target. Shasta Level 2 achieves $R^2 = 0.61$, with clustered disagreement periods, most notably in 1995 and during 2009-2015, visible as extended departures from the DCR 2023 CalSim 3 input in the Shasta Level 2 figure below. These departures appear to reflect operational adjustments outside the WYT target mapping: during 2009-2016, Shasta operations were influenced by drought conditions and Sacramento River temperature management requirements, including cold water pool and carryover storage considerations (USBR and DWR, 2014; SRTTG, 2016). The current synthetic workflow does not attempt to recreate those operational judgments.
+The first drives the target assignment with CalSim 3's own Sacramento Valley year types, so the remaining differences come from the fixed target mapping alone (`storage_curves_actual_vs_reconstructed.csv`). Over WY 1922-2018, Trinity Level 2 and Trinity Level 3 match the DCR 2023 CalSim 3 inputs exactly ($R^2 = 1.00$). Folsom Level 2 reaches $R^2 = 0.99$; the baseline leaves its fixed target in 7 months of WY 1951, 1982, 1984 and 1997. Shasta Level 2 reaches $R^2 = 0.75$, and all of its departures fall in WY 1995-1996 and WY 2010-2016, visible in the Shasta Level 2 figure below. These departures appear to reflect operational adjustments outside the WYT target mapping: during WY 2010-2016, Shasta operations were influenced by drought conditions and Sacramento River temperature management requirements, including cold water pool and carryover storage considerations (USBR and DWR, 2014; SRTTG, 2016). The synthetic workflow does not recreate those operational judgments.
 
-The second comparison drives the target assignment with the Product A WYT classification, computed from the Product A rim inflows as described in [Water Year Types](mod-hydrology-water-year-types.md). Differences relative to the benchmark now additionally include years where the Product A classification departs from the historical classification: 14 of the 47 years in WY 1972-2018 classify differently, and in the years where the two classes carry different storage targets the Product A series steps to a different level than the benchmark. This lowers the scores to $R^2 = 0.69$ for Folsom Level 2 and $R^2 = 0.35$ for Shasta Level 2. The figures below show this second, Product A comparison.
+The second drives the target assignment with the Historical_Unsplit year types, computed from its rim inflows as described in [Water Year Types](mod-hydrology-water-year-types.md). Of the 97 water years, 20 classify differently from CalSim 3's Sacramento Valley year types, 13 of them into a class with another Shasta Level 2 target and 8 into a class with another Folsom Level 2 target. In those years the Historical_Unsplit series steps to a different level than the baseline, which brings the scores to $R^2 = 0.70$ for Folsom Level 2, 0.58 for Shasta Level 2, 0.79 for Trinity Level 2 and 0.85 for Trinity Level 3. The figures below show this second comparison.
 
 ::::{tab-set}
 :::{tab-item} Folsom Level 2
-![Folsom Level 2 Validation](figures/s3-inputs_storage-folsm-level2-validation.png)
+![Folsom Level 2 Validation](figures/storage-curves_folsm-level2.png)
 
-*Folsom Level 2 (minimum pool) Product A validation, WY 1972-2018 ($R^2 = 0.69$, NSE = 0.64, PBIAS = 1.3%). Both series alternate between the 300 and 350 TAF targets; departures mainly reflect years where the Product A WYT classification differs from the historical classification.*
+*Folsom Level 2 (minimum pool) on the Historical_Unsplit year types, WY 1922-2018 ($R^2 = 0.70$, NSE = 0.65, PBIAS = -0.9%). Both series alternate between the 300 and 350 TAF targets; departures mainly reflect years whose Historical_Unsplit year type differs from CalSim 3's.*
 :::
 :::{tab-item} Shasta Level 2
-![Shasta Level 2 Validation](figures/s3-inputs_storage-shsta-level2-validation.png)
+![Shasta Level 2 Validation](figures/storage-curves_shsta-level2.png)
 
-*Shasta Level 2 Product A validation, WY 1972-2018 ($R^2 = 0.35$, NSE = 0.21, PBIAS = 9.4%). Departures reflect WYT classification differences and operational exceptions in the benchmark input, especially 1995 and 2009-2015, when drought operations, carryover storage, and Sacramento River temperature management overrode the WYT targets.*
+*Shasta Level 2 on the Historical_Unsplit year types, WY 1922-2018 ($R^2 = 0.58$, NSE = 0.46, PBIAS = -3.2%). Departures reflect year type differences and the operational exceptions in the baseline of WY 1995-1996 and WY 2010-2016.*
 :::
 ::::
 
@@ -271,13 +265,13 @@ The monthly schedule series and their fixed monthly storage values (TAF) are:
 
 #### Validation
 
-Don Pedro Level 4 achieves $R^2 = 0.79$ (NSE = 0.78, PBIAS = 0.2%) against the DCR 2023 CalSim 3 input over WY 1972-2018. Because the series is a fixed repeating 12-month schedule, the Product A series is identical to this reconstruction. The mismatches are confined to a few short periods when the historical input temporarily drops below the schedule, reaching approximately 1,270 TAF at its lowest; these are the same departures that motivated regenerating the series from the standard schedule rather than using the DCR 2023 CalSim 3 input directly.
+Don Pedro Level 4 reaches $R^2 = 0.88$ (NSE = 0.87, PBIAS = 0.2%) against the DCR 2023 CalSim 3 input over WY 1922-2018. The schedule does not depend on the climate, so every set carries the same series. The baseline departs from the schedule by more than 0.5 TAF in 91 of the 1,164 months. In 39 of them, all in May, it stays below the schedule's 2,002 TAF, and in March-May 1983 it falls as low as 1,264 TAF; in July and August of 1999-2003 it holds 2,030 TAF, above the schedule's 1,910 and 1,790 TAF. These departures are why the series is regenerated from the standard schedule rather than taken from the DCR 2023 CalSim 3 input.
 
 ::::{tab-set}
 :::{tab-item} Don Pedro Level 4
-![Don Pedro Level 4 Validation](figures/s3-inputs_storage-pedro-level4-validation.png)
+![Don Pedro Level 4 Validation](figures/storage-curves_pedro-level4.png)
 
-*Don Pedro Level 4 (S_PEDROLEVEL4) reconstruction, WY 1972-2018: the fixed 12-month schedule (approximately 1,660-2,030 TAF) against the historical CalSim 3 input ($R^2 = 0.79$).*
+*Don Pedro Level 4 (S_PEDROLEVEL4), WY 1922-2018: the fixed 12-month schedule (1,660-2,030 TAF) against the CalSim 3 baseline ($R^2 = 0.88$).*
 :::
 ::::
 

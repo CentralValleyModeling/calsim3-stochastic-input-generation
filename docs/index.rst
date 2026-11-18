@@ -14,13 +14,14 @@ CalSim Synthetic Hydroclimate
    source/results_product_a
    source/results_product_b
    source/summary
+   source/changelog
 
 .. toctree::
    :maxdepth: 3
    :caption: Input Generation
 
    source/input-generation/overview
-   source/input-generation/mod-forcing-vic
+   source/input-generation/mod-forcing-inflows
    source/input-generation/mod-forcing-climate
    source/input-generation/mod-hydrology-rim-inflow
    source/input-generation/mod-hydrology-calsimhydro

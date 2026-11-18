@@ -24,19 +24,24 @@ Inputs
   (utils.paths.get_rim_inflow_outputs)
 - Product B: FOLSM_INFLOW_qmo_n01.csv ... _n10.csv (qmap_postAdj;
   utils.paths.get_rim_inflow_outputs)
+- <base>/CalSim3/__calsim_sv_default__.dss: PGE_WY_ALLOCATION_SV/RATIO, the baseline of the
+  Historical_Unsplit and Product A figures
 
 Outputs
 -------
 Under <generated>/mod_other/upper_watershed/output/:
 - _historical_unsplit_validation/_pge_wy_allocation_historicalUnsplit_1922_2018.csv
 - _product_a_validation/_pge_wy_allocation_productA_1922_2018.csv
+- _4_pge_wy_allocation/<historical_unsplit|product_a>/PGE_WY_ALLOCATION_SV.png: TS+CDF vs the
+  baseline, WY1922-2018
 - _product_b_final/_pge_wy_allocation_productB_n01.csv ... _n10.csv
 
 Delivery and chunk CSVs: Part B, Part C, Year, Month, Value.
 
 Dependencies
 ------------
-utils.paths, utils.csv_io, utils.wgen_calendar
+utils.paths, utils.csv_io, utils.dss_io, utils.validation_plots, utils.wgen_calendar; pydsstools,
+matplotlib
 
 Usage
 -----
@@ -55,9 +60,12 @@ import pandas as pd
 
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from utils import dss_io
 from utils.csv_io import write_delivery_csv
+from utils.validation_plots import Series, plot_ts_cdf
 from utils.wgen_calendar import LABEL_MONTHS, N_CHUNKS, water_year, write_chunk_csvs, wy_months
-from utils.paths import DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_module_generated_dir, get_rim_inflow_outputs
+from utils.paths import (DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir,
+                         get_rim_inflow_outputs)
 
 # ------------------------------------------------------------------------------
 # Configuration
@@ -77,6 +85,8 @@ RIM_INFLOW_PRODUCT_B_DIR = get_rim_inflow_outputs("B")["dir"]
 # Output directories
 _GEN_DIR = get_module_generated_dir("mod_other/upper_watershed")
 OUTPUT_B_DIR = _GEN_DIR / "output" / "_product_b_final"
+FIGURE_DIR = _GEN_DIR / "output" / "_4_pge_wy_allocation"
+DSS_FILE = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
 
 
 # ------------------------------------------------------------------------------
@@ -182,8 +192,33 @@ def run_single(config: dict, product: str) -> Path:
     out_path = write_delivery_csv(df_out, delivery_dir(_GEN_DIR / "output", product),
                                   "_pge_wy_allocation", product)
     print(f"  Wrote: {out_path.name} ({len(df_out)} rows)")
+    print(f"  Wrote: {plot_single_validation(df_out, product)}")
 
     return out_path
+
+
+def plot_single_validation(df_out: pd.DataFrame, product: str) -> Path:
+    """Draw the set's monthly ratio against the baseline's over utils.paths.DELIVERY_WY
+    (utils.validation_plots.plot_ts_cdf) in <FIGURE_DIR>/<slug>/PGE_WY_ALLOCATION_SV.png."""
+    key = ("PGE_WY_ALLOCATION_SV", "RATIO")
+    dates = (pd.to_datetime(dict(year=df_out["Year"], month=df_out["Month"], day=1))
+             + pd.offsets.MonthEnd(0))
+    with dss_io.open_dss(DSS_FILE) as dss:
+        base = dss_io.read_monthly_series(dss, {key}, dates.min(), dates.max())
+    if key not in base:
+        raise KeyError(f"{'/'.join(key)} not found in {DSS_FILE}")
+    out = FIGURE_DIR / CLIMATE_SETS[product]["slug"] / f"{key[0]}.png"
+    plot_ts_cdf(
+        series=[
+            Series("Historical", dates, base[key].reindex(dates).to_numpy(dtype=float)),
+            Series(CLIMATE_SETS[product]["label"], dates, df_out["Value"].to_numpy(dtype=float)),
+        ],
+        title=key[0],
+        unit="Ratio",
+        compute_metrics_from=0,
+        out_path=out,
+    )
+    return out
 
 
 # ------------------------------------------------------------------------------

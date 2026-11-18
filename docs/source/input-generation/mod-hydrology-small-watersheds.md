@@ -12,13 +12,22 @@ The Small Watersheds module generates groundwater recharge estimates for 210 sma
 
 ## Methodology
 
-The Small Watersheds executable operates similarly to CalSimHydro water budget calculation. However, the module takes ET as a repeating 12-month seasonal pattern without interannual variation, meaning precipitation drives all year-to-year variability in results. Precipitation comes directly from WGEN data without bias correction or post-processing. The fixed ET pattern means results that differ from the CalSim historical baseline are purely precipitation-driven.
+The Small Watersheds executable operates similarly to CalSimHydro water budget calculation. However, the module takes ET as a repeating 12-month seasonal pattern without interannual variation, meaning precipitation drives all year-to-year variability in results. Precipitation comes directly from WGEN data without bias correction or post-processing. With ET fixed, precipitation is the only input in which a set's run differs from the run on CalSim historical inputs.
 
-The model reads precipitation from a CSV with 1,602 columns representing spatial grid cells across the small watershed domains, where each column corresponds to a specific latitude-longitude precipitation point compiled from WGEN output. The precipitation compilation script aggregates WGEN precipitation data into a wide-format CSV that the executable consumes directly.
+`_1_compile_precip_sws.py` computes the monthly precipitation of each watershed from its grid cells, weighted by their area inside the watershed, and writes it into the model's `CVprecip` input file.
 
 ## Results
 
-The analysis showed maximum differences ranging from -4 to +2 TAF/yr in absolute terms. Percentage differences ranged widely, from approximately -100% to +300%, though this reflects the small baseline values for many watersheds. The median absolute difference was less than 1 TAF/yr, with a median percentage difference of -13.5%. The scatter plot shows that smaller watersheds with lower baseline flow volumes have proportionally larger percentage differences, while larger watersheds cluster near the median. This behavior is expected since small absolute changes produce large percentage changes when the baseline is small. The differences across all watersheds are driven primarily by lower WGEN precipitation compared to the historical baseline. There is no VIC-derived ET bias to offset or amplify the precipitation signal, unlike CalSimHydro where ET and precipitation changes interact.
+`_2_postprocess_single.py --product historical --skip-validate` compares the 210 groundwater inflow SVs of the Historical_Unsplit run with the CalSim 3 baseline SVs over WY 1922-2018. The run on CalSim historical inputs is part of the comparison too: it gives 330.0 TAF/yr in total, 7.0% above the baseline's 308.3 TAF/yr.
 
-![Small Watersheds Distribution](figures/s3-inputs_small-watersheds-distribution.png)
-*Percent difference (Precip vs Historical) plotted against historical groundwater recharge magnitude (TAF/yr) for all 210 small watersheds. Red dashed line marks the median at -13.5%. Larger watersheds (>10 TAF/yr) cluster tightly near the median; smaller watersheds scatter widely from -100% to +300%, where near-zero baseline values amplify even modest absolute differences.*
+The Historical_Unsplit run gives 295.7 TAF/yr, 4.1% below the baseline and 10.4% below the run on CalSim historical inputs. Of the 118 SVs with a baseline volume, 78 fall, 34 rise and 6 do not change, with a median change of -7.3%; the other 92 are zero in the baseline and sum to 0.1 TAF/yr in the Historical_Unsplit run. Differences run from -1.58 to +2.08 TAF/yr per SV.
+
+Percentages spread most where volumes are small. The seven SVs above 10 TAF/yr carry 163.3 TAF/yr of the baseline and change by -9.0% to +4.6%, 5.3 TAF/yr less in all. The 67 SVs below 1 TAF/yr range from -91.5% to +225%.
+
+```{image} figures/small-watersheds_annual-difference-by-sv.png
+:alt: Difference of the Small Watersheds SVs from the CalSim 3 baseline against the baseline volume
+:width: 100%
+:align: center
+```
+
+_Difference in mean annual volume of each Small Watersheds SV from the CalSim 3 baseline, WY 1922-2018, in TAF/yr (left) and percent (right), against the baseline volume on a log scale. The dashed line marks the median percent difference of the 118 SVs with a baseline volume. The figure labels Historical_Unsplit "Product A (non-det)"._

@@ -20,79 +20,79 @@ This approach does not attempt to simulate Tulare Basin groundwater conditions. 
 
 ## Results
 
-Reconstruction quality is assessed over the WY 1972-2018 validation period. Although Product A spans the full historical period (WY 1915-2018), this window keeps the evaluation consistent with the quantile-mapped terms (see {doc}`Methods </source/methods>` for Product A). For both groundwater pumping and deep percolation, all seven terms are shown below; in each figure the left panel compares the reconstructed Product A series with the historical CalSim 3 State Variable (SV) inputs from the DCR 2023 baseline, and the right compares their non-exceedance distributions.
+`_1_wyt_monthlyavg.py --product historical` applies the monthly averages to the San Joaquin year types of Historical_Unsplit and compares the 14 terms with the CalSim 3 baseline SVs over WY 1922-2018. Each figure sets the two monthly series side by side (left) and their non-exceedance distributions (right), and labels Historical_Unsplit "Product A (non-det)".
+
+Historical_Unsplit's San Joaquin year type differs from CalSim 3's in 19 of the 97 years ({doc}`mod-hydrology-water-year-types`), and the scores hardly depend on it. The same averages applied to CalSim 3's own year types give an NSE within 0.02 of each value below (`monthly_avg_historical/tulare_gw_terms_actual_vs_reconstructed.csv`), so the averaging, more than the year types, limits the fit.
 
 ### Groundwater pumping terms
 
-Groundwater pumping variables show acceptable to strong NSE values. The highest agreement terms fit well and reproduce realistic seasonal patterns. The lowest agreement pumping term (`GP_GWR19`) remains acceptable (NSE = 0.76) but compresses the range of peak values relative to historical, reflecting the averaging effect of the WYT methodology rather than continuous predictors.
+NSE ranges from 0.71 at `GP_GWR19` to 0.96 at `GP_GWR15`, and PBIAS from +0.3% to +1.3%. The averages flatten the peaks: the highest month of `GP_GWR19` is 117.0 TAF against the baseline's 173.5 TAF.
 
 ::::{tab-set}
 :::{tab-item} GP_GWR15
-![GP_GWR15 groundwater pumping reconstruction](figures/s3-inputs_tulare-gw-gp-gwr15.png)
-*`GP_GWR15` groundwater pumping reconstruction (WY 1972-2018), the GP term with the highest agreement. NSE = 0.96, PBIAS = 1.1%; Product A (orange) vs historical (blue).*
+![GP_GWR15 groundwater pumping](figures/tulare-gw_gp-gwr15.png)
+*`GP_GWR15` groundwater pumping, WY 1922-2018, the pumping term with the highest agreement. NSE = 0.96, PBIAS = 0.6%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} GP_GWR16
-![GP_GWR16 groundwater pumping reconstruction](figures/s3-inputs_tulare-gw-gp-gwr16.png)
-*`GP_GWR16` groundwater pumping reconstruction (WY 1972-2018). NSE = 0.80, PBIAS = 2.8%; Product A (orange) vs historical (blue).*
+![GP_GWR16 groundwater pumping](figures/tulare-gw_gp-gwr16.png)
+*`GP_GWR16` groundwater pumping, WY 1922-2018. NSE = 0.79, PBIAS = 0.9%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} GP_GWR17
-![GP_GWR17 groundwater pumping reconstruction](figures/s3-inputs_tulare-gw-gp-gwr17.png)
-*`GP_GWR17` groundwater pumping reconstruction (WY 1972-2018). NSE = 0.87, PBIAS = 2.6%; Product A (orange) vs historical (blue).*
+![GP_GWR17 groundwater pumping](figures/tulare-gw_gp-gwr17.png)
+*`GP_GWR17` groundwater pumping, WY 1922-2018. NSE = 0.87, PBIAS = 1.3%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} GP_GWR18
-![GP_GWR18 groundwater pumping reconstruction](figures/s3-inputs_tulare-gw-gp-gwr18.png)
-*`GP_GWR18` groundwater pumping reconstruction (WY 1972-2018). NSE = 0.93, PBIAS = 2.0%; Product A (orange) vs historical (blue).*
+![GP_GWR18 groundwater pumping](figures/tulare-gw_gp-gwr18.png)
+*`GP_GWR18` groundwater pumping, WY 1922-2018. NSE = 0.94, PBIAS = 0.7%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} GP_GWR19
-![GP_GWR19 groundwater pumping reconstruction](figures/s3-inputs_tulare-gw-gp-gwr19.png)
-*`GP_GWR19` groundwater pumping reconstruction (WY 1972-2018), the GP term with the lowest agreement. NSE = 0.76, PBIAS = 4.0%; Product A (orange) vs historical (blue).*
+![GP_GWR19 groundwater pumping](figures/tulare-gw_gp-gwr19.png)
+*`GP_GWR19` groundwater pumping, WY 1922-2018, the pumping term with the lowest agreement. NSE = 0.71, PBIAS = 0.8%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} GP_GWR20
-![GP_GWR20 groundwater pumping reconstruction](figures/s3-inputs_tulare-gw-gp-gwr20.png)
-*`GP_GWR20` groundwater pumping reconstruction (WY 1972-2018). NSE = 0.88, PBIAS = 4.3%; Product A (orange) vs historical (blue).*
+![GP_GWR20 groundwater pumping](figures/tulare-gw_gp-gwr20.png)
+*`GP_GWR20` groundwater pumping, WY 1922-2018. NSE = 0.87, PBIAS = 0.3%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} GP_GWR21
-![GP_GWR21 groundwater pumping reconstruction](figures/s3-inputs_tulare-gw-gp-gwr21.png)
-*`GP_GWR21` groundwater pumping reconstruction (WY 1972-2018). NSE = 0.90, PBIAS = 4.0%; Product A (orange) vs historical (blue).*
+![GP_GWR21 groundwater pumping](figures/tulare-gw_gp-gwr21.png)
+*`GP_GWR21` groundwater pumping, WY 1922-2018. NSE = 0.91, PBIAS = 0.4%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 ::::
 
 ### Deep percolation terms
 
-Deep percolation variables show lower NSE values and capture less variability than groundwater pumping. Even `DP_GWR17`, the DP term with the highest agreement, reaches only NSE = 0.62, and the lowest term (`DP_GWR21`) falls to NSE = 0.38. A pattern of underestimation appears across most deep percolation Product A values, consistent with the predominantly negative PBIAS values reported in the figures (`DP_GWR19` is the exception, at +1.8%).
+Deep percolation follows its year types less closely than pumping does. NSE ranges from 0.32 at `DP_GWR21` to 0.63 at `DP_GWR17`, and every term runs slightly low, with PBIAS from -0.4% to -1.0%. The averages miss the peaks and lift the lows: `DP_GWR18` peaks at 228.0 TAF in a month against the baseline's 531.6 TAF, and `DP_GWR21` never falls below 38.8 TAF, where the baseline reaches 26.0 TAF.
 
 ::::{tab-set}
 :::{tab-item} DP_GWR15
-![DP_GWR15 deep percolation reconstruction](figures/s3-inputs_tulare-gw-dp-gwr15.png)
-*`DP_GWR15` deep percolation reconstruction (WY 1972-2018). NSE = 0.54, PBIAS = -1.7%; Product A (orange) vs historical (blue).*
+![DP_GWR15 deep percolation](figures/tulare-gw_dp-gwr15.png)
+*`DP_GWR15` deep percolation, WY 1922-2018. NSE = 0.59, PBIAS = -0.8%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} DP_GWR16
-![DP_GWR16 deep percolation reconstruction](figures/s3-inputs_tulare-gw-dp-gwr16.png)
-*`DP_GWR16` deep percolation reconstruction (WY 1972-2018). NSE = 0.46, PBIAS = -2.4%; Product A (orange) vs historical (blue).*
+![DP_GWR16 deep percolation](figures/tulare-gw_dp-gwr16.png)
+*`DP_GWR16` deep percolation, WY 1922-2018. NSE = 0.52, PBIAS = -0.4%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} DP_GWR17
-![DP_GWR17 deep percolation reconstruction](figures/s3-inputs_tulare-gw-dp-gwr17.png)
-*`DP_GWR17` deep percolation reconstruction (WY 1972-2018), the DP term with the highest agreement. NSE = 0.62, PBIAS = -2.1%; Product A (orange) vs historical (blue).*
+![DP_GWR17 deep percolation](figures/tulare-gw_dp-gwr17.png)
+*`DP_GWR17` deep percolation, WY 1922-2018, the deep percolation term with the highest agreement. NSE = 0.63, PBIAS = -0.8%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} DP_GWR18
-![DP_GWR18 deep percolation reconstruction](figures/s3-inputs_tulare-gw-dp-gwr18.png)
-*`DP_GWR18` deep percolation reconstruction (WY 1972-2018). NSE = 0.54, PBIAS = -3.1%; Product A (orange) vs historical (blue).*
+![DP_GWR18 deep percolation](figures/tulare-gw_dp-gwr18.png)
+*`DP_GWR18` deep percolation, WY 1922-2018. NSE = 0.61, PBIAS = -1.0%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} DP_GWR19
-![DP_GWR19 deep percolation reconstruction](figures/s3-inputs_tulare-gw-dp-gwr19.png)
-*`DP_GWR19` deep percolation reconstruction (WY 1972-2018). NSE = 0.40, PBIAS = 1.8%; Product A (orange) vs historical (blue).*
+![DP_GWR19 deep percolation](figures/tulare-gw_dp-gwr19.png)
+*`DP_GWR19` deep percolation, WY 1922-2018. NSE = 0.46, PBIAS = -0.4%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} DP_GWR20
-![DP_GWR20 deep percolation reconstruction](figures/s3-inputs_tulare-gw-dp-gwr20.png)
-*`DP_GWR20` deep percolation reconstruction (WY 1972-2018). NSE = 0.48, PBIAS = -6.3%; Product A (orange) vs historical (blue).*
+![DP_GWR20 deep percolation](figures/tulare-gw_dp-gwr20.png)
+*`DP_GWR20` deep percolation, WY 1922-2018. NSE = 0.43, PBIAS = -0.8%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 :::{tab-item} DP_GWR21
-![DP_GWR21 deep percolation reconstruction](figures/s3-inputs_tulare-gw-dp-gwr21.png)
-*`DP_GWR21` deep percolation reconstruction (WY 1972-2018), the term with the lowest agreement overall. NSE = 0.38, PBIAS = -5.7%; Product A (orange) vs historical (blue).*
+![DP_GWR21 deep percolation](figures/tulare-gw_dp-gwr21.png)
+*`DP_GWR21` deep percolation, WY 1922-2018, the term with the lowest agreement. NSE = 0.32, PBIAS = -0.7%; Historical_Unsplit (red) against the CalSim 3 baseline (blue).*
 :::
 ::::
-
-Groundwater pumping terms reproduce historical seasonal patterns well, while deep percolation terms capture less variability and tend to underestimate.
 
 ## References
 

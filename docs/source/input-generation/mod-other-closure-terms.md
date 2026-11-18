@@ -10,7 +10,7 @@ Water balance closure adjustments
 
 Closure terms are monthly stream-inflow adjustments derived from historical reach water balances. They reconcile calculated water-balance components with observed flows at control gauges and are used in CalSim 3 primarily to correct errors in exogenous rim inflows and valley-floor surface runoff (DCR 2023 CalSim 3 Hydrology Report). Because they are calculated directly from historical flow-balance data rather than from a governing physical model, this project can only transfer historical associations between synthetic and historical periods.
 
-For the DCR 2023-based inventory screened for this project, 26 closure-term inputs were identified: five are zero throughout the historical period and require no generation, eight San Joaquin Valley terms use repeating monthly patterns, and 13 have nonrepeating historical sequences. The WGEN date-weighted method is applied to these 13 Product B terms.
+For the DCR 2023-based inventory screened for this project, 26 closure-term inputs were identified: five are zero throughout the historical period and require no generation, eight San Joaquin Valley terms use repeating monthly patterns, and 13 have nonrepeating historical sequences. `_1_ct_calculation.py` builds these 13 terms for Product B by the WGEN date-weighted method. No module writes closure terms for Historical_Unsplit or Product A, so their compiled DSS files keep the CalSim 3 baseline values; the Historical_Unsplit compile matches the baseline in all 26 closure terms over WY 1922-2018.
 
 ## Methodology
 
@@ -121,10 +121,10 @@ Since there are no reference series against which the stochastic closure terms c
 ![Coverage Ratio in 4-Year Blocks](figures/s3-inputs_closure-terms-4yr-coverage.png)
 *Coverage ratio distribution for dominant 4-year blocks. The concentration between 70% and 85% reflects that WGEN largely samples contiguous stretches of the historical record.*
 
-Overall, the weighted series follows the block-stitched patterns reasonably well. Across the full record, the average R² for the 13 generated closure terms is 0.80. For individual four-year blocks, the mean R² is 0.75 and the median is 0.85, although performance varies among terms from a median of 0.55 for Pardee to 0.91 for Verona, as shown in the box plots below. These results show that the weighted method generally transfers the temporal structure of historical closure terms into the WGEN sequence, while recognizing that this comparison evaluates consistency between two constructed series rather than real-world predictive accuracy.
+Overall, the weighted series follows the block-stitched patterns reasonably well. Across the full record, the average $R^2$ for the 13 generated closure terms is 0.80. For individual four-year blocks, the mean $R^2$ is 0.75 and the median is 0.85, although performance varies among terms from a median of 0.55 for Pardee to 0.91 for Verona, as shown in the box plots below. These results show that the weighted method generally transfers the temporal structure of historical closure terms into the WGEN sequence, while recognizing that this comparison evaluates consistency between two constructed series rather than real-world predictive accuracy.
 
-![Closure Term R² Box Plots](figures/s3-inputs_closure-terms-correlation-boxplots.png)
-*Per-block R² between WGEN-weighted and block-stitched closure terms across all 4-year blocks. Medians range from 0.55 (Pardee) to 0.91 (Verona); most terms cluster from 0.85-0.91, while Pardee, Pedro, Wheatland, Smartville, and Oroville show lower medians, with especially wide spread for Pardee and Pedro. These lower correlations are largely because of the very small magnitudes of the closure terms at those locations, most of which are zero in the majority of months, making the per-block R² sensitive to a few nonzero values.*
+![Closure Term R2 Box Plots](figures/s3-inputs_closure-terms-correlation-boxplots.png)
+*Per-block $R^2$ between WGEN-weighted and block-stitched closure terms across all 4-year blocks. Medians range from 0.55 (Pardee) to 0.91 (Verona); most terms cluster from 0.85-0.91, while Pardee, Pedro, Wheatland, Smartville, and Oroville show lower medians, with especially wide spread for Pardee and Pedro. These lower correlations are largely because of the very small magnitudes of the closure terms at those locations, most of which are zero in the majority of months, making the per-block $R^2$ sensitive to a few nonzero values.*
 
 ## References
 

@@ -37,7 +37,9 @@ Freeport lies upstream of the San Joaquin confluence, so a Sacramento index alon
 
 ### Stochastic application
 
-For stochastic Product B generation, the expanded observation pool from 1955-2021 provides bootstrap candidates. Each synthetic water year gets matched to the historical year with the closest value of the adopted index, then borrows that year's day volume fraction pattern. 
+For stochastic Product B generation, the expanded observation pool from 1955-2021 provides bootstrap candidates. `_2_generate_product_b.py` matches each synthetic water year to the historical year with the closest value of the adopted index and borrows that year's day volume fraction pattern. Where the donor's February and the synthetic one differ in length, the script interpolates the donor's fractions by cumulative volume onto the synthetic month's days, so the month sums to 1.
+
+No module writes day volume fractions for Historical_Unsplit or Product A, so their compiled DSS files keep the CalSim 3 baseline values; the Historical_Unsplit compile matches the baseline in all 31 day bins over WY 1922-2018.
 
 
 
@@ -108,6 +110,9 @@ The same weak signal holds in every month: the average curves overlap across wat
 ![December day volume fractions](figures/dvf-monthly/12_dec.png)
 :::
 
+### Product B fractions
+
+The ten Product B chunks of `_2_generate_product_b.py` hold 12,000 months, and each sums to 1 over its own days within $5 \times 10^{-8}$; no day past the end of a month carries volume. Of the 1,000 Februaries, 250 have 29 days, and 371 take their pattern from a donor February of the other length, resampled by cumulative volume.
 
 
 

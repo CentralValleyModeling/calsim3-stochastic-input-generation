@@ -12,12 +12,12 @@ This module preprocesses inputs for seven CalSim 3 upper watershed cycles: Upper
 
 Analysis of all seven module DSS files identified 104 total terms across the modules. Most of these terms already appear in the main CalSim inventory, generated through other input categories such as CalSimHydro demands, rim inflows, or external elements. After filtering for monthly repeating patterns, zero-value terms, and matches to existing inventory, only 13 terms from 5 modules require new generation: Lower Yuba, Upper Yuba Bear, Upper American, Upper Feather, and Upper Tuolumne Watersheds. The other two modules (Upper Stanislaus and Upper Mokelumne Watersheds) are fully covered by existing inventory.
 
-The 13 remaining terms use quantile mapping, water year type averaging, and threshold optimization logic.
+The table below gives the method of each of the 13 remaining terms. Each script draws its validation figures on a `--product historical` run: the Historical_Unsplit series against the CalSim 3 baseline over WY 1922-2018, with the $R^2$, NSE and PBIAS of the monthly values. The figures label the baseline "Historical" and Historical_Unsplit "Product A (non-det)".
 
 | Term - Part B | Term - Part C | Methodology | Source Watershed Module |
 |---------------|:-------------:|:-----------:|:-----------------------:|
 | S_PEDRO_SV | STORAGE | Water Year Type Averaging | Upper Tuolumne |
-| E_PEDRO_SV | EVAPORATION |  | Upper Tuolumne |
+| E_PEDRO_SV | EVAPORATION | Storage-area polynomial (`_5_dnp_evaporation.py`) | Upper Tuolumne |
 | UARPFORECASTRELEASE | STORAGE-FORECAST | Water Year Type Averaging | Upper American |
 | D_NFA016_ABT002_SV | DIVERSION | Water Year Type Averaging | Upper American |
 | MFPFORECASTRELEASE | STORAGE-FORECAST | Water Year Type Averaging | Upper American |
@@ -35,9 +35,9 @@ The 13 remaining terms use quantile mapping, water year type averaging, and thre
 
 Four different approaches are applied to reconstruct the studied upper watershed terms:
 
-**1- Water Year Type Monthly Averaging (WYT):** Groups historical months by water year type (Wet, Above Normal, Below Normal, Dry, Critical) and assigns the corresponding monthly mean to each synthetic year. This approach captures seasonal demand and operational patterns that vary with overall water availability but not with year-to-year flow variability. It is the preferred fallback when correlation with VIC outputs is too weak for quantile mapping.
+**1- Water Year Type Monthly Averaging (WYT):** Groups historical months by water year type (Wet, Above Normal, Below Normal, Dry, Critical) and assigns the corresponding monthly mean to each synthetic year. This approach captures seasonal demand and operational patterns that vary with overall water availability but not with year-to-year flow variability. It is the preferred fallback when correlation with the rim inflows is too weak for quantile mapping.
 
-**2- Quantile Mapping (QM):** For the Upper_Watershed Modules terms (i.e., other terms), quantile mapping follows a two-stage chaining approach. As a prerequisite step, the CalSim 3 historical rim inflow term with the highest R-squared correlation to the target upper watershed term is identified; this becomes the matching term. In the first QM stage, VIC Product A output is quantile-mapped to the matching term (trained on 1921-1971, applied on 1972-2018), producing a QMAP Product A reconstruction of the matching term. In the second QM stage, that reconstructed matching-term series becomes the simulation basis (1972-2018) for a second QM step trained on the relationship between the matching term and the target term (trained over 1921-1971), yielding the final QMAP Product A reconstruction of the upper watershed term for 1972-2018.
+**2- Quantile Mapping (QM):** Each term has a matching term, a CalSim 3 rim inflow or a sum of rim inflows. The map is a pass fit (`utils/qmap_fit.py`): fitted from the CalSim 3 matching term to the CalSim 3 target over WY 1950-2018, and applied to the rim-inflow model's series of the matching term in every set.
 
 **3- Hybrid (QM + WYT):** Averages the QM and WYT reconstructions to blend interannual variability with stable seasonal structure. This mitigates peak overshoot or noise that pure QM can introduce when predictor correlation is moderate. It is applied where QM alone is insufficient but the term still shows meaningful year-to-year signal.
 
@@ -57,21 +57,17 @@ San Joaquin Water Year Type (WYT) monthly averaging was adopted as the final met
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/S_PEDRO_SV.png
+```{figure} figures/upper-watershed_S_PEDRO_SV.png
 :name: fig-s-pedro-sv
 :width: 100%
-Product A validation for S_PEDRO_SV: monthly time series (left) and non-exceedance CDF (right) comparing WYT-reconstructed Product A against historical record over 1972-2018.
+S_PEDRO_SV (TAF), Historical_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018: monthly time series (left) and non-exceedance CDF (right), from `_1_wyt_monthlyavg.py --product historical`.
 ```
 
-The reconstruction achieves $R^2 = 0.39$ (the best result among all approaches tested) and PBIAS of only 0.3%, indicating very close long-term volume balance. It captures the seasonal fill-and-drawdown cycle and broad inter-annual contrasts between wet and dry years, with the non-exceedance CDF showing close agreement across the upper 60% of the storage distribution (roughly 1,100-2,050 TAF) where most operational months fall.
-
-The low $R^2$ is driven almost entirely by a small number of extreme drought months such as 1976-1977 and 2014-2015, where actual storage dropped below 500 TAF but WYT class means keep the reconstruction in the 1,000-1,700 TAF range, an inherent limitation of the averaging approach. Because Don Pedro storage enters CalSim as a pre-processed input to SFP sharing account calculations governed primarily by annual WYT classification rather than absolute storage levels during extreme droughts, the WYT-conditioned reconstruction is fit for purpose.
+The reconstruction has $R^2 = 0.45$, NSE = 0.45 and PBIAS = -0.8%, with a mean storage of 1,438 TAF against the baseline's 1,450 TAF. It follows the seasonal fill and drawdown, but the class means never go below 882 TAF. The baseline falls below that level in 100 months of WY 1924-1925, 1931-1932, 1961-1963, 1977-1978, 1988-1993 and 2014-2016, down to 387 TAF in November 1977. The SFP sharing account calculations that read this storage depend mainly on the annual year type, which the reconstruction carries.
 
 ### E_PEDRO_SV (Evaporation, Upper Tuolumne)
 
-Don Pedro evaporation exists in reservoir evaporation module output but requires unit conversion, as the module term is expressed in CFS (flow rate) rather than depth or volume. The conversion depends on pre-processed storage time series to determine surface area, then translates evaporation depth to volumetric rate. If storage varies significantly, water year type average storage may serve as basis for area calculation, followed by evaporation depth computation and CFS conversion.
-
-> **Note:** E_PEDRO_SV does not have a methodology assigned in the scope analysis table. The evaporation values are derived from the reservoir evaporation module output, with WYT-based storage serving as the area conversion input.
+`_5_dnp_evaporation.py` computes Don Pedro evaporation in CFS from the reconstructed storage S_PEDRO_SV and the Don Pedro evaporation rate ER_PEDRO (in/month) of {doc}`mod-reservoir-evaporation`. A degree-2 polynomial in storage, fitted to the surface area back-calculated from the CalSim 3 storage, rate and evaporation, gives the surface area. Over WY 1922-2018 the Historical_Unsplit series has $R^2 = 0.97$ and NSE = 0.96 against the baseline, and 53.5 TAF/yr against 55.7 TAF/yr (-4.0%).
 
 ### UARPFORECASTRELEASE (Storage-Forecast, Upper American)
 
@@ -81,13 +77,13 @@ Sacramento Valley Water Year Type monthly averaging assigns the mean monthly for
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/UARPFORECASTRELEASE.png
+```{figure} figures/upper-watershed_UARPFORECASTRELEASE.png
 :name: fig-uarpforecastrelease
 :width: 100%
-Product A validation for UARPFORECASTRELEASE: monthly time series (left) and non-exceedance CDF (right) comparing WYT-reconstructed Product A against historical record over 1972-2018.
+UARPFORECASTRELEASE (TAF), Historical_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018, from `_1_wyt_monthlyavg.py --product historical`.
 ```
 
-The reconstruction achieves $R^2 = 0.76$, indicating a strong fit that captures both the seasonal sign reversal and the WYT-dependent magnitude of the release signal. As visible in the validation time series, the reconstructed series closely tracks the seasonal oscillation of the actual record, with the WYT conditioning accounting for the inter-annual variation in release magnitudes between wet and dry years.
+The reconstruction has $R^2 = 0.77$ and NSE = 0.77; it reproduces the seasonal sign reversal and the larger releases of wet years. Its months span -79 to 52 TAF, inside the baseline's -127 to 79 TAF. The PBIAS of 836% carries no meaning for this signed term: its positive and negative months nearly cancel, and the baseline averages 0.01 TAF a month.
 
 ### MFPFORECASTRELEASE (Storage-Forecast, Upper American)
 
@@ -95,31 +91,27 @@ Middle Fork Pit forecast release is a storage-forecast signal for the Middle For
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/MFPFORECASTRELEASE.png
+```{figure} figures/upper-watershed_MFPFORECASTRELEASE.png
 :name: fig-mfpforecastrelease
 :width: 100%
-Product A validation for MFPFORECASTRELEASE: monthly time series (left) and non-exceedance CDF (right) comparing WYT-reconstructed Product A against historical record over 1972-2018.
+MFPFORECASTRELEASE (TAF), Historical_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018, from `_1_wyt_monthlyavg.py --product historical`.
 ```
 
-The reconstruction achieves $R^2 = 0.70$, reflecting a strong fit between the WYT-conditioned monthly means and the historical record. The validation time series confirms that the reconstructed series captures the seasonal sign reversal and the inter-annual variation in release magnitude driven by annual water supply classification, though the WYT averaging smooths out some of the more extreme negative excursions seen in the actual record.
-
-The PBIAS of -967.7% is a numerical artifact rather than a meaningful bias indicator: because positive and negative monthly values nearly cancel when summed, the historical mean approaches zero, causing PBIAS (which normalizes by the observed sum) to amplify even small absolute differences into extreme percentages. The strong agreement visible in both the monthly time series and the non-exceedance CDF, together with NSE = 0.70, confirms that the reconstruction captures the seasonal pattern and distributional shape well despite the misleading PBIAS value.
+The reconstruction has $R^2 = 0.73$ and NSE = 0.73. The class means smooth the deepest winter holds: the reconstruction reaches -76 TAF, the baseline -151 TAF. The PBIAS of -2,213% is an artifact of the near-zero denominator, since the baseline averages -0.01 TAF a month.
 
 ### P184FORECASTRELEASE (Storage-Forecast, Upper American)
 
 P184 forecast release is the third American River storage forecast term exhibiting the same seasonal regulation pattern as UARPFORECASTRELEASE and MFPFORECASTRELEASE. The three forecast release terms collectively drive Folsom storage envelope management. Sacramento Valley Water Year Type monthly averaging assigns the mean monthly forecast release of each WYT class to each synthetic month.
- 
- #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/P184FORECASTRELEASE.png
+#### Validation
+
+```{figure} figures/upper-watershed_P184FORECASTRELEASE.png
 :name: fig-p184forecastrelease
 :width: 100%
-Product A validation for P184FORECASTRELEASE: monthly time series (left) and non-exceedance CDF (right) comparing WYT-reconstructed Product A against historical record over 1972-2018.
+P184FORECASTRELEASE (TAF), Historical_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018, from `_1_wyt_monthlyavg.py --product historical`.
 ```
 
- The reconstruction achieves $R^2 = 0.77$, consistent with the other American River forecast terms. The validation time series shows that the reconstructed series closely follows the seasonal oscillation of the actual record, with values ranging from approximately -10 to +7 TAF. The WYT conditioning captures inter-annual differences in release magnitude, though the class-mean averaging moderates the more extreme negative excursions present in the actual record.
- 
- The PBIAS of -252.4% is a near-zero-denominator artifact: the positive and negative monthly values of this signed forecast term nearly cancel in the historical sum, so the PBIAS denominator approaches zero and small absolute differences are amplified into extreme percentages. The close alignment of the two curves in both the monthly time series and the non-exceedance CDF, together with NSE = 0.77, confirms that the reconstruction is a good match to the historical record despite the misleading PBIAS value.
+The reconstruction has $R^2 = 0.76$ and NSE = 0.76. Its months span -12.1 to 7.4 TAF, the baseline's -19.1 to 9.6 TAF. The baseline averages 0.003 TAF a month, so the PBIAS of 518% is again an artifact of the near-zero denominator.
 
 ### D_NFA016_ABT002_SV (Diversion, Upper American)
 
@@ -127,13 +119,13 @@ North Fork American River at Auburn Tunnel Pump Station diversion follows a high
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/D_NFA016_ABT002_SV.png
+```{figure} figures/upper-watershed_D_NFA016_ABT002_SV.png
 :name: fig-d-nfa016-abt002-sv
 :width: 100%
-Product A validation for D_NFA016_ABT002_SV: monthly time series (left) and non-exceedance CDF (right) comparing WYT-reconstructed Product A against historical record over 1972-2018.
+D_NFA016_ABT002_SV (TAF), Historical_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018, from `_1_wyt_monthlyavg.py --product historical`.
 ```
 
-The reconstruction achieves $R^2 = 0.97$, a strong fit reflecting the regularity of this operational diversion. As visible in the validation time series, the reconstructed series is nearly indistinguishable from the actual record, with only rare episodic deviations in severe drought years where actual diversions dropped below the WYT class mean.
+The reconstruction has $R^2 = 0.98$, NSE = 0.98 and PBIAS = 0.5%, with 9.20 TAF/yr against the baseline's 9.15 TAF/yr.
 
 ### C_STH007_SV (Channel Flow, Upper Yuba Bear)
 
@@ -141,13 +133,13 @@ Newcastle Powerplant near Newcastle channel flow exhibits a seasonal pattern gov
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/C_STH007_SV.png
+```{figure} figures/upper-watershed_C_STH007_SV.png
 :name: fig-c-sth007-sv
 :width: 100%
-Product A validation for C_STH007_SV: monthly time series (left) and non-exceedance CDF (right) comparing WYT-reconstructed Product A against historical record over 1972-2018.
+C_STH007_SV (TAF), Historical_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018, from `_1_wyt_monthlyavg.py --product historical`.
 ```
 
-The reconstruction achieves $R^2 = 0.88$, indicating a strong fit. The validation time series shows the reconstructed series closely tracking the seasonal oscillation of the actual record, with values cycling between near-zero winter lows and approximately 14 TAF summer peaks. The WYT conditioning captures inter-annual variability in flow magnitude, though occasional extreme peaks above 14 TAF and rare near-zero summer values in severe drought years fall outside the range of WYT class means.
+The reconstruction has $R^2 = 0.86$, NSE = 0.86 and PBIAS = -1.9%, with 94.3 TAF/yr against the baseline's 96.1 TAF/yr. The class means peak at 13.8 TAF in a month; the baseline's peaks reach 18.3 TAF.
 
 ### D_SLT009_SCT000_SV (Diversion, Upper Feather)
 
@@ -155,67 +147,61 @@ Diversion at Slate Creek Tunnel in the Upper Feather watershed follows a consist
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/D_SLT009_SCT000_SV.png
+```{figure} figures/upper-watershed_D_SLT009_SCT000_SV.png
 :name: fig-d-slt009-sct000-sv
 :width: 100%
-Product A validation for D_SLT009_SCT000_SV: monthly time series (left) and non-exceedance CDF (right) comparing WYT-reconstructed Product A against historical record over 1972-2018.
+D_SLT009_SCT000_SV (TAF), Historical_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018, from `_1_wyt_monthlyavg.py --product historical`.
 ```
 
-The reconstruction achieves $R^2 = 0.85$, reflecting a strong fit between the WYT-conditioned monthly means and the historical record. The validation time series shows the reconstructed series closely tracking the actual seasonal pattern, with WYT conditioning capturing inter-annual differences in diversion magnitude between wet and dry years. Rare near-zero diversions during severe drought years such as 1976-1977 fall below the WYT class means and are not fully captured by the averaging approach.
+The reconstruction has $R^2 = 0.86$, NSE = 0.86 and PBIAS = -4.1%, with 73.8 TAF/yr against the baseline's 77.0 TAF/yr. Its largest month is 17.9 TAF, the baseline's 20.5 TAF.
 
 ---
 
 ## 2. Quantile Mapping
 
-Three upper watershed channel flow terms are reconstructed using the two-stage chaining quantile mapping approach, covering the Upper American, Upper Yuba Bear, and Lower Yuba watershed modules.
+Three upper watershed channel flow terms are quantile-mapped from rim inflows, covering the Upper American, Upper Yuba Bear, and Lower Yuba watershed modules.
 
 ### C_NFA048_SV (Channel Flow, Upper American)
 
-North Fork American channel flow is reconstructed using the two-stage chaining quantile mapping approach for "other terms", with `I_NFA054` identified as the CalSim 3 matching term (highest R-squared correlation to C_NFA048_SV across the full CS3 input DSS screening). 
-
-In the first stage, VIC Product A output is quantile-mapped to `I_NFA054`, with the QM relationship trained on the 1921-1971 period and applied to the 1972-2018 simulation period, yielding a QMAP Product A reconstruction of the matching term. In the second stage, that reconstructed `I_NFA054` series (1972-2018) becomes the basis for a new QM step trained on the historical relationship between `I_NFA054` and `C_NFA048_SV` over 1921-1971, producing the final QMAP Product A reconstruction of the target term for 1972-2018.
+North Fork American channel flow is quantile-mapped from `I_NFA054`, the CalSim 3 matching term (highest R-squared correlation to C_NFA048_SV across the full CS3 input DSS screening).
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/C_NFA048_SV.png
+```{figure} figures/upper-watershed_C_NFA048_SV.png
 :name: fig-c-nfa048-sv
 :width: 100%
-Product A validation for C_NFA048_SV: monthly time series (left) and non-exceedance CDF (right) comparing reconstructed Product A against historical record over 1972-2018.
+C_NFA048_SV (TAF), Historical_Unsplit quantile map against the CalSim 3 baseline, WY 1922-2018, from `_2_qmap.py --product historical`.
 ```
 
-Product A validation over 1972-2018 yields $R^2 = 0.86$, $\text{NSE} = 0.85$, and $\text{PBIAS} = -11.5\%$. The monthly time series shows the reconstruction closely tracking the historical seasonal pattern and capturing near-zero dry-season base flows well. However, several prominent wet-season peaks in the historical record (particularly the largest events exceeding 150-200 TAF visible in years such as 1983, 1997, and 2017) are not fully reproduced, with the reconstruction underestimating their magnitude. This is consistent with the negative percent bias of -11.5% and the upper-tail divergence in the non-exceedance CDF, where Product A falls below the historical curve above the 90th percentile. The chaining QM approach captures the overall flow regime and inter-annual variability well, but the smoothing inherent in the two-stage mapping limits its ability to reproduce the most extreme monthly flow events.
+The quantile map has $R^2 = 0.88$, NSE = 0.88 and PBIAS = -2.0%, with 350.4 TAF/yr against the baseline's 357.7 TAF/yr. The largest months fall short: 200 TAF against the baseline's 286 TAF, and the CDF of Historical_Unsplit lies under the baseline's at the top of the range.
 
 ### C_SFY007_SV (Channel Flow, Upper Yuba Bear)
 
-South Fork Yuba channel flow is reconstructed using the two-stage chaining quantile mapping approach for "other terms", with `FOLSOM_INFLOW` identified as the CalSim 3 matching term (highest R-squared correlation to C_SFY007_SV across the full CS3 input DSS screening).
-
-In the first stage, VIC Product A output is quantile-mapped to `FOLSOM_INFLOW`, with the QM relationship trained on the 1921-1971 period and applied to the 1972-2018 simulation period, yielding a QMAP Product A reconstruction of the matching term. In the second stage, that reconstructed `FOLSOM_INFLOW` series (1972-2018) becomes the basis for a new QM step trained on the historical relationship between `FOLSOM_INFLOW` and `C_SFY007_SV` over 1921-1971, producing the final QMAP Product A reconstruction of the target term for 1972-2018.
+South Fork Yuba channel flow is quantile-mapped from the sum of 45 Folsom arcs (the arcs of UNIMP_FOLS less I_RUB002, which is zero). `FOLSOM_INFLOW` has the highest R-squared correlation to C_SFY007_SV across the full CS3 input DSS screening, but it is itself a quantile-mapped alias of UNIMP_FOLS, so the map reads the arcs instead.
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/C_SFY007_SV.png
+```{figure} figures/upper-watershed_C_SFY007_SV.png
 :name: fig-c-sfy007-sv
 :width: 100%
-Product A validation for C_SFY007_SV: monthly time series (left) and non-exceedance CDF (right) comparing reconstructed Product A against historical record over 1972-2018.
+C_SFY007_SV (TAF), Historical_Unsplit quantile map against the CalSim 3 baseline, WY 1922-2018, from `_2_qmap.py --product historical`.
 ```
 
-Product A validation over 1972-2018 yields $R^2 = 0.82$, $\text{NSE} = 0.82$, and $\text{PBIAS} = -4.2\%$. The monthly time series shows the reconstruction closely tracking the historical seasonal pattern, capturing both near-zero dry-season base flows and wet-season peaks across the 0-290 TAF range. The very low percent bias of -4.2% indicates near-neutral volume balance, and the non-exceedance CDF shows the two curves overlapping closely through most of the distribution. A small number of extreme peaks (most notably the largest wet-season event near 2019) are not fully captured, with the reconstruction underestimating peak magnitude, which accounts for the slight upper-tail divergence visible in the CDF above the 95th percentile.
+South Fork Yuba flow comes out 5.7% low (PBIAS), at 282.0 TAF/yr against the baseline's 299.1 TAF/yr, with $R^2 = 0.84$ and NSE = 0.84. Its largest month is 226 TAF, the baseline's 290 TAF.
 
 ### C_DER001_SV (Channel Flow, Lower Yuba)
 
-Lower Yuba channel flow is reconstructed using the two-stage chaining quantile mapping approach for "other terms", with `I_CSM035` identified as the CalSim 3 matching term (highest R-squared correlation to C_DER001_SV across the full CS3 input DSS screening).
-
-In the first stage, VIC Product A output is quantile-mapped to `I_CSM035`, with the QM relationship trained on the 1921-1971 period and applied to the 1972-2018 simulation period, yielding a QMAP Product A reconstruction of the matching term. In the second stage, that reconstructed `I_CSM035` series (1972-2018) becomes the basis for a new QM step trained on the historical relationship between `I_CSM035` and `C_DER001_SV` over 1921-1971, producing the final QMAP Product A reconstruction of the target term for 1972-2018.
+Lower Yuba channel flow is quantile-mapped from the sum of the four Deer Creek arcs: `I_DER001`, `I_DER004`, `I_SCOTF` and `I_SFD003`.
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/C_DER001_SV.png
+```{figure} figures/upper-watershed_C_DER001_SV.png
 :name: fig-c-der001-sv
 :width: 100%
-Product A validation for C_DER001_SV: monthly time series (left) and non-exceedance CDF (right) comparing reconstructed Product A against historical record over 1972-2018.
+C_DER001_SV (TAF), Historical_Unsplit quantile map against the CalSim 3 baseline, WY 1922-2018, from `_2_qmap.py --product historical`.
 ```
 
-Product A validation over 1972-2018 yields $R^2 = 0.87$, $\text{NSE} = 0.86$, and $\text{PBIAS} = -2.3\%$. The monthly time series shows the reconstruction closely tracking the historical seasonal pattern of spiky wet-season peaks and near-zero dry-season base flows across the 0-90 TAF range. The near-neutral percent bias of -2.3% indicates very good volume balance overall, and the non-exceedance CDF shows the two curves closely aligned through most of the distribution. Some individual peak events are over- or underestimated in specific years, contributing to minor divergence at the very upper tail of the CDF above the 95th percentile, but the overall timing and magnitude agreement reflected in NSE = 0.86 indicates strong reconstruction performance for this Lower Yuba channel term.
+The quantile map has $R^2 = 0.89$, NSE = 0.89 and PBIAS = 1.8%, with 82.0 TAF/yr against the baseline's 80.6 TAF/yr. Its largest month is 77.8 TAF, the baseline's 92.5 TAF.
 
 ---
 
@@ -227,19 +213,17 @@ One upper watershed term employs the hybrid methodology, blending quantile mappi
 
 Middle Fork Yuba minimum channel flow shows unusual peak patterns that neither pure quantile mapping nor pure WYT averaging captures fully on its own. Pure QM tends to overfit to extreme years and can introduce peak overshoot, while WYT averaging smooths out year-to-year variability that is physically meaningful in the Middle Fork system. The hybrid approach averages the two reconstructions to blend interannual variability from QM with the stable seasonal structure from WYT, mitigating peak overshoot while preserving the year-to-year signal present in the historical record.
 
-For the QM component, `I_SFA076` is used as the CalSim 3 matching term, identified through screening as the highest R-squared predictor for C_MFY044_SV, and the two-stage chaining approach is applied over the standard 1921-1971 training and 1972-2018 simulation split. For the WYT component, San Joaquin Water Year Type monthly averaging is used, computing the conditional monthly mean for each of the five WYT classes and assigning the corresponding class mean to each synthetic month. The final reconstruction is the arithmetic average of the two component series.
+The QM component is a pass fit from the sum of the two Middle Yuba arcs, `I_JKSMD` and `I_MFY013`. For the WYT component, San Joaquin Water Year Type monthly averaging is used, computing the conditional monthly mean for each of the five WYT classes and assigning the corresponding class mean to each synthetic month. The final reconstruction is the arithmetic average of the two component series.
 
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/C_MFY044_SV.png
+```{figure} figures/upper-watershed_C_MFY044_SV.png
 :name: fig-c-mfy044-sv
 :width: 100%
-Product A validation for C_MFY044_SV: monthly time series (left) and non-exceedance CDF (right) comparing hybrid-reconstructed Product A against historical record over 1972-2018.
+C_MFY044_SV (TAF), Historical_Unsplit hybrid against the CalSim 3 baseline, WY 1922-2018, from `_3_hybrid.py --product historical`.
 ```
 
-Product A validation over 1972-2018 yields $R^2 = 0.56$, $\text{NSE} = 0.51$, and $\text{PBIAS} = -34.7\%$. The monthly time series shows the reconstruction capturing the seasonal pulse pattern of the Middle Fork Yuba (near-zero dry-season base flows punctuated by sharp wet-season peaks), and the inter-annual alternation between high- and low-flow years is broadly reproduced. The hybrid averaging reduces the peak overshoot that pure QM would introduce while preserving more year-to-year variability than WYT averaging alone would provide.
-
-The moderate $R^2$ and NSE reflect the difficulty of reproducing the most extreme wet-season events: historical peaks exceeding 30-50 TAF in years such as 1983, 1997, and 2017 are substantially underestimated, consistent with the negative PBIAS of -34.7% and the pronounced upper-tail divergence in the non-exceedance CDF above the 95th percentile, where Product A falls well below the historical curve. Through the lower 85% of the distribution (all dry-season and moderate wet-season months) the two curves remain closely aligned. The hybrid methodology is the best available reconstruction for this term given the moderate predictor correlation and the inherent smoothing of both component approaches when applied to extreme spiky peak flows.
+The hybrid has $R^2 = 0.69$, NSE = 0.69 and PBIAS = -2.6%, with 22.1 TAF/yr against the baseline's 22.7 TAF/yr. The wet-season peaks come out lower: the largest month is 37.1 TAF, the baseline's 56.5 TAF.
 
 ---
 
@@ -251,7 +235,7 @@ One upper watershed term employs threshold optimization, where discrete output v
 
 PG&E Water Year Allocation ratio determines contractual water allocation as a function of annual water availability, with values ranging from 0.40 (severe shortage) to 1.00 (full allocation). All allocation changes occur in May each year, with the ratio transitioning from 1.0 to a restricted level and persisting through the following April before resetting. The term appears in the Upper Yuba Bear module as it affects Stanislaus River system operations through PG&E facilities.
 
-Five distinct ratio categories were identified from the historical record: 1.00, 0.90, 0.80, 0.60, and 0.40. Annual Folsom unimpaired flow is the governing index, with optimized threshold boundaries separating the five levels. Initial trial-and-error threshold selection achieved $R^2 = 0.75$. Excel Solver's GRG Nonlinear algorithm then refined the four boundaries simultaneously to maximize $R^2$, improving to $R^2 = 0.90$:
+The baseline holds 26 distinct ratios over WY 1922-2018, from 0.39 to 1.00, and the reconstruction uses five levels: 1.00, 0.90, 0.80, 0.60 and 0.40. The fit takes the annual Folsom unimpaired flow of CalSim 3 (UNIMP_FOLS) as its index, with optimized boundaries separating the five levels. Initial trial-and-error threshold selection achieved $R^2 = 0.75$. Excel Solver's GRG Nonlinear algorithm then refined the four boundaries simultaneously to maximize $R^2$, improving to $R^2 = 0.90$ on UNIMP_FOLS:
 
 | Annual Folsom Unimpaired Flow (TAF) | Allocation Ratio |
 |-------------------------------------|:----------------:|
@@ -263,12 +247,14 @@ Five distinct ratio categories were identified from the historical record: 1.00,
 
 The exact Solver-optimized threshold boundaries are 488.24, 800.72, 957.08, and 1,146.02 TAF. The Solver optimization approach applies to other threshold-based CalSim inputs: by parameterizing threshold boundaries and using a nonlinear solver to maximize correlation with historical values, the workflow avoids subjective manual threshold selection. The logic applies from May of the triggering water year through the following April and has been implemented in Python (`_4_pge_wy_allocation.py`) for production runs.
 
+`_4_pge_wy_allocation.py` applies the thresholds to the water-year total of the rim-inflow SV FOLSM_INFLOW in every set (`reference/PGE_WY_ALLOCATION_config.json`). Applied to the CalSim 3 inputs over WY 1922-2018, the thresholds match the baseline ratio with $R^2 = 0.90$ from UNIMP_FOLS and $R^2 = 0.75$ from FOLSM_INFLOW. Reading FOLSM_INFLOW is an error: the thresholds belong to UNIMP_FOLS, the index of the fit. The delivered PGE_WY_ALLOCATION_SV of all three sets reads FOLSM_INFLOW until the code changes and `_4_pge_wy_allocation.py` reruns.
+
 #### Validation
 
-```{figure} ../figures/calsim-run-product-a/full-validation/PGE_WY_ALLOCATION_SV.png
+```{figure} figures/upper-watershed_PGE_WY_ALLOCATION_SV.png
 :name: fig-pge-wy-allocation-sv
 :width: 100%
-Validation of PGE_WY_ALLOCATION_SV: reconstructed (orange) vs. actual (blue) water year allocation ratio over 1921-2021, showing the step-function response to annual Folsom unimpaired flow thresholds.
+PGE_WY_ALLOCATION_SV, Historical_Unsplit threshold reconstruction against the CalSim 3 baseline, WY 1922-2018, from `_4_pge_wy_allocation.py --product historical`.
 ```
 
-The validation time series confirms that the reconstructed series correctly reproduces the discrete step-function nature of the allocation ratio, with the optimized thresholds capturing the timing and level of allocation reductions across wet, normal, and dry year sequences. The reconstruction achieves $R^2 = 0.90$ against the full historical record, with the remaining mismatches concentrated in transition years where annual Folsom unimpaired flow falls near a threshold boundary.
+The Historical_Unsplit ratio has $R^2 = 0.78$, NSE = 0.74 and PBIAS = 2.1%. It falls below 1.0 in 13 of the 97 water years, the baseline in 25, and the baseline's ratios between the five levels show in the CDF as steps the reconstruction does not have.

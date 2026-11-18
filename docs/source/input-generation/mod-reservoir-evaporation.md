@@ -18,19 +18,23 @@ The Hargreaves-Samani equation provides the core evaporation calculation using t
 
 The approach employs VLOOKUP-style elevation adjustment where calibration factors vary with reservoir surface elevation. The monthly calibration tunes the estimates so seasonal patterns match historical evaporation observations or water balance-derived estimates.
 
+The Hargreaves-Samani equation computes reference evapotranspiration approximately as:
+
+$$ET_0 = 0.0023 \cdot (T_{mean} + 17.8) \cdot (T_{max} - T_{min})^{0.5} \cdot R_a$$
+
+where $R_a$ is extraterrestrial radiation. Evaporation grows with the square root of the daily temperature range, so a climate set with a narrower range gives less evaporation at the same mean temperature.
+
 ### Python automation
 
 The entire Excel calculation process has been replicated in Python, avoiding the need to run 95 Excel spreadsheets multiple times for different climate traces. A dedicated database-extraction script (`_0_extract_reservoir_database.py`) parses the original Excel workbooks and stores all reservoir-specific parameters (monthly radiation factors, calibration coefficients, elevation adjustment tables, latitude, and surface area relationships) in a centralized JSON database. This single file holds all 95 reservoir configurations and allows parameter lookups without repeated Excel I/O.
 
 ## Results
 
-Validation followed a two-step process to ensure Python implementation fidelity before applying to new climate data. Step one verified Python calculation accuracy by running the same input data (historical temperature) through both Excel and Python implementations. The result was exact numerical matching, which confirms the Python scripts reproduce the Excel calculations exactly.
+`_1_excel_to_python_validation.py` recomputes the 120 months each workbook holds, WY 1922-1931, from the workbook's own Tmax and Tmin. Python reproduces the Excel evaporation of all 95 reservoirs exactly.
 
-Step two applied the validated Python implementation to Product A temperature data from the weather generator. The result showed slightly lower evaporation for most reservoirs compared to historical baselines. The cause is reduced daily temperature range (difference between $T_{max}$ and $T_{min}$) in the synthetic climate, which directly affects the Hargreaves-Samani calculation even when mean temperatures remain similar. The Hargreaves-Samani equation computes reference evapotranspiration approximately as:
+`_2_run_reservoir_evap.py --product historical --compare-baseline` compares the mean annual evaporation of each reservoir on the Historical_Unsplit climate with the CalSim 3 baseline SV (`ER_<CODE>`) over WY 1922-2018. Averaged over the 95 reservoirs, Historical_Unsplit gives 51.5 in/yr against the baseline's 51.2 in/yr. The median reservoir differs by -0.1%, 84 reservoirs agree within 5% and 90 within 10%.
 
-$$ET_0 = 0.0023 \cdot (T_{mean} + 17.8) \cdot (T_{max} - T_{min})^{0.5} \cdot R_a$$
+The four reservoirs furthest above the baseline belong to the Other region: SVRWD is 53% above it, PYRMD 40%, CSTIC 31% and DELVE 21%. For these, the baseline itself departs from the workbook. Over the workbook months it differs from the workbook's evaporation by up to 14.9 in/month at SVRWD, while the baselines of 89 reservoirs match their workbooks within 0.005 in/month. ALDER runs 33% below the baseline, though its workbook matches the baseline. The workbook gives ALDER the coordinates of Caples Lake (CAPLS, 38.70 N, 120.06 W), and the Historical_Unsplit cell nearest them averages a Tmax of 12.1 C and a Tmin of -2.1 C over WY 1922-1931, against 18.6 C and 2.9 C in the workbook. The workbook's temperatures match the cell at 38.78 N, 120.41 W, 30 km west of Caples Lake and near Alder Creek in the CalSim 3 schematic (monthly Tmax correlation 1.00, RMSE 0.4 C). On that cell ALDER gives 37.5 in/yr against the baseline's 38.8 in/yr. The Caples Lake coordinates are an error, and the delivered ALDER evaporation of all three sets carries it until the coordinates are corrected and `_2_run_reservoir_evap.py` reruns.
 
-where $R_a$ is extraterrestrial radiation. Since the formula involves the square root of temperature range, a compressed diurnal cycle in synthetic climate reduces evaporation even if the mean temperature is the same.
-
-![Reservoir Evaporation Validation](figures/s3-inputs_reservoir-evaporation-validation.png)
-*Annual reservoir evaporation distribution by region for WY 1922--2018 (97 water years), showing validation across Sacramento Valley (52 reservoirs), San Joaquin Valley (38 reservoirs), and Other (5 reservoirs). Original Excel and Python validation box plots are identical (range 36.9--95.5 in/yr, mean 53.2 in/yr), confirming exact replication. Product A synthetic temperature produces slightly lower evaporation (range 25.7--89.5 in/yr, mean 51.0 in/yr), consistent with reduced diurnal temperature range in the weather generator output.*
+![Reservoir evaporation against the CalSim 3 baseline](figures/evaporation_annual-vs-baseline.png)
+*Mean annual evaporation of the 95 reservoirs, WY 1922-2018: box plots of Historical_Unsplit and the CalSim 3 baseline by region (left), and each reservoir against the baseline with a 1:1 line (right), naming the reservoirs more than 10% off. The figure labels Historical_Unsplit "Product A (non-det)".*

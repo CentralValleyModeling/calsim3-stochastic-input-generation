@@ -14,36 +14,23 @@ The External Elements (EE) module generates deep percolation outputs for boundar
 
 ## Methodology
 
-The External Elements module uses precipitation taken directly from WGEN data and the same quantile mapped evapotranspiration that was processed as input the CalSimHydro model. The EE model generates exactly 17 deep percolation variables, each corresponding to an external element recharge zone. The EE model scripts required modification of hard-coded paths for the project directory structure.
+The External Elements module uses precipitation averaged over the grid cells of each area (`_1_compile_precip_EE.py`) and the evapotranspiration inputs of CalSimHydro ({doc}`mod-hydrology-calsimhydro`). The EE model generates exactly 17 deep percolation variables, each corresponding to an external element recharge zone. The EE model scripts required modification of hard-coded paths for the project directory structure.
 
 ## Results
 
-The analysis showed maximum differences of approximately +100% for some exterior areas, reflecting the small baseline values in these boundary regions (often fractions of a TAF per year), which amplify relative differences even when absolute differences are minimal. The median absolute difference was less than 1 TAF/yr, a small magnitude when viewed in context of the overall system water balance.
+`_2_postprocess_single.py --product historical --skip-validate` compares the 17 deep percolation SVs of the Historical_Unsplit run with the CalSim 3 baseline SVs over WY 1922-2018. Beside them it sets the run of the same model on CalSim 3's historical climate, which reproduces the baseline within 3.4% in total: 20.8 TAF/yr against 20.1 TAF/yr.
 
-The ET-driven and precipitation-driven effects mirror CalSimHydro's patterns at smaller magnitudes. Quantile-mapped ET produces the maximum +100% deep percolation difference, while slightly lower WGEN precipitation leads to correspondingly lower deep percolation. The dominant signal in EE output is the ET change rather than precipitation, consistent with CalSimHydro findings where ET changes proved more influential than precipitation changes.
+The Historical_Unsplit run gives 36.0 TAF/yr of deep percolation, 79% above the baseline. Every SV with a baseline volume rises, by 52% to 432%, with a median of 81% over those 16 SVs (DP_EA_50 is zero in both). DP_EA_06, DP_EA_02, DP_EA_73 and DP_EA_03 carry 11.1 of the 15.9 TAF/yr increase. The largest percentages fall on the smallest volumes: DP_EA_NBAY rises from 0.22 to 1.20 TAF/yr (+432%) and DP_EA_90 from 0.06 to 0.30 TAF/yr (+382%).
 
-These boundary condition changes should have relatively minor effects on overall CalSim 3 results, since the External Elements are a small fraction of total system water balance, but they keep the stochastic inputs consistent with the boundary conditions used in the groundwater modeling components.
+Precipitation does not account for the rise. Over the 144 element series of `MonthlyPrecipEE.dss`, the Historical_Unsplit run averages 17.4 in/yr against 17.7 in/yr in the historical-climate run, and the median element is 1.5% drier. The ET input carries the rise. All 142 elements carry native vegetation, whose ET in the Historical_Unsplit `CS3_ET.dss` averages 7.0 in from October to April against 10.3 in for the historical-climate run, while May-September stays near 28.9 in in both. Rerun with the historical-climate run's `CS3_ET.dss`, the Historical_Unsplit model gives 21.0 TAF/yr of deep percolation, and rerun with the historical-climate precipitation it gives 35.5 TAF/yr, so the ET input accounts for 15.0 of the 15.2 TAF/yr rise. In the root-zone budget of the elements (`IDC_BUDGET_EE.DSS`), October-April ET falls from 308 to 230 TAF/yr and May-September ET rises from 247 to 313 TAF/yr, and deep percolation, almost all of it in October-April, rises by 15.2 TAF/yr while precipitation falls by 20 TAF/yr and runoff by 23 TAF/yr.
 
-::::{tab-set}
-:::{tab-item} Monthly Differences
-![CalSimHydroEE Overview](figures/s3-inputs_calsimhydroee-overview.png)
-*Monthly deep percolation (TAF/month) summed across all External Areas, with annual totals as box plots (right). QM-ET (blue) approximately doubles the winter peak relative to Historical (black), reaching approximately 13 TAF/month in March vs approximately 7.5 for Historical. Deep percolation drops to zero from June through September across all scenarios. Precip (red) tracks slightly below Historical. Annual box plots show QM-ET median approximately 40 TAF/yr with high-year outliers exceeding 300 TAF.*
-:::
-:::{tab-item} ET Response (Absolute Differences)
-![CalSimHydroEE Differences Detail](figures/s3-inputs_calsimhydroee-differences-detail.png)
-*Annual average deep percolation difference from historical (TAF) for the QM-ET scenario across all 17 External Areas. All differences are positive, reflecting increased percolation from reduced ET. DP_EA_02 (+3.78 TAF), DP_EA_06 (+3.70), and DP_EA_NBAY (+3.64) show the largest increases. QM-ET differences are an order of magnitude larger than the Precip scenario, confirming ET as the dominant driver of EE output changes.*
-:::
-:::{tab-item} ET Response (% Differences)
-![CalSimHydroEE Percent Differences](figures/s3-inputs_calsimhydroee-pct-differences.png)
-*Percent difference from historical for the QM-ET scenario across all 17 External Areas. DP_EA_NBAY shows the largest percent change at +710%, followed by DP_EA_90 (+309%) and DP_EA_15S (+212%). Most areas fall in the +47% to +95% range. The extreme percentages at NBAY and EA_90 reflect very small historical baseline values (fractions of a TAF/yr) where even modest absolute increases produce outsized relative differences.*
-:::
-:::{tab-item} Precip Response (Absolute Differences)
-![CalSimHydroEE Differences](figures/s3-inputs_calsimhydroee-differences.png)
-*Annual average deep percolation difference from historical (TAF) for the WGEN precipitation scenario across all 17 External Areas. All differences are less than 1 TAF in magnitude. DP_EA_06 shows the largest negative difference at -0.65 TAF; DP_EA_63 (+0.23) and DP_EA_73 (+0.22) are the largest positive differences. Several areas (DP_EA_15S, DP_EA_50) show effectively zero change.*
-:::
-:::{tab-item} Precip Response (% Differences)
-![CalSimHydroEE Percent Differences Detail](figures/s3-inputs_calsimhydroee-pct-differences-detail.png)
-*Percent difference from historical for the WGEN precipitation scenario across all 17 External Areas. Most areas fall within -13% to +18%. DP_EA_15S is a positive outlier at +96% (reflecting a near-zero historical baseline of 0.01 TAF); DP_EA_NBAY is the largest negative at -45%. The mixed positive and negative signs contrast with the uniformly positive QM-ET scenario, reflecting the spatially variable influence of WGEN precipitation bias across the domain.*
-:::
-::::
+DWR's 2025 PyCUP historical run (`BASE/PyCUP/assets`) gives WBA 02 native vegetation 8.7 in of ET from October to April and 0.6 in in September, close to the 8.5 in and 0.5 in of v1.1 on Historical_Unsplit, while CalSim 3's `CS3_ET.dss` (`BASE/CalSim3/CSHydro_Existing`), which the historical-climate run reads, gives 11.9 in and 1.8 in. The difference lies between the CUP+ of v1.1 and the ET behind CalSim 3's file, and it reaches every set. The same native-vegetation ET adds 245 TAF/yr to CalSimHydro's deep percolation ({doc}`mod-hydrology-calsimhydro`).
+
+```{image} figures/calsimhydro-ee_annual-difference-by-sv.png
+:alt: Difference of the CalSimHydroEE deep percolation SVs from the CalSim 3 baseline
+:width: 100%
+:align: center
+```
+
+_Difference in mean annual deep percolation of the 17 External Element SVs from the CalSim 3 baseline, WY 1922-2018, in TAF/yr (top) and percent (bottom). Bars give the Historical_Unsplit run, dots the run on CalSim 3 historical climate. The figure labels Historical_Unsplit "Product A (non-det)"._
 
