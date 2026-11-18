@@ -1,6 +1,6 @@
 """
-Fit window and predictor sources of the quantile maps driven by the rim-inflow model
-====================================================================================
+Quantile-Map Fit Window, Predictor Sources and Pairs File
+=========================================================
 Shared by ``utils.qmap_single_from_pairs``, ``utils.qmap_product_b_from_pairs`` (the
 ``qmap_pairs.csv`` and hybrid-term pairs) and ``mod_hydrology/rim_inflow/_1_build_rim_inflow.py``.
 
@@ -12,20 +12,19 @@ Every fit uses WY1950-2018 (``FIT_WY``). Each pair names its fit in a ``fit`` co
                "historical")``) to the CalSim3 target and apply the map to the model's
                predictor. The map absorbs the model's bias and the term keeps CalSim3's level.
                For a term tied to its predictor only statistically. Never fitted on Product A:
-               its weather is detrended, so the fit would read the warming as model error.
+               its climate is detrended, so the fit would read the warming as model error.
 
 A predictor may be a sum of rim-inflow SVs, written ``I_DER001+I_DER004+I_SCOTF+I_SFD003``. It
 is summed on both sides: the CalSim3 series for a pass fit, the model's series for an absorb
 fit and for the series the map is applied to.
 
 - ``FITS``, ``FIT_WY``, ``FIT_START``, ``FIT_END``: the fit kinds and window.
-- ``read_fit_column``: the ``fit`` column of a pairs CSV, lower-cased; stops on a missing column
-  or a value other than pass or absorb.
+- ``read_qmap_pairs``, ``read_fit_column``: a checked ``qmap_pairs.csv``, as both drivers read
+  it, and its ``fit`` column.
 - ``predictor_parts``, ``predictor_label``, ``sum_parts``: the SVs of a ``+`` predictor, its
-  console label, and the sum of their series on common months.
-- ``read_historical_predictors``: the model's historical-unsplit series of the given SVs, read
-  only from a run at the configured pin (``utils.paths.require_pinned_run``).
-- ``training_basis``: the predictor series a pair is fitted on, by its fit.
+  console label, and the sum of their series.
+- ``read_historical_predictors``, ``training_basis``: the model's historical-unsplit series of
+  absorb fits, and the predictor series a pair is fitted on.
 
 Inputs
 ------
@@ -41,16 +40,24 @@ Usage
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Callable
 
+import numpy as np
 import pandas as pd
 
+from utils.csv_io import read_sv_csv
+from utils.dss_io import clean_text
 from utils.paths import get_rim_inflow_outputs, require_pinned_run
 
 FITS = ("pass", "absorb")
 FIT_WY = (1950, 2018)
 FIT_START = f"{FIT_WY[0] - 1}-10-01"
 FIT_END = f"{FIT_WY[1]}-09-30"
+
+PAIR_COLUMNS = ["target_part_b", "target_part_c", "predictor_part_b", "predictor_part_c"]
+_TRUE = {"true", "yes", "t", "y", "1", "1.0"}
+_FALSE = {"false", "no", "f", "n", "0", "0.0"}
 
 
 def predictor_parts(part_b: str) -> list[str]:
@@ -77,6 +84,72 @@ def read_fit_column(df: pd.DataFrame, csv_name: str) -> pd.Series:
     return fit
 
 
+def _parse_flag(value, label: str):
+    """True, False, or None for a blank cell."""
+    text = clean_text(value).lower()
+    if text == "":
+        return None
+    if text in _TRUE:
+        return True
+    if text in _FALSE:
+        return False
+    raise ValueError(f"{label}: {value!r} is not True/False, 1/0 or yes/no")
+
+
+def read_qmap_pairs(pair_csv) -> pd.DataFrame:
+    """A ``qmap_pairs.csv``, checked: the ``PAIR_COLUMNS`` (stripped text) and ``fit``
+    (:func:`read_fit_column`); lower_bound and upper_bound (numbers, NaN when blank or absent;
+    reversed bounds are swapped); and allow_negative (True/False, 1/0 or yes/no; None when blank
+    or absent), which only the single-series driver reads. Rows with every cell blank and rows
+    missing a Part B or Part C are dropped. target_part_b must be unique, since it names a
+    pair's output files."""
+    pair_csv = Path(pair_csv)
+    df = read_sv_csv(pair_csv).dropna(how="all")
+
+    missing = [c for c in PAIR_COLUMNS if c not in df.columns]
+    if missing:
+        raise KeyError(f"qmap_pairs.csv missing required columns: {missing}")
+    df["fit"] = read_fit_column(df, pair_csv.name)
+
+    for col in ("lower_bound", "upper_bound", "allow_negative"):
+        if col not in df.columns:
+            df[col] = np.nan
+
+    for col in PAIR_COLUMNS:
+        df[col] = df[col].apply(clean_text)
+
+    df["lower_bound"] = pd.to_numeric(df["lower_bound"], errors="coerce")
+    df["upper_bound"] = pd.to_numeric(df["upper_bound"], errors="coerce")
+
+    df["allow_negative"] = df["allow_negative"].apply(
+        lambda v: _parse_flag(v, f"{pair_csv.name} allow_negative")).astype(object)
+
+    df = df[(df[PAIR_COLUMNS] != "").all(axis=1)].copy()
+    if df.empty:
+        raise ValueError(f"{pair_csv} has no valid rows.")
+
+    dup_targets = df["target_part_b"].duplicated(keep=False)
+    if dup_targets.any():
+        dups = sorted(df.loc[dup_targets, "target_part_b"].astype(str).unique().tolist())
+        raise ValueError("target_part_b values must be unique because each names its output "
+                         f"files. Duplicates: {dups}")
+
+    swap_mask = (
+        df["lower_bound"].notna()
+        & df["upper_bound"].notna()
+        & (df["lower_bound"] > df["upper_bound"])
+    )
+    if swap_mask.any():
+        lower_values = df.loc[swap_mask, "upper_bound"].to_numpy()
+        upper_values = df.loc[swap_mask, "lower_bound"].to_numpy()
+        df.loc[swap_mask, "lower_bound"] = lower_values
+        df.loc[swap_mask, "upper_bound"] = upper_values
+        print(f"  WARNING: swapped lower/upper bounds for "
+              f"{int(swap_mask.sum())} row(s) in {pair_csv.name}")
+
+    return df.reset_index(drop=True)
+
+
 def sum_parts(parts: list[str], get: Callable[[str], pd.Series | None]) -> pd.Series | None:
     """Sum of ``get(part)`` over ``parts`` on their common months; None if any part has no data."""
     series = []
@@ -92,9 +165,8 @@ def sum_parts(parts: list[str], get: Callable[[str], pd.Series | None]) -> pd.Se
 
 
 def read_historical_predictors(parts) -> dict[str, pd.Series]:
-    """The model's historical-unsplit series of ``parts``, month-end indexed (absorb fits). Only
-    a historical run of the configured model at the pinned commit is read, so a map is never
-    fitted on one model and applied to another."""
+    """The model's historical-unsplit series of ``parts``, month-end indexed (absorb fits),
+    read only from a run of the configured model at its pin (utils.paths.require_pinned_run)."""
     out_files = get_rim_inflow_outputs("historical")
     path = out_files["ts"]
     if not path.exists():

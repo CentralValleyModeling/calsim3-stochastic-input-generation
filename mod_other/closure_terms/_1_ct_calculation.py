@@ -82,7 +82,7 @@ PART_B = [
 ]
 
 # -----------------------------
-# DSS reader: read closure terms directly via pydsstools
+# DSS reader
 # -----------------------------
 CLOSURE_C_PART = "CLOSURE-TERM"
 _NO_DOM = "tied"
@@ -94,67 +94,26 @@ def read_all_closure_terms_monthly(
     dss_read_start: str = DEFAULT_DSS_READ_START,
     dss_read_end: str = DEFAULT_DSS_READ_END,
 ) -> pd.DataFrame:
-    """Read selected CLOSURE-TERM series from DSS via pydsstools.
-
-    Opens the DSS file, scans 1MON pathnames, and collects series whose
-    B-part and C-part match the requested closure terms (case-insensitive).
-    DSS end-of-period timestamps are shifted back one month so the pandas
-    index reflects the actual data month.
-    """
-    dssfile = Path(dssfile)
-    if not dssfile.is_file():
-        raise FileNotFoundError(f"DSS file not found: {dssfile}")
-
+    """The CLOSURE-TERM series of the Part Bs ``term_filter`` in a DSS file, one column each on
+    the month ends from ``dss_read_start`` to ``dss_read_end`` (``utils.dss_io.read_monthly_pairs``,
+    matched case-insensitively)."""
     if term_filter is None:
         raise ValueError("term_filter (list of Part B names) is required.")
 
-    c_upper = CLOSURE_C_PART.strip().upper()
-    requested = {b.strip().upper() for b in term_filter}
-
     full_idx = pd.date_range(dss_read_start, dss_read_end, freq="ME")
-    masters: dict[str, pd.Series] = {}
-
-    with dss_io.open_dss(dssfile, version=6, catalog_flag=True) as dss:
-        paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-
-        # Bucket matching paths by B-part
-        bucket: dict[str, list[str]] = {}
-        for path in paths:
-            parts = path.strip("/").split("/")
-            if len(parts) != 6:
-                continue
-            b_part = parts[1].strip().upper()
-            c_part = parts[2].strip().upper()
-            if b_part in requested and c_part == c_upper:
-                bucket.setdefault(b_part, []).append(path)
-
-        for b_upper in sorted(requested):
-            if b_upper not in bucket:
-                continue
-            master = pd.Series(index=full_idx, dtype=float)
-            for path in sorted(bucket[b_upper],
-                               key=lambda x: (x.strip("/").split("/")[3], x)):
-                ts = dss.read_ts(path, trim_missing=True)
-                vals = np.asarray(ts.values, dtype=float)
-                vals = np.where(vals <= -900, np.nan, vals)
-                idx = (pd.to_datetime(ts.pytimes)
-                       .to_period("M") - 1).to_timestamp("M")
-                master.update(pd.Series(vals, index=idx))
-            if master.notna().any():
-                masters[b_upper] = master
+    masters = dss_io.read_monthly_pairs(dssfile, [(b, CLOSURE_C_PART) for b in term_filter],
+                                        dss_read_start, dss_read_end)
 
     df = pd.DataFrame(index=full_idx)
     df.index.name = "date"
 
     missing: list[str] = []
     for b in term_filter:
-        b_upper = b.strip().upper()
-        if b_upper not in masters:
+        key = (b.strip().upper(), CLOSURE_C_PART)
+        if key not in masters:
             missing.append(b)
             continue
-        df[b] = pd.to_numeric(
-            masters[b_upper].reindex(full_idx), errors="coerce"
-        ).to_numpy()
+        df[b] = pd.to_numeric(masters[key].reindex(full_idx), errors="coerce").to_numpy()
 
     if missing:
         print(f"[warn] Not found in DSS: {', '.join(missing)}")

@@ -4,11 +4,12 @@ Reservoir Storage-Level Index Curve Generator
 =============================================
 Monthly storage-level index curves (TAF) of a climate set from schedule tables: a repeating
 12-month schedule, or a value by the water year type (W/AN/BN/D/C) of the Sacramento or San
-Joaquin index, mapped by water year or calendar year per series (--yr-type-map overrides).
-
-Every run also rebuilds the curves on the CalSim 3 year types and compares them with the CalSim 3
-baseline. A month without a year type among the first three of a series takes the baseline value;
+Joaquin index, mapped by water year or calendar year per series (--yr-type-map overrides). A
+month without a year type among the first three of a series takes the CalSim 3 baseline value;
 any other gap stops the run.
+
+Every run also rebuilds the curves on the CalSim 3 year types and compares them with the
+baseline.
 
 Inputs
 ------
@@ -24,7 +25,7 @@ Outputs
 -------
 Under <generated>/mod_reservoir/storage_curves/output/:
 - _1_wyt_index_curves/storage_curves_actual_vs_reconstructed.csv and
-  _1_wyt_index_curves/figures/historical/<Part B>.png (TS+CDF, WY1972-2018): baseline check
+  _1_wyt_index_curves/figures/historical/<Part B>.png (TS+CDF, WY1922-2018): baseline check
 - _historical_unsplit_validation/storage_curves_historicalUnsplit_1922_2018.csv,
   _product_a_validation/storage_curves_productA_1922_2018.csv
 - _1_wyt_index_curves/figures/<historical_unsplit|product_a>/<Part B>.png: the set vs the
@@ -89,76 +90,14 @@ _BASIN_WYT_FILES = {
 OUTPUT_PREFIX = "storage_curves"
 
 _DEFAULT_DSS = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
-
-
-# -- DSS READER -------------------------------------------------------------
-
-def read_dss_data(
-    dss_path: Path,
-    specs: list,
-) -> Dict[Tuple[str, str], pd.Series]:
-    """Read monthly time series from a DSS file for the given (Part B, Part C) pairs.
-
-    Parameters
-    ----------
-    dss_path : Path
-        Path to the DSS file.
-    specs : list of (str, str)
-        List of (Part B, Part C) tuples to extract.
-
-    Returns
-    -------
-    dict[(str, str), pd.Series]
-        Monthly time series keyed by (Part B upper, Part C upper).
-    """
-    dss_path = Path(dss_path).resolve()
-    print(f"    Reading DSS: {dss_path.name}")
-
-    requested = {
-        (b.strip().upper(), c.strip().upper())
-        for b, c in specs
-        if b.strip() and c.strip()
-    }
-    if not requested:
-        return {}
-
-    out: Dict[Tuple[str, str], pd.Series] = {}
-    with dss_io.open_dss(str(dss_path), version=6, catalog_flag=False) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*/")
-        print(f"    Catalog: {len(all_paths)} monthly paths found")
-
-        bucket: Dict[Tuple[str, str], list] = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            if len(parts) < 6:
-                continue
-            key = (parts[1].strip().upper(), parts[2].strip().upper())
-            if key in requested:
-                bucket.setdefault(key, []).append(p)
-
-        print(f"    Matched {len(bucket)} of {len(requested)} schedule SVs")
-
-        for key in sorted(requested):
-            if key not in bucket:
-                continue
-            master = pd.Series(dtype=float)
-            for p in sorted(bucket[key], key=lambda x: (x.strip("/").split("/")[3], x)):
-                ts = dss.read_ts(p, trim_missing=True)
-                vals = np.asarray(ts.values, dtype=float)
-                vals = np.where(vals <= -900, np.nan, vals)
-                idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
-                master = master.combine_first(pd.Series(vals, index=idx))
-            if master.notna().any():
-                out[key] = master.sort_index()
-
-    print(f"    Result: {len(out)} variables")
-    return out
+#: Month ends read from the DSS file, beyond the record at both ends
+DSS_READ_WINDOW = ("1900-01-31", "2100-12-31")
 
 
 # -- HELPERS ----------------------------------------------------------------
 
 def _make_monthly_index(wy_min: int, wy_max: int) -> pd.DataFrame:
-    """Monthly dates spanning WY_min..WY_max inclusive, aligned to month-end."""
+    """date (month ends), WY and month of water years ``wy_min`` to ``wy_max``."""
     start = pd.Timestamp(wy_min - 1, 10, 1) + pd.offsets.MonthEnd(0)
     end = pd.Timestamp(wy_max, 9, 1) + pd.offsets.MonthEnd(0)
     dates = pd.date_range(start=start, end=end, freq="ME")
@@ -171,17 +110,17 @@ def _make_monthly_index(wy_min: int, wy_max: int) -> pd.DataFrame:
 # -- SCHEDULE READERS -------------------------------------------------------
 
 def read_monthly_schedule(csv_path: Path) -> pd.DataFrame:
-    """Load reservoir_schedule_monthly.csv as raw long-form DataFrame."""
+    """reservoir_schedule_monthly.csv as read."""
     return pd.read_csv(csv_path)
 
 
 def read_wyt_schedule(csv_path: Path) -> pd.DataFrame:
-    """Load reservoir_schedule_wyt.csv as raw long-form DataFrame."""
+    """reservoir_schedule_wyt.csv as read."""
     return pd.read_csv(csv_path)
 
 
 def _collect_partbc_specs(monthly_sched: pd.DataFrame, wyt_sched: pd.DataFrame) -> list:
-    """Collect unique (Part B, Part C) pairs from both schedule DataFrames."""
+    """(Part B, Part C) of each series of both schedules."""
     specs = []
     for _, row in monthly_sched.drop_duplicates(subset="partb").iterrows():
         specs.append((row["partb"], row["partc"]))
@@ -193,7 +132,7 @@ def _collect_partbc_specs(monthly_sched: pd.DataFrame, wyt_sched: pd.DataFrame) 
 # -- WYT LOADERS ------------------------------------------------------------
 
 def _read_wyt_csv(path: Path) -> pd.DataFrame:
-    """Read a WYT CSV, return DataFrame with columns [WY, WYT]."""
+    """WY and WYT (upper-cased) from the water_year and wyt_label columns of a WYT CSV."""
     df = pd.read_csv(path)
     out = df[["water_year", "wyt_label"]].copy()
     out.columns = ["WY", "WYT"]
@@ -203,16 +142,9 @@ def _read_wyt_csv(path: Path) -> pd.DataFrame:
 
 
 def _load_wyt(wyt_dir: Path, basins: set, product: str, ensemble: str = "") -> Dict[str, pd.DataFrame]:
-    """Load WYT tables for the given basins and product.
-
-    Parameters
-    ----------
-    product : str
-        'calsim' (the CalSim historical classification in water_year_types/reference),
-        or a climate set: 'historical', 'A', 'B'.
-    ensemble : str
-        Required for Product B, e.g. 'n01'.
-    """
+    """WYT tables (WY, WYT) of ``basins`` ('sac', 'sj') from ``wyt_dir``. ``product`` is 'calsim'
+    (the CalSim historical classification in water_year_types/reference) or a climate set;
+    Product B takes the chunk ``ensemble`` ('n01' ...)."""
     tables = {}
     for basin in sorted(basins):
         info = _BASIN_WYT_FILES[basin]
@@ -239,30 +171,13 @@ def generate_targets(
     map_wyt_by: str = None,
     wy_range: Tuple[int, int] = None,
 ) -> pd.DataFrame:
-    """Generate target storage-level time series for all schedule series.
+    """Target storage level of every schedule series: Part B, Part C, Year, Month, Value.
 
-    Parameters
-    ----------
-    monthly_sched : pd.DataFrame
-        Raw monthly schedule (partb, partc, month_wy, target_storage_taf).
-    wyt_sched : pd.DataFrame
-        Raw WYT schedule (partb, partc, year_type, target_storage_taf,
-        year_type_basis, basin_wyt).
-    wyt_tables : dict
-        basin key -> DataFrame with [WY, WYT].
-    map_wyt_by : str or None
-        Force all WYT series to map by calendar year ('cy') or water
-        year ('wy'), ignoring the per-series year_type_basis in the CSV.
-        Default None uses year_type_basis from the schedule CSV.
-    wy_range : (int, int) or None
-        Water years of the output; default None takes the span of the WYT tables. A
-        calendar-year series takes the class of the year before for October-December, so
-        a range that starts after the tables gives every month a class.
-
-    Returns
-    -------
-    pd.DataFrame
-        Long-form: Part B, Part C, Year, Month, Value
+    ``wyt_tables`` maps a basin key to its (WY, WYT) table. ``map_wyt_by`` ('cy' or 'wy') maps
+    every WYT series by calendar or water year, overriding the year_type_basis of the schedule.
+    ``wy_range`` gives the water years of the output, by default the span of the WYT tables. A
+    calendar-year series takes the class of the year before for October-December, so a range
+    that starts after the tables gives every month a class.
     """
     if wy_range is None:
         all_wys = pd.concat([t["WY"] for t in wyt_tables.values()])
@@ -306,7 +221,6 @@ def generate_targets(
             zip(subset["year_type"].str.strip().str.upper(), subset["target_storage_taf"])
         )
 
-        # Determine WYT mapping basis: override or per-series from CSV
         if map_wyt_by is not None:
             key_col = "WY" if map_wyt_by.lower() == "wy" else "cy"
         else:
@@ -367,13 +281,8 @@ def _plot_actual_vs_reconstructed(
     out_path: Path,
     recon_label: str = "Reconstructed",
 ) -> None:
-    """Monthly time series + non-exceedance CDF for one series.
-
-    Thin wrapper over :func:`utils.validation_plots.plot_ts_cdf` that pairs the
-    historical DSS actual with the reconstructed schedule series and lets the
-    helper compute R2 / NSE / PBIAS from the Historical baseline
-    (``compute_metrics_from=0``).
-    """
+    """:func:`utils.validation_plots.plot_ts_cdf` of the CalSim 3 baseline ("Historical") and a
+    reconstructed series, with the metrics against the baseline."""
     plot_ts_cdf(
         series=[
             Series("Historical", dates, actual.to_numpy(dtype=float),
@@ -394,13 +303,8 @@ def run_single_plots(
     dss_data: Dict[Tuple[str, str], pd.Series],
     product: str,
 ) -> None:
-    """Plot the targets of a single series against historical DSS actuals over DELIVERY_WY.
-
-    Mirrors the historical validation figures but pairs the series of the set
-    (schedule targets applied to the set's WYT classifications) with the
-    historical CalSim inputs, labeled ``Historical`` vs the set's label.
-    Written to ``figures/<slug>/<Part B>.png``.
-    """
+    """Plot the targets of Historical_Unsplit or Product A against the CalSim 3 baseline over
+    DELIVERY_WY, to figures/<slug>/<Part B>.png."""
     label = CLIMATE_SETS[product]["label"]
     plot_dir = HIST_VALIDATION_DIR / "figures" / CLIMATE_SETS[product]["slug"]
     print(f"\n{'='*60}")
@@ -443,36 +347,33 @@ def run_historical_validation(
     dss_data: Dict[Tuple[str, str], pd.Series],
     map_wyt_by: str = None,
 ) -> None:
-    """Compare historical DSS actuals against reconstructed schedule + historical WYT,
-    and write actual_vs_reconstructed.csv + per-series plots."""
+    """Rebuild the curves on the CalSim 3 year types, write them beside the baseline to
+    storage_curves_actual_vs_reconstructed.csv from Oct 1921, and plot each series over
+    DELIVERY_WY to figures/historical/."""
     print(f"\n{'='*60}")
     print("Historical validation (actual vs reconstructed)")
     print(f"{'='*60}")
 
-    # Determine which WYT basins are needed
     basins = set(wyt_sched["basin_wyt"].str.strip().str.lower().unique())
 
-    # Load historical WYT
     wyt_tables = _load_wyt(_WYT_HIST_DIR, basins, product="calsim")
 
-    # Generate reconstructed targets from schedule + historical WYT
     recon = generate_targets(monthly_sched, wyt_sched, wyt_tables, map_wyt_by=map_wyt_by)
 
-    # Build long-form actual-vs-reconstructed table
     recon["date"] = pd.to_datetime(
         recon[["Year", "Month"]].assign(Day=1).rename(
             columns={"Year": "year", "Month": "month", "Day": "day"}
         )
     ) + pd.offsets.MonthEnd(0)
 
-    # Build per-series basin_wyt lookup
+    # Part B -> basin of its year types; None for a monthly schedule
     basin_map = {}
     for _, row in monthly_sched.drop_duplicates(subset="partb").iterrows():
         basin_map[row["partb"]] = None
     for _, row in wyt_sched.drop_duplicates(subset="partb").iterrows():
         basin_map[row["partb"]] = str(row["basin_wyt"]).strip().lower()
 
-    # Map DSS actuals into a lookup keyed by ((partb, partc), date)
+    # Baseline values keyed by ((partb, partc), date)
     dss_lookup = {}
     for (partb, partc), series in dss_data.items():
         for dt, val in series.items():
@@ -504,20 +405,19 @@ def run_historical_validation(
     out = pd.DataFrame(rows).sort_values(["partb", "date"]).reset_index(drop=True)
     out = out[out["date"] >= "1921-10-31"].reset_index(drop=True)
 
-    # Fill NaN reconstructed (first 3 months with no WYT) from DSS actuals
+    # A month without a year type (the first three of a calendar-year series) takes the
+    # baseline value
     mask = out["reconstructed"].isna() & out["actual"].notna()
     out.loc[mask, "reconstructed"] = out.loc[mask, "actual"]
 
-    # Write CSV
     HIST_VALIDATION_DIR.mkdir(parents=True, exist_ok=True)
     out_path = HIST_VALIDATION_DIR / f"{OUTPUT_PREFIX}_actual_vs_reconstructed.csv"
     out.to_csv(out_path, index=False)
     print(f"  [OK] {out_path}")
 
-    # Generate per-series plots (validation window: WY 1972-2018)
     HIST_PLOT_DIR.mkdir(parents=True, exist_ok=True)
-    plot_start = pd.Timestamp("1971-10-01")
-    plot_end = pd.Timestamp("2018-09-30")
+    plot_start = pd.Timestamp(DELIVERY_WY[0] - 1, 10, 1)
+    plot_end = pd.Timestamp(DELIVERY_WY[1], 9, 30)
     for partb in sorted(out["partb"].unique()):
         sub = out[out["partb"] == partb].copy()
         sub = sub.sort_values("date")
@@ -548,37 +448,29 @@ def main():
                          "Default: use year_type_basis from CSV")
     args = ap.parse_args()
 
-    # Read schedule CSVs
     monthly_sched = read_monthly_schedule(_REF / "reservoir_schedule_monthly.csv")
     wyt_sched = read_wyt_schedule(_REF / "reservoir_schedule_wyt.csv")
 
-    # Determine which WYT basins are needed
     basins = set(wyt_sched["basin_wyt"].str.strip().str.lower().unique())
     print(f"WYT basins referenced: {sorted(basins)}")
 
-    # Read historical DSS actuals (used for validation + first-month gap fill)
+    # CalSim 3 baseline of each schedule SV, for the comparison and the gap fill
     partbc_specs = _collect_partbc_specs(monthly_sched, wyt_sched)
-    dss_data = read_dss_data(_DEFAULT_DSS, partbc_specs)
+    dss_data = dss_io.read_monthly_pairs(_DEFAULT_DSS, partbc_specs, *DSS_READ_WINDOW)
+    print(f"    {_DEFAULT_DSS.name}: {len(dss_data)} of {len(set(partbc_specs))} schedule SVs")
 
-    # Historical validation (actual DSS vs reconstructed from schedule + hist WYT)
     run_historical_validation(
         monthly_sched, wyt_sched, dss_data, map_wyt_by=args.yr_type_map
     )
 
     def _fill_from_dss(df: pd.DataFrame) -> None:
         """
-        Fill NaN values in-place using historical DSS actuals, but only for the
-        known initial boundary gap (first few months per Part B/C).
-
-        Any NaNs outside the initial boundary window, or NaNs that remain after
-        attempting the boundary fill, will raise a ValueError instead of being
-        silently back-filled.
+        Fill the NaN values of the first three months of each series in place from the CalSim 3
+        baseline; a NaN elsewhere, or one the baseline lacks, raises ValueError.
         """
-        # Quick exit if there are no NaNs at all
         if not df["Value"].isna().any():
             return
 
-        # Construct end-of-month timestamps corresponding to Year/Month columns
         dates = (
             pd.to_datetime(
                 df[["Year", "Month"]]
@@ -588,12 +480,10 @@ def main():
             + pd.offsets.MonthEnd(0)
         )
 
-        # Allow DSS fills only in the first few months of each Part B/C series
-        boundary_months = 3  # corresponds to first Oct-Dec when using WY alignment
+        boundary_months = 3  # Oct-Dec of the first water year
 
         df["Value"].isna()
 
-        # First, validate that all NaNs are within the allowed boundary window
         invalid_nan_info = []
         for (part_b, part_c), grp_idx in df.groupby(["Part B", "Part C"]).groups.items():
             grp_idx = list(grp_idx)
@@ -602,14 +492,11 @@ def main():
             if not grp_nan.any():
                 continue
 
-            # Indices of the first `boundary_months` rows in time order
             boundary_idx = set(grp.head(boundary_months).index)
             nan_idx = set(grp[grp_nan].index)
 
-            # NaNs that occur outside the initial boundary window are invalid
             invalid_idx = nan_idx.difference(boundary_idx)
             if invalid_idx:
-                # Capture a few offending rows for the error message
                 for bad in sorted(invalid_idx)[:5]:
                     row = df.loc[bad]
                     invalid_nan_info.append(
@@ -627,12 +514,10 @@ def main():
                 f"{details}"
             )
 
-        # Perform the allowed DSS-based fills within the boundary window
         for (part_b, part_c), grp_idx in df.groupby(["Part B", "Part C"]).groups.items():
             grp_idx = list(grp_idx)
             grp = df.loc[grp_idx].sort_values(["Year", "Month"])
             boundary_idx = grp.head(boundary_months).index
-            # Only consider NaNs within the boundary window
             fill_idx = [i for i in boundary_idx if df.at[i, "Value"] is np.nan or pd.isna(df.at[i, "Value"])]
             for idx in fill_idx:
                 key = (part_b, part_c)
@@ -642,7 +527,6 @@ def main():
                     if not np.isnan(val):
                         df.at[idx, "Value"] = val
 
-        # Final safety check: no NaNs should remain anywhere
         remaining_nans = df["Value"].isna()
         if remaining_nans.any():
             bad_rows = df[remaining_nans].head(5)

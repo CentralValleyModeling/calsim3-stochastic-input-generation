@@ -2,12 +2,17 @@
 Postprocess CalSimHydroEE Run Outputs
 =====================================
 Monthly SVs of the external CalSimHydroEE run of Historical_Unsplit or Product A as a delivery
-CSV, and a comparison with the baseline run on CalSim 3 historical weather: merged long CSV,
-monthly/quarterly/annual mean and median by Part C, and boxplots per Part C.
+CSV, and a comparison with the run on CalSim 3 historical weather: merged long CSV,
+monthly/quarterly/annual mean and median by Part C, and boxplots per Part C. The set's SVs are
+also compared with the CalSim 3 baseline SVs (DCR 2023): the mean annual volume of each SV in
+TAF over utils.paths.DELIVERY_WY, with the historical-weather run's beside them.
+
+The script stops before it writes when an SV is zero over utils.paths.DELIVERY_WY in the set's
+run but not in the historical-weather run.
 
 Runs compared
 -------------
-- Historical : CalSimHydroEE_Historical_1921-2018, the baseline
+- Historical : CalSimHydroEE_Historical_1921-2018, the run on CalSim 3 historical weather
 - the set    : CalSimHydroEE_Historical_Unsplit_1921-2018 or CalSimHydroEE_Product_A_1921-2018
 
 Inputs
@@ -15,24 +20,29 @@ Inputs
 - <generated>/mod_hydrology/calsimhydro_ee/CalSimHydroEE_Runs/<run>/CalSimHydroEE_DP_EA.dss
 - inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER: the
   CalSimHydroEE SVs of IDCOutputEE.dss
+- <base>/CalSim3/__calsim_sv_default__.dss: the CalSim 3 baseline SVs
 
 Outputs
 -------
 Under <generated>/mod_hydrology/calsimhydro_ee/output/_2_postprocess_single/:
 - <Historical_Unsplit|Product_A>/calsimHydroEE_DSS.csv,
   calsimHydroEE_summary_statistics_by_PartC.csv, Boxplot_<PartC>_with_mean.png
+- <Historical_Unsplit|Product_A>/baseline/annual_difference_by_sv.csv and
+  annual_difference_by_sv.png: per SV, the mean annual volume (TAF/yr) of the baseline, the
+  historical-weather run and the set, and the set's difference from the baseline
 - _historical_unsplit_validation/ or _product_a_validation/:
   _cshydroEE_<historicalUnsplit|productA>_<first WY>_<last WY>.csv, the run's water years
-  within utils.paths.DELIVERY_WY
+  within utils.paths.DELIVERY_WY (skipped with --skip-validate)
 
 Dependencies
 ------------
-utils.paths, utils.dss_io, utils.csv_io; pydsstools, seaborn, matplotlib
+utils.paths, utils.dss_io, utils.csv_io, utils.wgen_calendar; pydsstools, seaborn, matplotlib
 
 Usage
 -----
     python mod_hydrology/calsimhydro_ee/_2_postprocess_single.py --product historical
     python mod_hydrology/calsimhydro_ee/_2_postprocess_single.py --product A
+    python mod_hydrology/calsimhydro_ee/_2_postprocess_single.py --product historical --skip-validate
 """
 
 import argparse
@@ -49,7 +59,11 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import csv_io, dss_io
-from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_module_generated_dir, get_inventory_dir
+from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+                         get_module_generated_dir, get_inventory_dir)
+from utils.wgen_calendar import water_year
+
+BASELINE_DSS = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
 
 
 # RESULTS ROOT
@@ -86,51 +100,101 @@ def dss_paths(product):
             for run in (BASELINE_RUN, f"CalSimHydroEE_{CLIMATE_SETS[product]['name']}_{RUN_SPAN}")]
 
 
-# Function to Extract DSS Time Series
 def extract_dss_data(dss_path):
-    # Open via utils.dss_io (a directory junction for a long path, catalog_flag=True).
-    # The read loop below (no-trailing-slash pattern, sort by Part C index 2)
-    # differs from dss_io.read_monthly_frame, so it stays here.
-    dss_path = Path(dss_path).resolve()
-    data_dict = {}
-    with dss_io.open_dss(dss_path, version=6, catalog_flag=True) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            part_BC = parts[1].upper() + '/' + parts[2]
-            buckets.setdefault(part_BC, []).append(p)
+    """The inventory SVs of a run's DSS as a wide monthly frame (utils.dss_io.read_monthly_frame,
+    opened through utils.dss_io.open_dss)."""
+    with dss_io.open_dss(Path(dss_path).resolve()) as dss:
+        return dss_io.read_monthly_frame(dss, excel_partcs)
 
-        wanted = {b: buckets[b] for b in buckets if b in excel_partcs} or buckets
 
-        for part_BC, plist in wanted.items():
-            master = {}
-            for p in sorted(plist, key=lambda x: x.strip("/").split("/")[2]):
-                ts = dss.read_ts(p, trim_missing=True)
-                vals = np.asarray(ts.values, dtype=float)
-                vals[vals <= -900] = np.nan
-                idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
-                s = pd.Series(vals, index=idx)
-                master.update(s.to_dict())
-            if master:
-                series = pd.Series(master).sort_index()
-                series.name = excel_partcs.get(part_BC, part_BC)
-                data_dict[series.name] = series
+def mean_annual(df):
+    """Mean over DELIVERY_WY of each column's water-year total (TAF per year); a year missing a
+    month gives NaN."""
+    wy = water_year(df.index.year, df.index.month)
+    df = df[(wy >= DELIVERY_WY[0]) & (wy <= DELIVERY_WY[1])]
+    return df.groupby(water_year(df.index.year, df.index.month)).sum(min_count=12).mean()
 
-    return pd.DataFrame(data_dict).sort_index()
+
+def check_no_lost_svs(hist_df, set_df, name):
+    """Stop when an SV is zero over DELIVERY_WY in the set's run but not in the run on CalSim 3
+    historical weather (BASELINE_RUN), as a gap in the set run's merge configuration leaves it;
+    an SV zero in both runs (DP_EA_50) passes."""
+    hist = mean_annual(hist_df)
+    cur = mean_annual(set_df).reindex(hist.index)
+    lost = sorted(hist.index[(hist.abs() > 0) & (cur == 0)])
+    if lost:
+        raise ValueError(f"{name}: {lost} are zero over WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]} in the "
+                         f"set's run but not in {BASELINE_RUN}; check the set's CalSimHydroEE run")
+
+
+def baseline_comparison(hist_df, set_df, product, out_dir):
+    """Per SV, the mean annual volume of the CalSim 3 baseline, of the historical-weather run and
+    of the set, as a CSV and a two-panel bar chart of the set minus the baseline (TAF/yr above,
+    percent below; dots mark the historical-weather run minus the baseline)."""
+    keys = {tuple(c.upper().split("/", 1)): c for c in set_df.columns}
+    with dss_io.open_dss(str(BASELINE_DSS), version=6, catalog_flag=True) as dss:
+        got = dss_io.read_monthly_series(dss, set(keys), f"{DELIVERY_WY[0] - 1}-10-31",
+                                         f"{DELIVERY_WY[1]}-09-30")
+    base = mean_annual(pd.DataFrame({keys[k]: s for k, s in got.items()}))
+    rows = pd.DataFrame({"baseline_TAF_per_yr": base, "historical_run_TAF_per_yr": mean_annual(hist_df),
+                         "set_TAF_per_yr": mean_annual(set_df)}).reindex(list(keys.values())).dropna()
+    rows["diff_TAF_per_yr"] = rows["set_TAF_per_yr"] - rows["baseline_TAF_per_yr"]
+    rows["diff_pct"] = 100 * rows["diff_TAF_per_yr"] / rows["baseline_TAF_per_yr"].where(
+        rows["baseline_TAF_per_yr"] != 0).abs()
+    hist_pct = 100 * (rows["historical_run_TAF_per_yr"] - rows["baseline_TAF_per_yr"]) / rows[
+        "baseline_TAF_per_yr"].where(rows["baseline_TAF_per_yr"] != 0).abs()
+    rows.insert(0, "Part B", [n.split("/", 1)[0] for n in rows.index])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows.to_csv(out_dir / "annual_difference_by_sv.csv", index=False, float_format="%.4f")
+
+    x = np.arange(len(rows))
+    fig, (ax_t, ax_p) = plt.subplots(2, 1, figsize=(7.5, 5.5), sharex=True,
+                                     gridspec_kw=dict(height_ratios=(1.4, 1)))
+    hist_diff = rows["historical_run_TAF_per_yr"] - rows["baseline_TAF_per_yr"]
+    for ax, v, h in ((ax_t, rows["diff_TAF_per_yr"].to_numpy(), hist_diff.to_numpy()),
+                     (ax_p, rows["diff_pct"].to_numpy(), hist_pct.to_numpy())):
+        ax.bar(x, v, color=sns.color_palette("colorblind")[0], width=0.7,
+               label=f"{CLIMATE_SETS[product]['label']} minus the baseline")
+        ax.scatter(x, h, color="black", s=12, zorder=3,
+                   label="Run on CalSim 3 historical weather minus the baseline")
+        span = max(np.nanmax(np.abs(np.r_[v, h])), 1e-9)
+        for i, val in enumerate(v):
+            if np.isfinite(val):
+                ax.text(i, val + (0.03 if val >= 0 else -0.03) * span, f"{val:+.2f}" if ax is ax_t
+                        else f"{val:+.0f}", ha="center", va="bottom" if val >= 0 else "top", fontsize=6)
+        ax.axhline(0, color="black", lw=0.8)
+        ax.set_ylim(min(np.nanmin(np.r_[v, h]), 0) - 0.15 * span, max(np.nanmax(np.r_[v, h]), 0) + 0.2 * span)
+        ax.grid(axis="y", alpha=0.3)
+    ax_t.set_ylabel("Difference (TAF/yr)")
+    ax_p.set_ylabel("Difference (%)")
+    ax_p.set_xticks(x, rows["Part B"], rotation=90, fontsize=7)
+    ax_t.legend(fontsize=7, loc="upper right")
+    ax_t.set_title(f"CalSimHydroEE deep percolation, mean annual volume against the CalSim 3 baseline, "
+                   f"WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out_dir / "annual_difference_by_sv.png", dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    totals = rows[["baseline_TAF_per_yr", "historical_run_TAF_per_yr", "set_TAF_per_yr"]].sum()
+    print(f"Mean annual volume, WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}, TAF/yr:")
+    print(rows.drop(columns="Part B").round(3).to_string())
+    print(f"Sum of {len(rows)} SVs: " + ", ".join(f"{k} {v:.2f}" for k, v in totals.items()))
 
 
 def main():
     ap = argparse.ArgumentParser(description="Postprocess the CalSimHydroEE runs of a climate set.")
     ap.add_argument("--product", choices=list(DELIVERY), required=True,
                     help="Climate set: historical (Historical_Unsplit) or A")
-    product = ap.parse_args().product
+    ap.add_argument("--skip-validate", action="store_true",
+                    help="Skip the delivery CSV; write the comparison outputs only")
+    args = ap.parse_args()
+    product = args.product
     name = CLIMATE_SETS[product]["name"]
     OUTPUT_DIR = str(OUTPUT_ROOT / name)
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     # Read All DSS Files
     dss_data_by_file = [extract_dss_data(path) for path in dss_paths(product)]
+    check_no_lost_svs(dss_data_by_file[0], dss_data_by_file[1], name)
 
     # Convert to Long Format
 
@@ -251,6 +315,11 @@ def main():
         # Optional save
         plt.savefig(os.path.join(OUTPUT_DIR, f"Boxplot_{partc}_with_mean.png"), dpi=300)
         plt.close()
+
+    baseline_comparison(dss_data_by_file[0], dss_data_by_file[1], product,
+                        OUTPUT_ROOT / name / "baseline")
+    if args.skip_validate:
+        return
 
     # CalSim Historical Validation Extraction
     print("\n" + "=" * 80)

@@ -78,12 +78,11 @@ _gen = get_module_generated_dir("mod_other/instream_flows")
 DEFAULT_OUT_HIST = _gen / "output" / "_2_sjr_rest_req"
 DEFAULT_OUT_B = _gen / "output" / "_product_b_final"
 
-#  Conversion Constants
+# Conversion constants
 # -----------------------------------------------------------------------------
 CFS_DAY_TO_TAF = 86400.0 / (1000.0 * 43560.0)
 
-# Pulse is built from the April second-half, non-pulse is the residual over 14 days.
-APRIL_NONPULSE_DAYS = 14
+# The pulse length of the CalSim 3 baseline; the April volume counts Apr 16-30 as 15 days
 APRIL_PULSE_DAYS = 16
 
 # -----------------------------------------------------------------------------
@@ -98,8 +97,7 @@ NWET_PLUS_RELEASE = 547.444
 WET_RELEASE = 673.4872385
 
 # -----------------------------------------------------------------------------
-# release schedules from alpha sheet.
-# Periods:
+# Release schedules of the alpha sheet, in cfs per period:
 #   1 Mar 1-15
 #   2 Mar 16-31
 #   3 Apr 1-15
@@ -184,58 +182,12 @@ ALPHA_PROFILES: tuple[AlphaProfile, ...] = (
 )
 
 
-# April monthly total uses 15 + 15 days, but Final FNA pulse split uses 14 / 16.
-# November is split 6 + 4 + 20 days.
-
-
-# -----------------------------------------------------------------------------
-# Text / DSS helpers
-# -----------------------------------------------------------------------------
-def clean_text(value: object) -> str:
-    return str(value).strip() if value is not None else ""
-
-
-def norm_token(value: object) -> str:
-    return clean_text(value).upper()
-
-
-def read_calsim_monthly_pairs(
-    dssfile: str | Path,
-    specs: list[tuple[str, str]],
-    dss_read_start: str = DEFAULT_DSS_READ_START,
-    dss_read_end: str = DEFAULT_DSS_READ_END,
-) -> dict[tuple[str, str], pd.Series]:
-    """
-    Read multiple CalSim monthly DSS series keyed by (B-part, C-part).
-    Matching is case-insensitive on pathname B and C parts. All monthly paths
-    matching a requested (B, C) pair are stitched together by updating a common
-    monthly index.
-    """
-    requested = {
-        (norm_token(b), norm_token(c))
-        for b, c in specs
-        if clean_text(b) and clean_text(c)
-    }
-    if not requested:
-        return {}
-
-    # Direct open (no junction; catalog_flag=True); dss_io.read_monthly_series reads the
-    # requested (B, C) pairs onto a fixed month-end index.
-    with dss_io.open_dss(str(dssfile), version=6, catalog_flag=True,
-                         use_junction=False) as dss:
-        return dss_io.read_monthly_series(
-            dss, requested, dss_read_start, dss_read_end)
-
-
 # -----------------------------------------------------------------------------
 # Inflow input helpers
 # -----------------------------------------------------------------------------
 def restoration_year_for_month(dt: pd.Timestamp) -> int:
-    """
-    Calendar month -> Restoration Year identifier.
-    Mar-Dec belong to their calendar year restoration year.
-    Jan-Feb belong to the previous restoration year.
-    """
+    """The restoration year of a month: its calendar year for Mar-Dec, the year before for
+    Jan-Feb."""
     return int(dt.year) if dt.month >= 3 else int(dt.year - 1)
 
 
@@ -285,7 +237,7 @@ def build_water_year_totals(monthly_unimp_sj: pd.Series) -> pd.Series:
     grouped = df.groupby("wy")["value"]
     counts = grouped.count()
     wy_totals = grouped.sum().sort_index()
-    # Edge years in the provided csv may be partial. Keep only complete Oct-Sep years.
+    # Only complete Oct-Sep years; the edge years of the input may be partial
     wy_totals = wy_totals[counts == 12]
     wy_totals.name = "WY_UNIMP_SJ_TAF"
     if wy_totals.empty:
@@ -294,7 +246,7 @@ def build_water_year_totals(monthly_unimp_sj: pd.Series) -> pd.Series:
 
 
 # -----------------------------------------------------------------------------
-# schedule logic 
+# Schedule logic
 # -----------------------------------------------------------------------------
 def linear_interp(x: float, x0: float, y0: float, x1: float, y1: float) -> float:
     if math.isclose(x1, x0, abs_tol=1e-12):
@@ -304,12 +256,13 @@ def linear_interp(x: float, x0: float, y0: float, x1: float, y1: float) -> float
 
 def annual_release_from_runoff(runoff_taf: float) -> float:
     """
+    Annual release (TAF) from the water-year UNIMP_SJ total (TAF):
     < 400 TAF -> 116.9 (Critical-Low)
-    400-670 -> 187.8 (Critical-High) - flat, a discontinuity
+    400-670 -> 187.8 (Critical-High), flat, with a step at 670
     670-930 -> interpolate between Dry (272.3) and Normal-Dry (330.3)
     930-1450 -> interpolate between Normal-Dry and Normal-Wet (400.3)
     1450-2500 -> interpolate between Normal-Wet and N-Wet+ (547.4)
-    >= 2500 -> 673.5 (Wet) - another flat discontinuity
+    >= 2500 -> 673.5 (Wet), flat, with a step at 2500
     """
     r = float(runoff_taf)
     if r < 400.0:
@@ -346,8 +299,8 @@ def alpha_blocks_from_annual_release(annual_release_taf: float) -> np.ndarray:
 
 def schedule_out_monthly_taf(blocks: np.ndarray, year: int) -> dict[pd.Timestamp, float]:
     """
-    Converts the 12 cfs blocks into 12 monthly TAF totals for a given restoration year.
-    The `year` argument is the Restoration Year label: Mar-Dec use that CY; Jan-Feb use CY+1.
+    The 12 monthly TAF totals of the 12 cfs blocks of restoration year ``year``, keyed by month
+    end (Mar-Dec of ``year``, Jan-Feb of ``year`` + 1).
     """
     feb_year = year + 1
     feb_days = 29 if pd.Timestamp(feb_year, 2, 1).is_leap_year else 28
@@ -370,15 +323,13 @@ def schedule_out_monthly_taf(blocks: np.ndarray, year: int) -> dict[pd.Timestamp
 
 
 def final_fna_monthly_np_p(blocks: np.ndarray, dt: pd.Timestamp) -> tuple[float, float]:
-    """
-    Compute monthly NP/P CalSim inputs directly from alpha blocks.
-    Returns (NP_taf, P_taf) after rounding cfs to integer.
-    """
+    """(NP_taf, P_taf) of the month ending ``dt`` from the alpha blocks, the cfs rounded to
+    integers."""
     month = int(dt.month)
     days = int(dt.day)  # month-end timestamp
 
     if month == 4:
-        # April: pulse from block 3 over 16 days, non-pulse is residual
+        # The pulse is block 3 (Apr 16-30) over 16 days, the non-pulse the rest of April
         total_taf = (blocks[2] * 15 + blocks[3] * 15) * CFS_DAY_TO_TAF
         p_taf = round(blocks[3]) * APRIL_PULSE_DAYS * CFS_DAY_TO_TAF
         np_taf = total_taf - p_taf
@@ -409,11 +360,9 @@ def reconstruct_rest_req(
     monthly_unimp_sj: pd.Series,
 ) -> pd.DataFrame:
     """
-    Reconstruct monthly REST_REQ_NP and REST_REQ_P from a monthly UNIMP_SJ series.
-
-    Restoration years whose water year is incomplete in the input data are
-    skipped.  Callers should fill those leading-edge months from the default
-    CalSim DSS values (see ``get_default_calsim_rest_req``).
+    Monthly REST_REQ_NP and REST_REQ_P from a month-end UNIMP_SJ series. Restoration years whose
+    water year is incomplete in the input are skipped; callers fill those months from the
+    baseline (``get_default_calsim_rest_req``).
     """
     monthly_unimp_sj = monthly_unimp_sj.sort_index().astype(float)
     if not isinstance(monthly_unimp_sj.index, pd.DatetimeIndex):
@@ -437,7 +386,7 @@ def reconstruct_rest_req(
     for dt, inflow in monthly_unimp_sj.items():
         ry = restoration_year_for_month(dt)
         if ry not in schedule_cache:
-            # Not enough months exist to form the required Oct-Sep water year.
+            # No complete Oct-Sep water year
             continue
         annual_release, alpha_blocks, monthly_totals = schedule_cache[ry]
         total_taf = monthly_totals[dt]
@@ -481,27 +430,13 @@ def get_default_calsim_rest_req(
     nonpulse_bpart: str = "REST_REQ_NP",
     part_c: str = "RELEASE-HYDROGRAPH",
 ) -> dict[str, pd.Series]:
-    """Read default CalSim REST_REQ_NP and REST_REQ_P from DSS.
-
-    Used for leading-edge months (Oct 1921-Feb 1922 for Product B) where the
-    input UNIMP_SJ data does not cover a complete water year needed for
-    reconstruction. The single series start years before their first
-    delivered month.
-    """
-    series_map = read_calsim_monthly_pairs(
-        dssfile,
-        [(nonpulse_bpart, part_c), (pulse_bpart, part_c)],
-    )
-    return {
-        nonpulse_bpart: series_map.get(
-            (norm_token(nonpulse_bpart), norm_token(part_c)),
-            pd.Series(dtype=float),
-        ),
-        pulse_bpart: series_map.get(
-            (norm_token(pulse_bpart), norm_token(part_c)),
-            pd.Series(dtype=float),
-        ),
-    }
+    """The baseline REST_REQ_NP and REST_REQ_P of the DSS, which fill the months without a
+    complete water year of UNIMP_SJ: Oct 1921 - Feb 1922 of each Product B chunk (the single
+    series start years before their first delivered month)."""
+    series_map = dss_io.read_monthly_pairs(dssfile, [(nonpulse_bpart, part_c), (pulse_bpart, part_c)],
+                                           DEFAULT_DSS_READ_START, DEFAULT_DSS_READ_END)
+    return {b: series_map.get((b.upper(), part_c.upper()), pd.Series(dtype=float))
+            for b in (nonpulse_bpart, pulse_bpart)}
 
 
 def build_historical_comparison(
@@ -512,14 +447,12 @@ def build_historical_comparison(
     part_c: str,
     unimp_bpart: str = "UNIMP_SJ",
 ) -> Path:
-    specs = [
-        (unimp_bpart, "FLOW-UNIMPAIRED"),
-        (pulse_bpart, part_c),
-        (nonpulse_bpart, part_c),
-    ]
-    series_map = read_calsim_monthly_pairs(dssfile, specs)
+    unimp_key = (unimp_bpart.upper(), "FLOW-UNIMPAIRED")
+    p_key = (pulse_bpart.upper(), part_c.upper())
+    np_key = (nonpulse_bpart.upper(), part_c.upper())
+    series_map = dss_io.read_monthly_pairs(dssfile, [unimp_key, p_key, np_key],
+                                           DEFAULT_DSS_READ_START, DEFAULT_DSS_READ_END)
 
-    unimp_key = (norm_token(unimp_bpart), "FLOW-UNIMPAIRED")
     if unimp_key not in series_map:
         found = sorted(set(f"{b}/{c}" for b, c in series_map))
         raise KeyError(
@@ -527,9 +460,6 @@ def build_historical_comparison(
             f"Available B/C pairs: {found[:20]}{'...' if len(found) > 20 else ''}"
         )
     unimp_sj = series_map[unimp_key]
-
-    p_key = (norm_token(pulse_bpart), norm_token(part_c))
-    np_key = (norm_token(nonpulse_bpart), norm_token(part_c))
     actual_p = series_map.get(p_key, pd.Series(dtype=float))
     actual_np = series_map.get(np_key, pd.Series(dtype=float))
 
@@ -588,12 +518,9 @@ def plot_single_validation(
     plot_start: str | pd.Timestamp = f"{DELIVERY_WY[0] - 1}-10-01",
     plot_end: str | pd.Timestamp = f"{DELIVERY_WY[1]}-09-30",
 ) -> list[Path]:
-    """Write the canonical TS+CDF validation figures of a single series (``label``).
-
-    One ``<part_b>.png`` per component comparing the reconstruction against
-    the actual CalSim input, in the shared ``utils.validation_plots`` style.
-    Non-pulse compares monthly values; pulse compares April values only.
-    """
+    """One TS+CDF figure ``<part_b>.png`` per component, the single series (``label``) against
+    the baseline (``utils.validation_plots.plot_ts_cdf``): every month for the non-pulse, April
+    only for the pulse."""
     import matplotlib.pyplot as plt
     from utils.validation_plots import Series, plot_ts_cdf
 
@@ -717,9 +644,7 @@ def main() -> None:
             )
         )
     else:
-        # Read default CalSim REST_REQ values once - used for leading-edge months
-        # (Product B's Oct 1921-Feb 1922) that lack complete WY data for
-        # reconstruction, and for the single-series plots.
+        # Baseline values: the month fill and the single-series figures
         default_rest_req = get_default_calsim_rest_req(dssfile=DSS_FILE)
 
         if args.product in DELIVERY:

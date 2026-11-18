@@ -59,50 +59,16 @@ TARGET_WY = range(1921, 1955)   # 1921-1954: bootstrapped from candidates
 CANDIDATE_WY = range(1955, 2004)  # 1955-2003: observation-based pool
 
 
-# %% Helper: read a single DSS monthly time series (multi-block merge)
-def _read_dss_series(dss, plist):
-    """Merge multi-block DSS paths into a single Series, sorted by Part D."""
-    master = {}
-    for p in sorted(plist, key=lambda x: x.strip("/").split("/")[3]):
-        ts = dss.read_ts(p, trim_missing=True)
-        vals = np.asarray(ts.values, dtype=float)
-        vals[vals <= -900] = np.nan
-        idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
-        s = pd.Series(vals, index=idx)
-        master.update(s.to_dict())
-    return pd.Series(master).sort_index() if master else pd.Series(dtype="float64")
-
-
 # %% Extract Vol-Fraction records
 def extract_vol_fractions(dss_path: Path) -> pd.DataFrame:
     """Read all monthly series with Part C = 'VOL-FRACTION' from a DSS file."""
-
-    dss_monthly = {}
     print(f"Opening DSS: {Path(dss_path).name}")
     with dss_io.open_dss(dss_path) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-        print(f"  {len(all_paths)} monthly paths in catalog")
-
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            if len(parts) < 6:
-                continue
-            part_b = parts[1].upper()
-            part_c = parts[2].upper()
-            if part_c == "VOL-FRACTION":
-                buckets.setdefault(part_b, []).append(p)
-
-        print(f"  {len(buckets)} Part B keys with Part C = VOL-FRACTION")
-
-        for part_b in sorted(buckets):
-            series = _read_dss_series(dss, buckets[part_b])
-            if series.notna().any():
-                series.name = part_b
-                dss_monthly[part_b] = series
-                print(f"    Extracted: {part_b}  ({series.notna().sum()} months)")
-
-    df = pd.DataFrame(dss_monthly).sort_index()
+        keys = {(p.strip("/").split("/")[1].strip().upper(), "VOL-FRACTION")
+                for p in dss.getPathnameList("/*/*/*/*/1MON/*")
+                if p.strip("/").split("/")[2].strip().upper() == "VOL-FRACTION"}
+        print(f"  {len(keys)} Part B keys with Part C = VOL-FRACTION")
+        df = dss_io.read_monthly_columns(dss, keys)
     print(f"Vol-fraction extraction: {df.shape[1]} series, {df.shape[0]} months")
     return df
 
@@ -115,30 +81,8 @@ def extract_reference_inflows(dss_path: Path, ref_csv: Path) -> pd.DataFrame:
     wanted = {(r["partb"].strip().upper(), r["partc"].strip().upper()) for _, r in ref.iterrows()}
     print(f"Reference inflows: {len(wanted)} Part B/C pairs requested")
 
-    dss_monthly = {}
     with dss_io.open_dss(dss_path) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            if len(parts) < 6:
-                continue
-            key = (parts[1].upper(), parts[2].upper())
-            if key in wanted:
-                buckets.setdefault(key, []).append(p)
-
-        print(f"  {len(buckets)} matching Part B/C keys found in DSS")
-
-        for key in sorted(buckets):
-            part_b, part_c = key
-            series = _read_dss_series(dss, buckets[key])
-            if series.notna().any():
-                series.name = part_b
-                dss_monthly[part_b] = series
-                print(f"    Extracted: {part_b}/{part_c}  ({series.notna().sum()} months)")
-
-    df = pd.DataFrame(dss_monthly).sort_index()
+        df = dss_io.read_monthly_columns(dss, wanted)
     print(f"Inflow extraction: {df.shape[1]} series, {df.shape[0]} months")
     return df
 

@@ -6,7 +6,7 @@ quantile-mapped onto the CalSim 3 Gerber pan evaporation record: CalSimHydro's W
 evaporation.
 
 The quantile map is fit on Historical_Unsplit against the CS3 record over WY1921-2018 and
-applied to the --product weather, so the temperature of Products A and B carries into their
+applied to the --product climate data, so the temperature of Products A and B carries into their
 pan evaporation. Product B is mapped over all its stamp months, then cut into chunks.
 
 Inputs
@@ -133,16 +133,15 @@ def write_dss(dss_file: Path, pan, start: str) -> None:
     tsc.type = "PER-CUM"
     tsc.interval = 1
     tsc.values = np.asarray(pan, dtype=float)
-    # A fresh file, so no record from an earlier run survives next to this one
+    # A fresh file, so no record of an earlier run survives
     dss_file.unlink(missing_ok=True)
-    with dss_io.open_dss(dss_file, version=6, catalog_flag=False) as dss:
+    with dss_io.open_dss(dss_file, version=6, catalog_flag=False, create=True) as dss:
         dss.put_ts(tsc)
 
 
 def write_product_b(cells: pd.DataFrame, hist_eto: pd.Series, cs3_pan: pd.Series, out_dir: Path):
-    """Quantile-map Product B's ETo over all its stamp months with the Historical_Unsplit fit,
-    write the stamp-month table and one DSS per chunk (January 1920 to December 2021), and
-    return the pan evaporation and the ETo by stamp month."""
+    """Quantile-map Product B's ETo, write its stamp-month table and chunk DSS files, and return
+    the pan evaporation and the ETo by stamp month."""
     eto = stamp_monthly_gerber_eto(cells)
     i = np.arange(len(eto))
     sim = pd.DataFrame({"year": i // 12 + 1, "month": i % 12 + 1, "value": eto})
@@ -162,7 +161,7 @@ def main():
         "--product",
         choices=PRODUCTS,
         required=True,
-        help="Weather to map: historical (Historical_Unsplit, not detrended), A (Product A "
+        help="Climate set to map: historical (Historical_Unsplit, not detrended), A (Product A "
              "scenario 1) or B (Product B, 10 chunks).",
     )
     args = parser.parse_args()
@@ -172,7 +171,6 @@ def main():
     out_folder = CLIMATE_SETS[args.product]["name"]
     cs3_pan = read_cs3_pan()
 
-    # Beside the CalSimHydro RefET and CropET of the CIMIS steps 11 and 14
     out_dir = get_module_generated_dir("mod_hydrology/calsimhydro") / "output" / "_2_compile_et" / out_folder
     out_dir.mkdir(parents=True, exist_ok=True)
     if args.product == "B":

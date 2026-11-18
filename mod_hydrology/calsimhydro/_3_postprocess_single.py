@@ -1,10 +1,18 @@
 """
-Postprocess CalSimHydro DSS Outputs of a Single Weather Series
+Postprocess CalSimHydro DSS Outputs of a Single Climate Series
 ==============================================================
 Monthly SVs of the external CalSimHydro and Rebalance runs of Historical_Unsplit or Product A
 (sources cshydro, rice, rebalance) as delivery CSVs, and per source a merged CSV of the set's run
-and of its baseline run on CalSim 3 historical weather. Only rebalance has a baseline run
+and of its baseline run on CalSim 3 historical climate. Only rebalance has a baseline run
 (Rebalance_Historical_1921-2018), and only a source with one gets summary statistics and boxplots.
+A missing run DSS, an empty extract or a delivery CSV without rows stops the script, so an
+earlier output is never left in place of one it was asked to write.
+
+The baseline comparison sets the SVs of all three sources against the CalSim 3 baseline SVs
+(DCR 2023) over utils.paths.DELIVERY_WY: the mean annual volume of each SV in TAF, and the
+differences summed by Part C, applied water split by its Part B prefix (AWO other crops, AWR
+rice, AWW wetlands). It runs only when --sources names all three, so a partial run leaves the
+full comparison in place.
 
 Inputs
 ------
@@ -14,6 +22,7 @@ Under <generated>/mod_hydrology/calsimhydro/, per run <Historical_Unsplit|Produc
 - CalSimHydro_Rebalance_Runs/Rebalance_<run>/DSS/HydroRebalanceSJRdemands.dss (rebalance)
 - inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER: the
   CalSimHydro SVs of each DSS
+- <base>/CalSim3/__calsim_sv_default__.dss: the CalSim 3 baseline SVs
 
 Outputs
 -------
@@ -25,18 +34,20 @@ Under <generated>/mod_hydrology/calsimhydro/output/_3_postprocess_single/:
 - _historical_unsplit_validation/ or _product_a_validation/:
   _cshydro_<sv|rice|rebalance>_<historicalUnsplit|productA>_<first WY>_<last WY>.csv, the
   run's water years within utils.paths.DELIVERY_WY (skipped with --skip-validate)
+- <Historical_Unsplit|Product_A>/baseline/: annual_difference_by_sv.csv,
+  annual_difference_by_partc.csv and annual_difference_by_partc.png, the set against the
+  CalSim 3 baseline (skipped with --skip-baseline)
 
 Dependencies
 ------------
-utils.paths, utils.dss_io, utils.csv_io; pydsstools, seaborn, matplotlib
+utils.paths, utils.dss_io, utils.csv_io, utils.wgen_calendar; pydsstools, seaborn, matplotlib
 
 Usage
 -----
     python mod_hydrology/calsimhydro/_3_postprocess_single.py --product historical
     python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A
-    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --sources cshydro
-    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --skip-compare    # delivery only
-    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --skip-validate   # comparison only
+    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --skip-compare --skip-baseline   # delivery only
+    python mod_hydrology/calsimhydro/_3_postprocess_single.py --product historical --skip-validate   # comparisons only
 """
 
 import os
@@ -53,7 +64,9 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import csv_io, dss_io
-from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_module_generated_dir, get_inventory_dir
+from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+                         get_module_generated_dir, get_inventory_dir)
+from utils.wgen_calendar import water_year
 
 
 # -- CONSTANTS -----------------------------------------------------------------
@@ -63,8 +76,7 @@ OUTPUT_ROOT = _GEN_DIR / "output" / "_3_postprocess_single"
 EXCEL_PATH = str(get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx")
 SHEET_NAME = "MASTER"
 
-# A set's run is <set name>_RUN_SPAN; a source's "baseline" is its run on CalSim 3 historical
-# weather, None where there is none
+# A source's "baseline" is its run on CalSim 3 historical climate, None where there is none
 RUN_SPAN = "1921-2018"
 
 # DSS source definitions
@@ -103,8 +115,16 @@ SOURCES = {
 }
 
 
+BASELINE_DSS = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
+# Bar order of the baseline comparison, and the applied water groups by Part B prefix
+PARTC_ORDER = ["APPLIED-WATER", "DEEP-PERCOLATION", "SURFACE-RUNOFF", "TAILWATER", "RETURN-FLOW",
+               "URBAN-DEMAND", "WASTEWATER"]
+AW_GROUPS = {"AWO": "Applied water, other crops", "AWR": "Applied water, rice",
+             "AWW": "Applied water, wetlands"}
+
+
 def run_dss(src, run):
-    """DSS file of a source in run folder ``<prefix>_<run>``."""
+    """DSS file of a source in a run."""
     return src["runs"] / f"{src['prefix']}_{run}" / src["dss"]
 
 
@@ -132,10 +152,8 @@ def _get_master():
 
 
 def load_inventory(inv_filter):
-    """Load master inventory rows for a given DSS filename.
-
-    Returns (excel_partcs dict, desired_order list).
-    """
+    """The inventory SVs of the DSS file ``inv_filter``: {PARTB/PARTC key: inventory name}, and
+    the keys in inventory order."""
     df_master = _get_master()
     rows = df_master[
         (df_master.iloc[:, 8] == 'CalSimHydro') &
@@ -152,11 +170,8 @@ def load_inventory(inv_filter):
 # -- DSS extraction (utils.dss_io) ---------------------------------------------
 
 def extract_dss_data(dss_path, excel_partcs):
-    """Extract monthly time series from a DSS file, filtered to inventory parts.
-
-    Opens through ``utils.dss_io.open_dss`` (a directory junction for a path over the
-    Fortran 256-character limit, catalog_flag=False) and reads with ``read_monthly_frame``.
-    """
+    """The inventory SVs of a run's DSS as a wide monthly frame (utils.dss_io.open_dss and
+    read_monthly_frame)."""
     dss_path = Path(dss_path).resolve()
     print(f"    Reading DSS: {dss_path.name}")
     with dss_io.open_dss(dss_path, version=6, catalog_flag=False) as dss:
@@ -174,24 +189,22 @@ def run_comparison(source_key, src, product):
     excel_partcs, desired_order = load_inventory(src["inv_filter"])
     print(f"  Inventory: {len(excel_partcs)} SVs from master spreadsheet")
 
-    # Read the baseline run (if any) and the set's run
     runs = scenarios(src, product)
     labels = [label for label, _ in runs]
     dss_data_by_file = []
     for label, dss_path in runs:
         if not dss_path.exists():
-            print(f"  WARNING: DSS not found, skipping source: {dss_path}")
-            return
+            raise FileNotFoundError(f"{source_key} {label}: DSS not found: {dss_path}")
         print(f"  Reading scenario: {label}")
-        dss_data_by_file.append(extract_dss_data(str(dss_path), excel_partcs))
+        df = extract_dss_data(str(dss_path), excel_partcs)
+        if df.empty:
+            raise ValueError(f"{source_key} {label}: no data extracted from {dss_path}")
+        dss_data_by_file.append(df)
 
-    # Convert each scenario DataFrame to long format and merge on Date/PartB/PartC
+    # Long format, one column per run, merged on Date, PartB and PartC
     long_dfs = []
     included_labels = []
     for df, label in zip(dss_data_by_file, labels):
-        if df.empty:
-            print(f"  WARNING: {label} returned no data, skipping in merge")
-            continue
         long_df = df.stack().reset_index()
         long_df.columns = ['Date', 'SV_Name_PartBC', label]
         long_df[['PartB', 'PartC']] = long_df['SV_Name_PartBC'].str.split('/', expand=True, n=1)
@@ -200,24 +213,19 @@ def run_comparison(source_key, src, product):
         long_dfs.append(long_df)
         included_labels.append(label)
 
-    if not long_dfs:
-        print(f"  WARNING: No scenario data for {src['label']}, skipping comparison")
-        return
-
     merged_df = reduce(
         lambda left, right: pd.merge(left, right, on=['Date', 'PartB', 'PartC'], how='outer'),
         long_dfs,
     )
     print(f"  Merged: {len(merged_df):,} rows across {merged_df['PartC'].nunique()} PartC groups")
 
-    # Sort by master inventory order (preserves SV grouping from spreadsheet)
+    # Sort in inventory order
     merged_df['PartBC'] = merged_df['PartB'].str.upper() + '/' + merged_df['PartC']
     sort_map = {val: idx for idx, val in enumerate(desired_order)}
     merged_df['SortOrder'] = merged_df['PartBC'].map(sort_map)
     merged_df = merged_df.sort_values(by=['SortOrder', 'Date'])
     merged_df = merged_df.drop(columns=['PartBC', 'SortOrder'])
 
-    # -- Save merged CSV -----------------------------------------------------------
     out_dir = os.path.join(OUTPUT_ROOT, CLIMATE_SETS[product]["name"], source_key)
     os.makedirs(out_dir, exist_ok=True)
 
@@ -228,7 +236,7 @@ def run_comparison(source_key, src, product):
         print("  No baseline run: merged CSV only")
         return
 
-    # -- Summary statistics (monthly/quarterly/annual mean & median) ------------
+    # Summary statistics by Part C
     merged_df['Date'] = pd.to_datetime(merged_df['Date'])
     merged_df['Year'] = merged_df['Date'].dt.year
     merged_df['Month'] = merged_df['Date'].dt.month
@@ -254,7 +262,7 @@ def run_comparison(source_key, src, product):
     summary_df.to_csv(summary_csv, index=False)
     print(f"  Summary CSV saved: {summary_csv}")
 
-    # -- Boxplots (one per PartC, comparing scenarios) -------------------------
+    # Boxplots by Part C
     print("  Generating boxplots...")
     plot_df = merged_df[['PartC'] + value_cols].copy()
     plot_df_melted = plot_df.melt(
@@ -296,39 +304,33 @@ def run_comparison(source_key, src, product):
 # -- VALIDATION MODE -----------------------------------------------------------
 
 def to_validation_csv(df, start_wy, end_wy):
-    """Convert wide DataFrame to validation format (Part B, Part C, Year,
-    Month, Value) through ``utils.csv_io.to_validation_df``."""
+    """Delivery rows (Part B, Part C, Year, Month, Value) of a wide frame, through
+    utils.csv_io.to_validation_df."""
     return csv_io.to_validation_df(df, start_wy, end_wy)
 
 
 def run_validation(source_key, src, product):
-    """Extract the set's data and write its delivery CSV.
-
-    Output format: Part B, Part C, Year, Month, Value
-    Filtered to utils.paths.DELIVERY_WY.
-    """
+    """Write the delivery CSV of a source's set run, within utils.paths.DELIVERY_WY."""
     print(f"\n{'-' * 60}")
     print(f"  Validation: {src['label']}")
     print(f"{'-' * 60}")
 
     dss_path = run_dss(src, set_run(product))
     if not dss_path.exists():
-        print(f"  WARNING: DSS not found, skipping: {dss_path}")
-        return
+        raise FileNotFoundError(f"{source_key}: DSS not found: {dss_path}")
 
     excel_partcs, _ = load_inventory(src["inv_filter"])
     print(f"  Inventory SVs: {len(excel_partcs)}")
 
-    # Read the set's DSS file
     df = extract_dss_data(str(dss_path), excel_partcs)
+    if df.empty:
+        raise ValueError(f"{source_key}: no data extracted from {dss_path}")
     print(f"  Extracted: {df.shape[1]} variables, "
           f"{df.index.min().strftime('%Y-%m')} - {df.index.max().strftime('%Y-%m')}")
 
-    # Convert to long format and filter to water year window
     val_df = to_validation_csv(df, *DELIVERY_WY)
     if val_df.empty:
-        print("  WARNING: No data found in validation period.")
-        return
+        raise ValueError(f"{source_key}: no data of {dss_path} in WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}")
 
     out_file = csv_io.write_delivery_csv(val_df, delivery_dir(OUTPUT_ROOT, product),
                                          src["validate_stem"], product)
@@ -336,6 +338,116 @@ def run_validation(source_key, src, product):
     n_vars = val_df.groupby(['Part B', 'Part C']).ngroups
     print(f"  Written: {out_file}")
     print(f"  Variables: {n_vars}  |  Rows: {len(val_df):,}")
+
+
+# -- BASELINE COMPARISON -------------------------------------------------------
+
+def mean_annual(df):
+    """Mean over DELIVERY_WY of each column's water-year total (TAF per year from monthly TAF); a
+    year missing a month gives NaN."""
+    wy = water_year(df.index.year, df.index.month)
+    df = df[(wy >= DELIVERY_WY[0]) & (wy <= DELIVERY_WY[1])]
+    return df.groupby(water_year(df.index.year, df.index.month)).sum(min_count=12).mean()
+
+
+def sv_group(part_b, part_c):
+    """Bar segment of an SV: its applied water group, or all SVs of its Part C."""
+    if part_c == "APPLIED-WATER":
+        return AW_GROUPS.get(part_b.split("_")[0], "Applied water, other")
+    return "All SVs of the Part C"
+
+
+def plot_partc_differences(rows, label, path):
+    """Stacked bars of the annual difference by Part C, labelled with the total and percent."""
+    totals = rows.groupby("Part C")[["baseline_TAF_per_yr", "set_TAF_per_yr", "diff_TAF_per_yr"]].sum()
+    order = [c for c in PARTC_ORDER if c in totals.index] + sorted(set(totals.index) - set(PARTC_ORDER))
+    totals = totals.reindex(order)
+    by_group = rows.groupby(["Part C", "group"])["diff_TAF_per_yr"].sum()
+    groups = [g for g in [*AW_GROUPS.values(), "Applied water, other", "All SVs of the Part C"]
+              if g in rows["group"].unique()]
+    palette = sns.color_palette("colorblind")
+    colors = {g: palette[i] for i, g in enumerate(groups[:-1])}
+    colors[groups[-1]] = "0.55"
+
+    fig, ax = plt.subplots(figsize=(6.5, 4.0))
+    x = np.arange(len(order))
+    pos, neg = np.zeros(len(order)), np.zeros(len(order))
+    for g in groups:
+        v = np.array([by_group.get((c, g), 0.0) for c in order])
+        bottom = np.where(v >= 0, pos, neg)
+        ax.bar(x, v, bottom=bottom, width=0.6, color=colors[g], label=g)
+        pos, neg = pos + np.clip(v, 0, None), neg + np.clip(v, None, 0)
+    span = max(pos.max(), -neg.min(), 1.0)
+    for i, c in enumerate(order):
+        d, base = totals.at[c, "diff_TAF_per_yr"], totals.at[c, "baseline_TAF_per_yr"]
+        pct = 100 * d / base if base else np.nan
+        y = pos[i] + 0.03 * span if d >= 0 else neg[i] - 0.03 * span
+        ax.text(i, y, f"{d:+,.0f}\n({pct:+.1f}%)", ha="center", va="bottom" if d >= 0 else "top", fontsize=7)
+    ax.axhline(0, color="black", lw=0.8)
+    ax.set_ylim(neg.min() - 0.25 * span, pos.max() + 0.25 * span)
+    ax.set_xticks(x, [c.replace("-", "-\n") for c in order], fontsize=7)
+    ax.set_ylabel("Difference in mean annual volume (TAF/yr)")
+    ax.set_title(f"CalSimHydro SVs, {label} minus the CalSim 3 baseline, "
+                 f"WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}", fontsize=9)
+    ax.grid(axis="y", alpha=0.3)
+    ax.legend(fontsize=7, loc="lower left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def run_baseline_comparison(product):
+    """The SVs of all sources of the set against the CalSim 3 baseline: mean annual volumes per SV
+    and by Part C."""
+    print(f"\n{'-' * 60}")
+    print(f"  Baseline comparison: {', '.join(SOURCES)} against {BASELINE_DSS.name}")
+    print(f"{'-' * 60}")
+    sets = {}
+    for key in SOURCES:
+        src = SOURCES[key]
+        dss_path = run_dss(src, set_run(product))
+        if not dss_path.exists():
+            raise FileNotFoundError(f"{key}: DSS not found: {dss_path}")
+        excel_partcs, _ = load_inventory(src["inv_filter"])
+        for name, value in mean_annual(extract_dss_data(str(dss_path), excel_partcs)).items():
+            part_b, part_c = name.split("/", 1)
+            sets[(part_b.upper(), part_c.upper())] = (key, value)
+    if not sets:
+        print("  WARNING: no SVs to compare")
+        return
+
+    with dss_io.open_dss(str(BASELINE_DSS), version=6, catalog_flag=True) as dss:
+        got = dss_io.read_monthly_series(dss, set(sets), f"{DELIVERY_WY[0] - 1}-10-31",
+                                         f"{DELIVERY_WY[1]}-09-30")
+    absent = sorted(k for k in sets if k not in got)
+    if absent:
+        print(f"  {len(absent)} SVs not in the baseline, left out: {['/'.join(k) for k in absent][:10]}")
+    base = mean_annual(pd.DataFrame({k: got[k] for k in sets if k in got}))
+
+    rows = pd.DataFrame([
+        {"Part B": b, "Part C": c, "source": sets[(b, c)][0], "group": sv_group(b, c),
+         "baseline_TAF_per_yr": base[(b, c)], "set_TAF_per_yr": sets[(b, c)][1]}
+        for (b, c) in sets if (b, c) in got])
+    rows["diff_TAF_per_yr"] = rows["set_TAF_per_yr"] - rows["baseline_TAF_per_yr"]
+    rows["diff_pct"] = 100 * rows["diff_TAF_per_yr"] / rows["baseline_TAF_per_yr"].where(
+        rows["baseline_TAF_per_yr"] != 0)
+
+    out_dir = OUTPUT_ROOT / CLIMATE_SETS[product]["name"] / "baseline"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows.sort_values(["Part C", "Part B"]).to_csv(out_dir / "annual_difference_by_sv.csv", index=False,
+                                                   float_format="%.4f")
+    partc = rows.groupby(["Part C", "group"])[["baseline_TAF_per_yr", "set_TAF_per_yr",
+                                               "diff_TAF_per_yr"]].sum()
+    partc["n_svs"] = rows.groupby(["Part C", "group"]).size()
+    partc["diff_pct"] = 100 * partc["diff_TAF_per_yr"] / partc["baseline_TAF_per_yr"]
+    partc.to_csv(out_dir / "annual_difference_by_partc.csv", float_format="%.3f")
+    plot_partc_differences(rows, CLIMATE_SETS[product]["label"], out_dir / "annual_difference_by_partc.png")
+
+    totals = rows.groupby("Part C")[["baseline_TAF_per_yr", "set_TAF_per_yr", "diff_TAF_per_yr"]].sum()
+    totals["diff_pct"] = 100 * totals["diff_TAF_per_yr"] / totals["baseline_TAF_per_yr"]
+    print(f"  {len(rows)} SVs, WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}, TAF/yr:")
+    print(totals.round(1).to_string())
+    print(f"  Written: {out_dir}")
 
 
 # -- MAIN ---------------------------------------------------------------------
@@ -361,6 +473,10 @@ def parse_args():
         "--skip-validate", action="store_true", default=False,
         help="Skip validation CSV extraction",
     )
+    parser.add_argument(
+        "--skip-baseline", action="store_true", default=False,
+        help="Skip the comparison with the CalSim 3 baseline SVs",
+    )
     return parser.parse_args()
 
 
@@ -372,6 +488,7 @@ def main():
     print(f"Sources: {', '.join(args.sources)}")
     print(f"Compare: {'yes' if not args.skip_compare else 'skip'}")
     print(f"Validate: {'yes' if not args.skip_validate else 'skip'}")
+    print(f"Baseline: {'yes' if not args.skip_baseline else 'skip'}")
     print(f"Period: WY {DELIVERY_WY[0]}-{DELIVERY_WY[1]}")
     print("=" * 80)
 
@@ -381,6 +498,12 @@ def main():
             run_comparison(key, src, args.product)
         if not args.skip_validate:
             run_validation(key, src, args.product)
+    if not args.skip_baseline:
+        if set(args.sources) == set(SOURCES):
+            run_baseline_comparison(args.product)
+        else:
+            print(f"\nBaseline comparison skipped: it needs all sources ({' '.join(SOURCES)}), "
+                  f"so {OUTPUT_ROOT.name}/{CLIMATE_SETS[args.product]['name']}/baseline/ stays as it is")
 
     print(f"\n{'=' * 80}")
     print("Postprocessing complete.")

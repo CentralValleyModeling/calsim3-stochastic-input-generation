@@ -39,13 +39,15 @@ Under <generated>/mod_other/instream_flows/output/:
   Part C, Year, Month, Value_CS3, Value_Spreadsheet, Value_Python, Oct 1921 - Sep 2021
 - _historical_unsplit_validation/_minflowfeather_historicalUnsplit_1922_2018.csv,
   _product_a_validation/_minflowfeather_productA_1922_2018.csv
+- figures/<historical_unsplit|product_a>/MINFLOWFEATHER.png: TS+CDF vs the baseline, WY1922-2018
 - _product_b_final/_minflowfeather_productB_qmo_n01.csv ... _n10.csv
 
 Delivery and chunk CSVs: Part B, Part C, Year, Month, Value.
 
 Dependencies
 ------------
-utils.paths, utils.csv_io, utils.dss_io, utils.wgen_calendar; pydsstools, openpyxl
+utils.paths, utils.csv_io, utils.dss_io, utils.validation_plots, utils.wgen_calendar;
+pydsstools, openpyxl, matplotlib
 
 Reference
 ---------
@@ -69,8 +71,8 @@ import numpy as np
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.csv_io import write_delivery_csv
-from utils.paths import (DELIVERY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir,
-                         get_rim_inflow_outputs)
+from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+                         get_module_generated_dir, get_rim_inflow_outputs)
 from utils import dss_io
 from utils.wgen_calendar import LABEL_WY, N_CHUNKS, require_label_months, water_year, write_chunk_csvs
 
@@ -449,8 +451,30 @@ def run_single(product: str):
     df = to_calsim_csv(mf, 'MINFLOWFEATHER', 'FLOW-MIN-REQUIRED')
     out = write_delivery_csv(df, delivery_dir(_gen / "output", product), '_minflowfeather', product)
     print(f"  Written : {out}")
+    print(f"  Written : {plot_single_validation(mf, product)}")
     print(f"  {name} schedule distribution:")
     _print_schedule_summary(_schedule_summary_from_series(unimp))
+
+
+def plot_single_validation(mf: pd.Series, product: str) -> Path:
+    """Draw the set's MINFLOWFEATHER against the baseline's over utils.paths.DELIVERY_WY
+    (utils.validation_plots.plot_ts_cdf) in figures/<slug>/MINFLOWFEATHER.png."""
+    from utils.validation_plots import Series, plot_ts_cdf
+
+    recon = mf.loc[f"{DELIVERY_WY[0] - 1}-10-31":f"{DELIVERY_WY[1]}-09-30"].astype(float)
+    actual = _read_dss(MINFLOW_KEY)[MINFLOW_KEY].reindex(recon.index)
+    out = _gen / "output" / "figures" / CLIMATE_SETS[product]["slug"] / "MINFLOWFEATHER.png"
+    plot_ts_cdf(
+        series=[
+            Series("Historical", recon.index, actual.to_numpy(dtype=float)),
+            Series(CLIMATE_SETS[product]["label"], recon.index, recon.to_numpy(dtype=float)),
+        ],
+        title="MINFLOWFEATHER",
+        unit="CFS",
+        compute_metrics_from=0,
+        out_path=out,
+    )
+    return out
 
 
 def run_product_b():

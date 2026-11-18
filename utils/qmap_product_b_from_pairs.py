@@ -5,23 +5,24 @@ Maps the rim-inflow model's Product B predictor of each chunk onto each target o
 ``qmap_pairs.csv`` file; the drivers of mod_other and mod_reservoir pass their own pairs file.
 Historical_Unsplit and Product A go through ``utils.qmap_single_from_pairs``.
 
-``run_product_b_qmap_from_pairs`` reads the CalSim3 targets, fits each pair on WY1950-2018 by its
-``fit`` (``utils.qmap_fit``: the CalSim3 predictor for pass, the model's historical-unsplit
-predictor for absorb), applies the map (``utils.quantile_mapping.qmap_single``) to the pooled
-1,200 label months of all 10 chunks, clips to the pair's ``lower_bound`` and ``upper_bound``, and
-writes one detail CSV per pair and chunk. A ``+`` predictor is summed on both sides. It stops
-before writing when the basis files do not cover exactly n01-n10, when a pair has no training
-basis or target, or when a pair fails; negative values are set to 0 (the ``allow_negative``
-column of the single-series driver does not apply). ``write_product_b_sv`` turns the detail CSVs
-into SV-format chunk files (``utils.wgen_calendar.write_chunk_csvs``).
+``run_product_b_qmap_from_pairs`` fits each pair on WY1950-2018 by its ``fit``
+(``utils.qmap_fit``; a ``+`` predictor is summed on both sides), applies the map
+(``utils.quantile_mapping.qmap_single``) to the label months of all 10 chunks (1,200 each) in one
+call, clips to the pair's ``lower_bound`` and ``upper_bound``, and writes one detail CSV per pair
+and chunk. Negative values are set to 0; the ``allow_negative`` column does not apply. The run
+stops before writing when the basis files do not come from a run of the configured model at its
+pin (``utils.paths.require_pinned_run``) or do not cover exactly n01-n10, when a pair has no
+training basis or target, or when a pair fails. ``write_product_b_sv`` turns the detail CSVs into
+SV-format chunk files (``utils.wgen_calendar.write_chunk_csvs``).
 
 Inputs
 ------
 - ``pair_csv``: target_part_b, target_part_c, predictor_part_b, predictor_part_c, fit; optional
-  lower_bound, upper_bound (``read_qmap_pairs``)
+  lower_bound, upper_bound (``utils.qmap_fit.read_qmap_pairs``)
 - ``dss_file``: the CalSim3 baseline DSS, read Jan 1915 to Dec 2021 by default
 - ``sim_in_dir``: ``<predictor>_qmo_n01.csv`` ... ``_n10.csv`` with column ``qmap_postAdj`` over the
-  label months (``utils.paths.get_rim_inflow_outputs("B")["dir"]``)
+  label months, and the run's ``run_manifest.json``
+  (``utils.paths.get_rim_inflow_outputs("B")["dir"]``)
 - absorb fits: the historical rim-inflow run (``utils.qmap_fit.read_historical_predictors``)
 
 Outputs
@@ -33,7 +34,7 @@ Outputs
 
 Dependencies
 ------------
-utils.dss_io, utils.qmap_fit, utils.quantile_mapping, utils.wgen_calendar; pydsstools
+utils.dss_io, utils.paths, utils.qmap_fit, utils.quantile_mapping, utils.wgen_calendar; pydsstools
 
 Usage
 -----
@@ -48,15 +49,16 @@ import re
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from utils import dss_io
+from utils.dss_io import norm_token
+from utils.paths import require_pinned_run
 from utils.qmap_fit import (
-    FIT_END, FIT_START, predictor_label, predictor_parts, read_fit_column,
-    read_historical_predictors, sum_parts, training_basis,
+    FIT_END, FIT_START, predictor_label, predictor_parts, read_historical_predictors,
+    read_qmap_pairs, sum_parts, training_basis,
 )
-from utils.quantile_mapping import qmap_single
+from utils.quantile_mapping import qmap_single, ser_to_df
 from utils.wgen_calendar import N_CHUNKS, require_label_months, write_chunk_csvs
 
 # -----------------------------------------------------------------------------
@@ -71,31 +73,6 @@ SIM_VALUE_COLUMN = "qmap_postAdj"
 # -----------------------------------------------------------------------------
 # Basic helpers
 # -----------------------------------------------------------------------------
-
-def ser_to_df(series: pd.Series) -> pd.DataFrame:
-    """Convert a monthly Series with month-end index to (year, month, value)."""
-    return pd.DataFrame(
-        {
-            "year": series.index.year.astype(int),
-            "month": series.index.month.astype(int),
-            "value": pd.to_numeric(series.values, errors="coerce"),
-        }
-    )
-
-def clean_text(value) -> str:
-    if pd.isna(value):
-        return ""
-    return str(value).strip()
-
-
-def _date_range_me(start, end=None, **kwargs) -> pd.DatetimeIndex:
-    """Month-end DatetimeIndex (pandas 2.2+ ``freq="ME"``)."""
-    return pd.date_range(start, end, freq="ME", **kwargs)
-
-
-def norm_token(value) -> str:
-    return clean_text(value).upper()
-
 
 def norm_colname(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value).strip().lower())
@@ -135,11 +112,10 @@ def build_output_filename(target_partb: str, timeseries: str, output_tag: str = 
 
 def write_product_b_sv(detail_dir, out_dir, pair_csv, suffix: str,
                        remove_details: bool = False) -> int:
-    """Reformat the per-chunk detail CSVs the quantile map wrote into ``detail_dir``
-    (``build_output_filename(target, chunk, output_tag="qmap")``, one per pair of ``pair_csv``
-    and chunk) into SV-format chunk CSVs ``<target_part_b>_<suffix>_n01.csv`` ... ``_n10.csv``
-    in ``out_dir`` (utils.wgen_calendar.write_chunk_csvs). With ``remove_details``, each
-    detail CSV is deleted once read. Returns the number of files written."""
+    """Turn the detail CSVs ``<target_part_b>_qmap_n01.csv`` ... ``_n10.csv`` of each pair of
+    ``pair_csv`` in ``detail_dir`` into SV-format chunk CSVs ``<target_part_b>_<suffix>_n01.csv``
+    ... ``_n10.csv`` in ``out_dir`` (utils.wgen_calendar.write_chunk_csvs), deleting each detail
+    CSV once read with ``remove_details``. Returns the number of files written."""
     total = 0
     for _, row in read_qmap_pairs(pair_csv).iterrows():
         target_b = row["target_part_b"]
@@ -167,109 +143,6 @@ def write_product_b_sv(detail_dir, out_dir, pair_csv, suffix: str,
 
 
 # -----------------------------------------------------------------------------
-# qmap_pairs.csv handling
-# -----------------------------------------------------------------------------
-_REQUIRED_COLS = ["target_part_b", "target_part_c", "predictor_part_b", "predictor_part_c"]
-_OPTIONAL_COLS = ["lower_bound", "upper_bound"]
-
-
-def read_qmap_pairs(pair_csv: str | Path) -> pd.DataFrame:
-    """
-    Read and validate qmap_pairs.csv.
-
-    Required columns:
-      target_part_b, target_part_c, predictor_part_b, predictor_part_c,
-      fit (pass or absorb, see utils.qmap_fit)
-
-    Optional columns (created as NaN if missing):
-      lower_bound, upper_bound
-
-    Rows with every cell blank, as a spreadsheet can leave below the table, are dropped.
-    """
-    pair_csv = Path(pair_csv)
-    df = pd.read_csv(pair_csv, skipinitialspace=True).dropna(how="all")
-    df.columns = [str(c).strip() for c in df.columns]
-
-    missing = [c for c in _REQUIRED_COLS if c not in df.columns]
-    if missing:
-        raise KeyError(f"qmap_pairs.csv missing required columns: {missing}")
-    df["fit"] = read_fit_column(df, pair_csv.name)
-
-    for col in _OPTIONAL_COLS:
-        if col not in df.columns:
-            df[col] = np.nan
-
-    for col in _REQUIRED_COLS:
-        df[col] = df[col].apply(clean_text)
-
-    df["lower_bound"] = pd.to_numeric(df["lower_bound"], errors="coerce")
-    df["upper_bound"] = pd.to_numeric(df["upper_bound"], errors="coerce")
-
-    # Keep only rows with all DSS/file identifiers present.
-    df = df[
-        (df["target_part_b"] != "")
-        & (df["target_part_c"] != "")
-        & (df["predictor_part_b"] != "")
-        & (df["predictor_part_c"] != "")
-    ].copy()
-
-    if df.empty:
-        raise ValueError(f"{pair_csv} has no valid rows.")
-
-    dup_targets = df["target_part_b"].duplicated(keep=False)
-    if dup_targets.any():
-        dups = sorted(df.loc[dup_targets, "target_part_b"].astype(str).unique().tolist())
-        raise ValueError(
-            "target_part_b values must be unique because each names its chunk files "
-            f"(<target_part_b>_<output_tag>_nXX.csv). Duplicates: {dups}"
-        )
-
-    # If both bounds are present but reversed, swap them.
-    swap_mask = (
-        df["lower_bound"].notna()
-        & df["upper_bound"].notna()
-        & (df["lower_bound"] > df["upper_bound"])
-    )
-    if swap_mask.any():
-        lower_values = df.loc[swap_mask, "upper_bound"].to_numpy()
-        upper_values = df.loc[swap_mask, "lower_bound"].to_numpy()
-        df.loc[swap_mask, "lower_bound"] = lower_values
-        df.loc[swap_mask, "upper_bound"] = upper_values
-        print(f"  WARNING: swapped lower/upper bounds for {int(swap_mask.sum())} row(s) in {pair_csv.name}")
-
-    return df.reset_index(drop=True)
-
-
-# -----------------------------------------------------------------------------
-# DSS helpers
-# -----------------------------------------------------------------------------
-
-def read_calsim_monthly_pairs(
-    dssfile: str | Path,
-    specs: list[tuple[str, str]],
-    dss_read_start: str = DSS_READ_START,
-    dss_read_end: str = DSS_READ_END,
-) -> dict[tuple[str, str], pd.Series]:
-    """
-    Read multiple CalSim monthly DSS series keyed by (B-part, C-part).
-
-    Matching is case-insensitive on pathname B and C parts. All monthly paths
-    matching a requested (B, C) pair are stitched together by updating a common
-    monthly index.
-    """
-    requested = {
-        (norm_token(b), norm_token(c))
-        for b, c in specs
-        if clean_text(b) and clean_text(c)
-    }
-    if not requested:
-        return {}
-
-    with dss_io.open_dss(dssfile) as dss:
-        return dss_io.read_monthly_series(dss, requested, dss_read_start, dss_read_end)
-
-
-# -----------------------------------------------------------------------------
 # Product-B basis helpers
 # -----------------------------------------------------------------------------
 
@@ -290,13 +163,9 @@ def load_product_b_basis_series(
     sim_dir: str | Path,
     timeseries: str,
 ) -> pd.Series | None:
-    """
-    Load one Product-B realization for a matched basis term, indexed by the month ends of its
-    label months (utils.wgen_calendar.LABEL_MONTHS, which the file's Year and Month must be).
-
-    Expected filename pattern:
-        <Matched_Inflow_PartB>_qmo_<timeseries>.csv
-    """
+    """The ``<basis_partb>_qmo_<timeseries>.csv`` series of one chunk, or None when the file is
+    missing, indexed by the month ends of its label months (utils.wgen_calendar.LABEL_MONTHS,
+    which the file's Year and Month must be)."""
     sim_dir = Path(sim_dir)
     fname = f"{basis_partb}_qmo_{timeseries}.csv"
     fpath = sim_dir / fname
@@ -308,7 +177,8 @@ def load_product_b_basis_series(
     vals = pd.to_numeric(df[value_col], errors="coerce").to_numpy(float)
 
     require_label_months(df["Year"], df["Month"], fname)
-    index = _date_range_me(f"{df['Year'].iloc[0]}-{df['Month'].iloc[0]:02d}-01", periods=len(df))
+    index = dss_io.month_end_range(f"{df['Year'].iloc[0]}-{df['Month'].iloc[0]:02d}-01",
+                                   periods=len(df))
     return pd.Series(vals, index=index, name=basis_partb)
 
 
@@ -317,14 +187,9 @@ def load_product_b_all_timeseries(
     sim_dir: str | Path,
     timeseries_list: list[str],
 ) -> pd.DataFrame:
-    """
-    Load and concatenate all Product-B realizations for one basis term. A
-    ``I_A+I_B`` basis is the sum of its parts. A realization missing a part
-    stops the run: a chunk left out would leave its old output in place.
-
-    Returns columns:
-      timeseries, year, month, basis_sim
-    """
+    """The chunks of one basis term, summed over the parts of an ``I_A+I_B`` basis, as columns
+    timeseries, year, month, basis_sim. A chunk missing a part stops the run, since a chunk left
+    out would leave its old output in place."""
     blocks = []
     for ts in timeseries_list:
         sim_ser = sum_parts(
@@ -359,17 +224,14 @@ def build_training_pairs(
     historical: dict[str, pd.Series],
 ) -> tuple[dict[tuple[str, str], dict[str, object]], list[tuple[str, str, str]]]:
     """
-    Build training vectors for each target/predictor pair in qmap_pairs.csv,
-    over the fit window (utils.qmap_fit.FIT_START to FIT_END).
-
-    The basis is the CalSim DSS predictor for a pass fit and the model's
-    historical-unsplit predictor (``historical``) for an absorb fit.
+    Training vectors of each pair over the fit window (utils.qmap_fit.FIT_START to FIT_END),
+    the basis by the pair's fit (utils.qmap_fit.training_basis).
 
     Returns
     -------
     training : dict
-        Keyed by (target_part_b, predictor_part_b), with values containing
-        predictor training DF, target training DF, bounds, and target C-part.
+        Keyed by (target_part_b, predictor_part_b): the basis and target training frames, the
+        bounds, the Part Cs and the fit.
     skipped_rows : list[tuple[str, str, str]]
         (target_part_b, predictor_part_b, reason)
     """
@@ -440,34 +302,33 @@ def run_product_b_qmap_from_pairs(
     dss_read_end: str = DSS_READ_END,
 ) -> dict[str, int]:
     """
-    Run Product-B quantile mapping for all rows in a qmap_pairs.csv file,
-    fitted on WY1950-2018 (utils.qmap_fit).
+    Run the Product B quantile maps of all pairs of ``pair_csv`` (module docstring).
 
     Parameters
     ----------
     pair_csv
-        Path to qmap_pairs.csv. This can be anywhere in the repository.
+        Path to a qmap_pairs.csv.
     dss_file
-        Path to CalSim DSS file containing the targets and the predictors of
-        pass fits.
+        The CalSim3 DSS of the targets and the predictors of pass fits.
     sim_in_dir
-        Directory containing Product-B basis CSVs.
+        Directory of the Product B basis CSVs.
     out_dir
-        Directory where mapped target CSVs will be written.
+        Directory of the detail CSVs.
     output_tag
-        Middle token in output filename, default ``qmap``.
+        Middle token of the output file names, default ``qmap``.
     dss_read_start, dss_read_end
-        Monthly DSS read window used when stitching DSS records.
+        Monthly DSS read window.
 
     Returns
     -------
     dict[str, int]
-        Summary counts for requested pairs, valid pairs, mapped pairs, and files written.
+        Counts of requested pairs, valid pairs, mapped pairs and files written.
     """
     t_start = time.perf_counter()
 
     pair_csv = Path(pair_csv)
     sim_in_dir = Path(sim_in_dir)
+    require_pinned_run(sim_in_dir)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -491,12 +352,7 @@ def run_product_b_qmap_from_pairs(
             else:
                 absorb_parts.add(part)
 
-    dss_data = read_calsim_monthly_pairs(
-        dssfile=dss_file,
-        specs=dss_specs,
-        dss_read_start=dss_read_start,
-        dss_read_end=dss_read_end,
-    )
+    dss_data = dss_io.read_monthly_pairs(dss_file, dss_specs, dss_read_start, dss_read_end)
     print(f"  {len(df_pairs)} pair(s) requested, {len(dss_data)} monthly DSS series found")
     historical = read_historical_predictors(absorb_parts) if absorb_parts else {}
 
