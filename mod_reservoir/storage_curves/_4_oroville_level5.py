@@ -62,7 +62,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.csv_io import write_delivery_csv
-from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
+from utils.paths import BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
 from utils.validation_plots import Series, plot_monthly_box, plot_ts_cdf
 from utils.wgen import set_name
 from utils.wgen_calendar import N_CHUNKS, water_year, write_chunk_csvs
@@ -215,7 +215,7 @@ def _plot_set_vs_calsim(dates, actual_vals, set_vals, target_b, set_label,
     ("Historical"), with the metrics against CalSim 3."""
     plot_ts_cdf(
         series=[
-            Series("Historical", dates, actual_vals, linewidth=0.8),
+            Series(BASELINE_LABEL, dates, actual_vals, linewidth=0.8),
             Series(set_label, dates, set_vals),
         ],
         title=f"{target_b} (TAF)",

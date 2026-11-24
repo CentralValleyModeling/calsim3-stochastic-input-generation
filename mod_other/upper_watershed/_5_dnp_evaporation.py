@@ -66,7 +66,7 @@ from scipy.stats import pearsonr
 # -- Repo path setup -----------------------------------------------------------
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.csv_io import delivery_name, write_delivery_csv
-from utils.paths import CLIMATE_SETS, delivery_dir, get_module_generated_dir
+from utils.paths import BASELINE_LABEL, CLIMATE_SETS, delivery_dir, get_module_generated_dir
 from utils.wgen_calendar import N_CHUNKS, write_chunk_csvs
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -456,7 +456,7 @@ def run_generate(product: str) -> None:
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 10), sharex=True)
     if s_hist is not None:
         ax1.plot(s_hist["date"], s_hist["storage_taf"], lw=1,
-                 color="blue", alpha=0.7, label="Historical")
+                 color="blue", alpha=0.7, label=BASELINE_LABEL)
     ax1.plot(storage["date"], storage["storage_taf"], lw=1, color="green", label=label)
     ax1.set_ylabel("Storage (TAF)")
     ax1.set_title(f"Don Pedro: {label} Storage")
@@ -464,7 +464,7 @@ def run_generate(product: str) -> None:
 
     if e_hist is not None:
         ax2.plot(e_hist["date"], e_hist["e_cfs"], lw=1,
-                 color="blue", alpha=0.7, label="Historical")
+                 color="blue", alpha=0.7, label=BASELINE_LABEL)
     ax2.plot(storage["date"], storage["e_cfs"], lw=1, color="green", label=label)
     ax2.set_ylabel("Evaporation (CFS)")
     ax2.set_title(f"Don Pedro: {label} Evaporation")
@@ -481,7 +481,7 @@ def run_generate(product: str) -> None:
         e_hist["month_num"] = e_hist["date"].dt.month
         eh_m = e_hist.groupby("month_num")["e_cfs"].mean().reset_index()
         ax3.plot(eh_m["month_num"], eh_m["e_cfs"], "o-", lw=2,
-                 color="blue", alpha=0.7, label="Historical")
+                 color="blue", alpha=0.7, label=BASELINE_LABEL)
     ax3.plot(e_monthly["month_num"], e_monthly["e_cfs"], "s-", lw=2,
              color="green", label=label)
     ax3.set_xticks(range(1, 13))

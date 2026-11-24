@@ -64,7 +64,7 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import csv_io, dss_io
-from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+from utils.paths import (BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
                          get_module_generated_dir, get_inventory_dir)
 from utils.wgen_calendar import water_year
 
@@ -135,7 +135,7 @@ def set_run(product):
 
 def scenarios(src, product):
     """(label, DSS) of the source's baseline run, when it has one, then of the set's run."""
-    base = [("Historical", run_dss(src, src["baseline"]))] if src["baseline"] else []
+    base = [(BASELINE_LABEL, run_dss(src, src["baseline"]))] if src["baseline"] else []
     return base + [(CLIMATE_SETS[product]["name"], run_dss(src, set_run(product)))]
 
 
@@ -269,6 +269,8 @@ def run_comparison(source_key, src, product):
         id_vars='PartC', value_vars=value_cols,
         var_name='Scenario', value_name='Value',
     ).dropna()
+    plot_df_melted['Scenario'] = plot_df_melted['Scenario'].replace(
+        {CLIMATE_SETS[product]['name']: CLIMATE_SETS[product]['label']})
 
     for partc in plot_df_melted['PartC'].unique():
         partc_df = plot_df_melted[plot_df_melted['PartC'] == partc]

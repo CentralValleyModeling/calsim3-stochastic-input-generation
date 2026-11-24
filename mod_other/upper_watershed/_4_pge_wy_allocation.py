@@ -64,7 +64,7 @@ from utils import dss_io
 from utils.csv_io import write_delivery_csv
 from utils.validation_plots import Series, plot_ts_cdf
 from utils.wgen_calendar import LABEL_MONTHS, N_CHUNKS, water_year, write_chunk_csvs, wy_months
-from utils.paths import (DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir,
+from utils.paths import (BASELINE_LABEL, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir,
                          get_rim_inflow_outputs)
 
 # ------------------------------------------------------------------------------
@@ -210,7 +210,7 @@ def plot_single_validation(df_out: pd.DataFrame, product: str) -> Path:
     out = FIGURE_DIR / CLIMATE_SETS[product]["slug"] / f"{key[0]}.png"
     plot_ts_cdf(
         series=[
-            Series("Historical", dates, base[key].reindex(dates).to_numpy(dtype=float)),
+            Series(BASELINE_LABEL, dates, base[key].reindex(dates).to_numpy(dtype=float)),
             Series(CLIMATE_SETS[product]["label"], dates, df_out["Value"].to_numpy(dtype=float)),
         ],
         title=key[0],

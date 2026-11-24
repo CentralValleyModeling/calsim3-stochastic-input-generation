@@ -1,11 +1,11 @@
 """
 Reference ETo correction factors (steps 0 and 5 to 8)
 =====================================================
-Computes, from the Historical_Unsplit weather (BASE/WGEN/Historical_Unsplit), what the
+Computes, from the Historical_Unsplit climate (BASE/WGEN/Historical_Unsplit), what the
 reference ET of every climate set needs: the area weights of the grid cells in
 each polygon, and the F1 factors that correct Hargreaves-Samani ETo against
 Spatial CIMIS. It runs once; ``_4_refet_product_et.py`` reads its step 0 and
-step 7 outputs for Historical_Unsplit, Product A and Product B alike:
+step 7 outputs for every set:
 
     step 0  grid cell weights of every WBA, subregion and small watershed
             (the ArcPy WTable files of manual sections 3 and 8)
@@ -13,9 +13,9 @@ step 7 outputs for Historical_Unsplit, Product A and Product B alike:
             (manual section 5)
     step 6  monthly mean Spatial CIMIS ETo at the grid cells, per year
             2004-2023 (manual section 6)
-    step 7  the F1 correction factors, 2004-2018, the one table step 10 of
-            ``_4_refet_product_et.py`` applies to every climate set, and the
-            corrected historical ETo (manual section 7)
+    step 7  the F1 correction factors, 2004-2018, which step 10 of
+            ``_4_refet_product_et.py`` applies, and the corrected historical
+            ETo (manual section 7)
     step 8  area weighted monthly averages and series per polygon over the
             calibration years 2004-2018 (manual section 8)
 
@@ -35,7 +35,6 @@ Usage
     python mod_forcing/climate/_3_refet_f1_factors.py --step 7 8
     python mod_forcing/climate/_3_refet_f1_factors.py --step 8 --plots
 
-Every step runs in the project environment (environment.yml, ``csstochastic``).
 Step 6 needs the daily CIMIS rasters in BASE/CIMIS/cimis_eto_rasters.
 """
 from __future__ import annotations
@@ -61,20 +60,20 @@ def parse_steps(values: list[str]) -> list[int]:
 
 def build_polygon_weights(historical) -> None:
     """Step 0: grid cell weights of every WBA, subregion and small watershed."""
-    log(f"step 0: polygon weights from {historical.weather_dir}")
-    counts = lib.build_weight_tables(lib.reference_dir(), historical.weather_dir, lib.factor_step_dir(0))
+    log(f"step 0: polygon weights from {historical.climate_dir}")
+    counts = lib.build_weight_tables(lib.reference_dir(), historical.climate_dir, lib.factor_step_dir(0))
     log("  wrote " + ", ".join(f"{n} {group}" for group, n in counts.items()) + " weight tables")
 
 
 def compute_historical_eto(historical, args) -> None:
-    """Step 5: Hargreaves-Samani ETo per grid cell and month on the Historical_Unsplit weather."""
+    """Step 5: Hargreaves-Samani ETo per grid cell and month on the Historical_Unsplit climate."""
     lib.hs_table_step(historical, lib.factor_step_dir(5), args.workers)
 
 
 def extract_cimis_monthly_means(historical) -> None:
     """Step 6: monthly mean Spatial CIMIS ETo at the grid cells, per year."""
     raster_dir = require(lib.cimis_raster_dir(), "download the Spatial CIMIS daily rasters first")
-    cells = lib.scan_cells(historical.weather_dir)
+    cells = lib.scan_cells(historical.climate_dir)
     index = lib.index_rasters(raster_dir, lib.CIMIS_START_YEAR, lib.CIMIS_END_YEAR)
     log(f"step 6: {len(index):,} CIMIS rasters sampled at {len(cells):,} cells")
     written = lib.monthly_means(cells, index, lib.cimis_monthly_dir())
@@ -82,8 +81,8 @@ def extract_cimis_monthly_means(historical) -> None:
 
 
 def compute_f1_factors(historical) -> None:
-    """Step 7: F1 = CIMIS mean / H-S mean per cell and month on the Historical_Unsplit weather, the
-    table step 10 applies to every set, and the corrected historical ETo."""
+    """Step 7: F1 = CIMIS mean / H-S mean per cell and month on the Historical_Unsplit climate,
+    and the corrected historical ETo."""
     table = lib.read_hs_table(require(lib.factor_step_dir(5) / lib.ETO_MONTHLY_CSV, "run step 5 first"),
                               historical)
     out = lib.factor_step_dir(7)

@@ -45,7 +45,7 @@ REFERENCE_DIR = RUN_DIR / "reference"
 sys.path.insert(0, str(REPO_ROOT))
 
 from utils.dss_pickle_builder import Scenario, build_pickles_from_metrics_csv
-from utils.paths import get_base_dir, get_generated_dir
+from utils.paths import BASELINE_LABEL, get_base_dir, get_generated_dir
 
 BASELINE_DSS = (
     get_base_dir()
@@ -134,7 +134,7 @@ def build_product_b_pickles(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build Product B pickles from a benchmark DSS and n01..n10 DSS blocks.")
-    parser.add_argument("--baseline-name", default="Historical", help="Baseline scenario name")
+    parser.add_argument("--baseline-name", default=BASELINE_LABEL, help="Baseline scenario name")
     parser.add_argument(
         "--baseline-dss",
         default=str(BASELINE_DSS),

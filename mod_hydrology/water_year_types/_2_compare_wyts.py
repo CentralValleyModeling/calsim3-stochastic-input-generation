@@ -170,7 +170,7 @@ def load_data(product):
     
     # The years with both CDEC and the set's indices
     comparison = comparison[
-        comparison['sac_index_set'].notna() & 
+        comparison['sac_index_set'].notna() &
         comparison['sj_index_set'].notna() &
         comparison['sac_index_hist'].notna() &
         comparison['sj_index_hist'].notna()
@@ -275,7 +275,7 @@ def create_index_plots(comparison, product):
     # Sacramento
     ax1.plot(comparison['water_year'], comparison['sac_index_hist'], 
              'o-', label='Historical (CDEC)', color='#1f77b4', linewidth=2, markersize=4)
-    ax1.plot(comparison['water_year'], comparison['sac_index_set'], 
+    ax1.plot(comparison['water_year'], comparison['sac_index_set'],
              's-', label=set_label, color='#ff7f0e', linewidth=2, markersize=4, alpha=0.7)
     
     for label, value in SAC_THRESH.items():
@@ -292,7 +292,7 @@ def create_index_plots(comparison, product):
     # San Joaquin
     ax2.plot(comparison['water_year'], comparison['sj_index_hist'], 
              'o-', label='Historical (CDEC)', color='#1f77b4', linewidth=2, markersize=4)
-    ax2.plot(comparison['water_year'], comparison['sj_index_set'], 
+    ax2.plot(comparison['water_year'], comparison['sj_index_set'],
              's-', label=set_label, color='#ff7f0e', linewidth=2, markersize=4, alpha=0.7)
     
     for label, value in SJ_THRESH.items():

@@ -71,7 +71,7 @@ import numpy as np
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.csv_io import write_delivery_csv
-from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+from utils.paths import (BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
                          get_module_generated_dir, get_rim_inflow_outputs)
 from utils import dss_io
 from utils.wgen_calendar import LABEL_WY, N_CHUNKS, require_label_months, water_year, write_chunk_csvs
@@ -466,7 +466,7 @@ def plot_single_validation(mf: pd.Series, product: str) -> Path:
     out = _gen / "output" / "figures" / CLIMATE_SETS[product]["slug"] / "MINFLOWFEATHER.png"
     plot_ts_cdf(
         series=[
-            Series("Historical", recon.index, actual.to_numpy(dtype=float)),
+            Series(BASELINE_LABEL, recon.index, actual.to_numpy(dtype=float)),
             Series(CLIMATE_SETS[product]["label"], recon.index, recon.to_numpy(dtype=float)),
         ],
         title="MINFLOWFEATHER",

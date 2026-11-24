@@ -665,7 +665,7 @@ def create_annual_boxplot(
             detail_df = pd.read_csv(detail_file)
             detail_df['date'] = pd.to_datetime(detail_df['date'])
             
-            filtered = detail_df[(detail_df['date'] >= DELIVERY_START) & 
+            filtered = detail_df[(detail_df['date'] >= DELIVERY_START) &
                                 (detail_df['date'] <= DELIVERY_END)]
             
             if len(filtered) > 0:
@@ -697,7 +697,7 @@ def create_annual_boxplot(
                     else:
                         pa_df['date'] = pd.to_datetime(pa_df['date'])
                     
-                    pa_filtered = pa_df[(pa_df['date'] >= DELIVERY_START) & 
+                    pa_filtered = pa_df[(pa_df['date'] >= DELIVERY_START) &
                                        (pa_df['date'] <= DELIVERY_END)]
                     
                     if len(pa_filtered) > 0:

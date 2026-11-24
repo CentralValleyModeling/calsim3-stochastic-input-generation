@@ -1,7 +1,7 @@
 """
 Historical vs Modified Historical Postprocessing
 ================================================
-Runs the Product A postprocessing (``_productA_postproc.run_post_processing_package``)
+Runs the single-series postprocessing (``_single_postproc.run_post_processing_package``)
 on the Historical vs Modified Historical pickle cache, over Full_WY1922_2021 and
 Drought_WY1987_1992 (``--skip-drought``: the full period only).
 
@@ -15,11 +15,12 @@ Outputs
 -------
 - <generated>/postprocessing/calsim_runs/historical_modified/output/ (``--out-dir``)
   - annual_WY_summary.xlsx: one sheet per period
-  - figures/<period>/<metric>.png: monthly time series and non-exceedance CDF
+  - figures/<period>/<metric>.png: monthly time series, rolling 10-year PBIAS (full period)
+    and non-exceedance CDF
 
 Dependencies
 ------------
-_productA_postproc (same folder), utils.paths, utils.validation_plots; pandas, openpyxl
+_single_postproc (same folder), utils.paths, utils.validation_plots; pandas, openpyxl
 
 Usage
 -----
@@ -41,8 +42,8 @@ REPO_ROOT = RUN_DIR.parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(RUN_DIR))
 
-from utils.paths import get_generated_dir
-from _productA_postproc import Period, run_post_processing_package
+from utils.paths import BASELINE_LABEL, get_generated_dir
+from _single_postproc import Period, run_post_processing_package
 
 
 # -----------------------------
@@ -84,7 +85,7 @@ def main() -> None:
     )
     parser.add_argument("--pickle-dir", default=str(PICKLE_DIR),
                         help="Directory containing values.pkl, diffs.pkl, units.pkl, fields.pkl.")
-    parser.add_argument("--baseline-name", default="Historical",
+    parser.add_argument("--baseline-name", default=BASELINE_LABEL,
                         help="Baseline scenario name, must exist in values.pkl.")
     parser.add_argument("--out-dir", default=str(OUT_DIR),
                         help="Directory to write annual_WY_summary.xlsx and figures/.")

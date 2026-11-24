@@ -53,7 +53,7 @@ import numpy as np
 import pandas as pd
 
 from utils import csv_io, dss_io
-from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, get_rim_inflow_outputs, require_pinned_run
+from utils.paths import BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, get_rim_inflow_outputs, require_pinned_run
 from utils.qmap_fit import (
     FIT_END, FIT_START, FIT_WY, predictor_label, predictor_parts, read_historical_predictors,
     read_qmap_pairs, sum_parts, training_basis,
@@ -79,7 +79,7 @@ def _plot_timeseries_cdf(common_sim, actual_vals, qmap_vals, target_b,
     annotated with the precomputed metrics (``utils.validation_plots.plot_ts_cdf``)."""
     plot_ts_cdf(
         series=[
-            Series("Historical", common_sim, actual_vals, linewidth=0.8),
+            Series(BASELINE_LABEL, common_sim, actual_vals, linewidth=0.8),
             Series(label, common_sim, qmap_vals),
         ],
         title=f"{target_b} (TAF)",

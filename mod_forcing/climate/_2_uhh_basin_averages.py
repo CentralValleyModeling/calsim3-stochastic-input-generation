@@ -66,7 +66,7 @@ from matplotlib.patches import Patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.csv_io import write_delivery_csv
-from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
+from utils.paths import BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
 from utils.wgen import SETS, dates, met_path, set_name, weighted_daily
 from utils.wgen_calendar import (N_CHUNKS, label as calendar_label, month_totals,
                                  water_year, write_chunk_csvs)
@@ -505,11 +505,11 @@ def create_monthly_boxplots(all_monthly_data, output_folder, scenario):
         ax.set_xlabel('Month', fontsize=9)
         ax.set_ylabel(config['ylabel'], fontsize=9)
         ax.set_title(f'Monthly {config["title"]} Across the 10 UHH Basins\n' +
-                    f'CalSim 3 vs {scenario}, WY{VALIDATION_WY[0]}-{VALIDATION_WY[1]}',
+                    f'{BASELINE_LABEL} vs {scenario}, WY{VALIDATION_WY[0]}-{VALIDATION_WY[1]}',
                     fontsize=10, fontweight='bold')
         ax.grid(True, alpha=0.3, axis='y')
 
-        legend_elements = [Patch(facecolor='lightblue', alpha=0.7, label='CalSim 3'),
+        legend_elements = [Patch(facecolor='lightblue', alpha=0.7, label=BASELINE_LABEL),
                           Patch(facecolor='lightcoral', alpha=0.7, label=scenario)]
         ax.legend(handles=legend_elements, loc='upper right', fontsize=8)
         
@@ -548,7 +548,7 @@ def create_annual_comparison_plots(all_results, output_folder, locations, scenar
         x = np.arange(len(location_names))
         width = 0.35
         
-        ax.bar(x - width/2, ref_values, width, label='CalSim 3',
+        ax.bar(x - width/2, ref_values, width, label=BASELINE_LABEL,
                color='lightblue', alpha=0.8, edgecolor='black', linewidth=0.5)
         ax.bar(x + width/2, out_values, width, label=scenario,
                color='lightcoral', alpha=0.8, edgecolor='black', linewidth=0.5)
@@ -556,7 +556,7 @@ def create_annual_comparison_plots(all_results, output_folder, locations, scenar
         ax.set_xlabel('Location', fontsize=9)
         ax.set_ylabel(config['ylabel'], fontsize=9)
         ax.set_title(f'Annual Average {config["title"]} by Location\n' +
-                    f'CalSim 3 vs {scenario}, WY{VALIDATION_WY[0]}-{VALIDATION_WY[1]}',
+                    f'{BASELINE_LABEL} vs {scenario}, WY{VALIDATION_WY[0]}-{VALIDATION_WY[1]}',
                     fontsize=10, fontweight='bold')
         ax.set_xticks(x)
         ax.set_xticklabels(location_names, fontsize=8, rotation=0)

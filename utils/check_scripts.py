@@ -97,8 +97,8 @@ PRODUCT_A_SCRIPTS = [
     "mod_other/upper_watershed/_5_dnp_evaporation.py",
     "mod_other/closure_terms/_1_ct_calculation.py",
     "postprocessing/sv_compile/single_series_compilation.py",
-    "postprocessing/calsim_runs/_productA_pickle_builder.py",
-    "postprocessing/calsim_runs/_productA_postproc.py",
+    "postprocessing/calsim_runs/_single_pickle_builder.py",
+    "postprocessing/calsim_runs/_single_postproc.py",
     "postprocessing/calsim_runs/_historical_modified_pickle_builder.py",
     "postprocessing/calsim_runs/_historical_modified_postproc.py",
 ]

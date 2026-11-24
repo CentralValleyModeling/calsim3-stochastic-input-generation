@@ -54,7 +54,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.csv_io import write_delivery_csv
-from utils.paths import DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
+from utils.paths import BASELINE_LABEL, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
 from utils.validation_plots import Series, plot_ts_cdf
 from utils.wgen import nearest_cell, read_met
 from utils.wgen_calendar import monthly, write_chunk_csvs
@@ -106,7 +106,7 @@ def plot_single_validation(m, product: str) -> Path:
     out = FIGURE_DIR / CLIMATE_SETS[product]['slug'] / f'{PART_B}.png'
     plot_ts_cdf(
         series=[
-            Series('Historical', dates, base[(PART_B, PART_C)].reindex(dates).to_numpy(dtype=float)),
+            Series(BASELINE_LABEL, dates, base[(PART_B, PART_C)].reindex(dates).to_numpy(dtype=float)),
             Series(CLIMATE_SETS[product]['label'], dates, m['Value'].to_numpy(dtype=float)),
         ],
         title=PART_B,

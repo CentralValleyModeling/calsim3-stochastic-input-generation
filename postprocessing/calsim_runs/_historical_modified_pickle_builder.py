@@ -44,7 +44,7 @@ REPO_ROOT = RUN_DIR.parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from utils.dss_pickle_builder import Scenario, build_pickles_from_metrics_csv
-from utils.paths import get_base_dir, get_generated_dir
+from utils.paths import BASELINE_LABEL, get_base_dir, get_generated_dir
 
 
 # -----------------------------
@@ -84,7 +84,7 @@ def main() -> Dict[str, str]:
     parser = argparse.ArgumentParser(
         description="Build pickles for the Historical vs Modified Historical paired comparison.",
     )
-    parser.add_argument("--baseline-name", default="Historical",
+    parser.add_argument("--baseline-name", default=BASELINE_LABEL,
                         help="Scenario name for the historical baseline DSS.")
     parser.add_argument("--baseline-dss", default=str(HISTORICAL_DSS),
                         help="Path to the historical baseline DSS file.")
