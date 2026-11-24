@@ -4,7 +4,7 @@ Once all input categories are complete, the stochastic inputs are tested through
 
 ## Stochastic simulation approach
 
-The project uses a **10 × 100-year run** structure:
+The project uses a **10 x 100-year run** structure:
 
 - Total simulation period: 1,000 years
 - Divided into 10 traces of 100 water years each
@@ -25,6 +25,10 @@ Outputs are compared against DCR 2023 benchmark run across multiple performance 
 - **Reservoir storage patterns**: Seasonal drawdown-refill cycles, end-of-September carryover storage distributions, drought storage trajectories
 
 The evaluation framework emphasizes distributional comparison rather than year-by-year matching. Since the stochastic sequence represents plausible alternative hydrology rather than a prediction, success is measured by whether the 10-trace ensemble produces reasonable distributions of key performance metrics. The 10 CDFs should bracket the DCR CalSim Historical benchmark and extend into more extreme conditions (longer droughts, larger floods) that the historical record cannot sample.
+
+## Single-series runs
+
+The CalSim 3 runs on Historical_Unsplit and Product A cover the study period, October 1921 to September 2021, with the set's SVs over WY 1922-2018 and the baseline's after. `postprocessing/calsim_runs/_single_postproc.py` compares each run with the baseline, and its first table covers WY 1972-2018, the primary comparison. {doc}`historical_unsplit_diagnosis` traces the Historical_Unsplit differences to their inputs.
 
 ## Model infeasibilities
 

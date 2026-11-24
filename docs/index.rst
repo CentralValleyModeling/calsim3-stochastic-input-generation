@@ -11,7 +11,7 @@ CalSim Synthetic Hydroclimate
 
    source/intro
    source/methods
-   source/results_product_a
+   source/results_historical_validation
    source/results_product_b
    source/summary
    source/changelog

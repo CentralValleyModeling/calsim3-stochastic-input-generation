@@ -2,10 +2,8 @@
 Postprocess DCD (Delta Channel Depletion) DSS Outputs
 =====================================================
 Monthly SVs of the external DCD run of Historical_Unsplit or Product A as a delivery CSV (CFS
-converted to TAF per month), and a comparison with the CalSim PlanningStudy run (merged CSV,
-summary statistics by Part C, boxplots, and the difference in mean annual volume of each SV in
-TAF over utils.paths.DELIVERY_WY). The PlanningStudy run reproduces the mean annual volumes of
-the CalSim 3 baseline SVs within 0.05%.
+converted to TAF per month), compared with the CalSim PlanningStudy run, which reproduces the
+mean annual volumes of the CalSim 3 baseline SVs within 0.05%.
 
 Inputs
 ------
@@ -18,10 +16,12 @@ Inputs
 Outputs
 -------
 Under <generated>/mod_hydrology/delta_channel_depletion/output/_2_postprocess_single/:
-- <Historical_Unsplit|Product_A>/DeltaChannelDepletion_DSS.csv (CFS),
-  DeltaChannelDepletion_summary_statistics_by_PartC.csv, Boxplot_<PartC>_with_mean.png
+- <Historical_Unsplit|Product_A>/DeltaChannelDepletion_DSS.csv (CFS; columns PlanningStudy and
+  HistoricalUnsplit or ProductA), DeltaChannelDepletion_summary_statistics_by_PartC.csv
+  (monthly, quarterly and annual mean and median), Boxplot_<PartC>_with_mean.png
 - <Historical_Unsplit|Product_A>/annual_difference_by_sv.csv and annual_difference_by_sv.png:
-  per SV, the mean annual volume (TAF/yr) of each run and their difference
+  per SV, the mean annual volume (TAF/yr) over utils.paths.DELIVERY_WY of each run and their
+  difference
 - _historical_unsplit_validation/ or _product_a_validation/:
   _dcd_<historicalUnsplit|productA>_<first WY>_<last WY>.csv, within utils.paths.DELIVERY_WY
   (skipped with --skip-validate)
@@ -63,26 +63,20 @@ CFS_TAF_PER_DAY = 86400.0 / 43560.0 / 1000.0
 PARTC_ORDER = ["DP-FLOW", "DRN", "GW-FLOW", "IRR", "SEEP"]
 
 
-# RESULTS ROOT
 OUTPUT_ROOT = _GEN_DIR / "output" / "_2_postprocess_single"
 
-# Load Excel Master File
 excel_path = str(get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx")
 sheet_name = "MASTER"
 df_master = pd.read_excel(excel_path, sheet_name=sheet_name)
 
-# Filter the Delta Channel Depletion rows
+# The Delta Channel Depletion SVs of DCD_island_month.dss in the inventory: {PARTB/PARTC key:
+# inventory name}, and the keys in inventory order
 DCD_rows = df_master[(df_master.iloc[:, 8] == 'Delta Channel Depletion') & (df_master.iloc[:, 9] == 'DCD_island_month.dss')]
 DCD_SVnames = [str(name).strip().upper() for name in DCD_rows.iloc[:, 7].tolist()]
-
-# Create mapping: formatted PartB/PartC -> original SV name
 excel_to_part_BC = lambda n: n.upper().replace(" ", "_")
 excel_partcs = {excel_to_part_BC(n): n for n in DCD_SVnames}
-
-# Get desired sort order based on master file (column 7)
 desired_order = [excel_to_part_BC(name) for name in DCD_rows.iloc[:, 7].tolist()]
 
-# DSS File Paths
 _dcd_runs = _GEN_DIR / "DeltaChannelDepletion_Runs"
 _DSS_IN_RUN = Path("DCD") / "Output" / "CALSIM3" / "CS3sv_DCD_PRISM_Dtrnd.dss"
 
@@ -94,13 +88,13 @@ def dss_paths(product):
 
 
 def set_label(product):
-    """Scenario column of the set in the merged CSV: ProductA, HistoricalUnsplit."""
+    """Scenario column of the set in the merged CSV."""
     return CLIMATE_SETS[product]["name"].replace("_", "")
 
 
 def extract_dss_data(dss_path):
-    """The inventory SVs of a run's DSS as a wide monthly frame (utils.dss_io.read_monthly_frame,
-    opened through utils.dss_io.open_dss)."""
+    """The inventory SVs of a run's DSS as a wide monthly frame (utils.dss_io.open_dss and
+    read_monthly_frame)."""
     dss_path = Path(dss_path).resolve()
     print(f"    Reading DSS: {dss_path.name}")
     with dss_io.open_dss(dss_path) as dss:
@@ -108,16 +102,12 @@ def extract_dss_data(dss_path):
 
 
 def to_validation_csv(df, start_wy=DELIVERY_WY[0], end_wy=DELIVERY_WY[1]):
-    """Convert wide DataFrame to validation format (Part B, Part C, Year, Month, Value).
-
-    The format comes from csv_io.to_validation_df; the values go from CFS to TAF per month,
-    since the DCD outputs are CFS (PER-AVER) and CalSim 3 takes TAF.
-    """
+    """Delivery rows (Part B, Part C, Year, Month, Value) of a wide frame, through
+    utils.csv_io.to_validation_df, CFS (PER-AVER) converted to TAF per month for CalSim 3."""
     long = csv_io.to_validation_df(df, start_wy, end_wy)
     if long.empty:
         return long
 
-    # TAF = CFS * days_in_month * CFS_TAF_PER_DAY
     days = long.apply(
         lambda r: calendar.monthrange(int(r['Year']), int(r['Month']))[1], axis=1
     )
@@ -136,8 +126,8 @@ def mean_annual_taf(wide):
 
 
 def annual_difference(base_wide, set_wide, product, out_dir):
-    """Per SV, the mean annual volume of the PlanningStudy run and of the set's run and their
-    difference, as a CSV and a two-panel bar chart (TAF/yr above, percent below)."""
+    """The annual difference CSV, and its two-panel bar chart of the set's run minus the
+    PlanningStudy run (TAF/yr above, percent below)."""
     base, sv_set = mean_annual_taf(base_wide), mean_annual_taf(set_wide)
     rows = pd.DataFrame({"PlanningStudy_TAF_per_yr": base, "set_TAF_per_yr": sv_set}).dropna()
     rows["diff_TAF_per_yr"] = rows["set_TAF_per_yr"] - rows["PlanningStudy_TAF_per_yr"]
@@ -193,12 +183,9 @@ def main():
     OUTPUT_DIR = str(OUTPUT_ROOT / CLIMATE_SETS[product]["name"])
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    # Read All DSS Files
     dss_data_by_file = [extract_dss_data(path) for path in dss_paths(product)]
 
-    # Convert to Long Format
-
-    # Define meaningful scenario names matching DSS file order
+    # Long format, one column per run (in dss_paths order), merged on Date, PartB and PartC
     scenario_labels = ['PlanningStudy', set_label(product)]
 
     long_dfs = []
@@ -210,26 +197,23 @@ def main():
         long_df = long_df[['Date', 'PartB', 'PartC', label]]
         long_dfs.append(long_df)
 
-    # Merge All DataFrames on Date + PartB + PartC
     merged_df = reduce(
         lambda left, right: pd.merge(left, right, on=['Date', 'PartB', 'PartC'], how='outer'),
         long_dfs
     )
 
-    # Sort by SV Order from Master Excel
-    # Create a sort key: PartB/PartC as one string
+    # Sort in inventory order
     merged_df['PartBC'] = merged_df['PartB'].str.upper() + '/' + merged_df['PartC']
     sort_order_map = {val: idx for idx, val in enumerate(desired_order)}
     merged_df['SortOrder'] = merged_df['PartBC'].map(sort_order_map)
     merged_df = merged_df.sort_values(by=['SortOrder', 'Date'])
     merged_df = merged_df.drop(columns=['PartBC', 'SortOrder'])
 
-    # Save Final Merged Time Series
     merged_csv_path = os.path.join(OUTPUT_DIR, "DeltaChannelDepletion_DSS.csv")
     merged_df.to_csv(merged_csv_path, index=False)
     print(f"Final CSV saved to: {merged_csv_path}")
 
-    # Delivery CSV of the set, from its already-extracted data (second DSS file)
+    # Delivery CSV
     val_df = pd.DataFrame() if args.skip_validate else to_validation_csv(dss_data_by_file[1])
 
     if not val_df.empty:
@@ -238,12 +222,8 @@ def main():
         print(f"Validation CSV saved: {val_csv_path}")
         print(f"  Variables: {n_vars}  |  Rows: {len(val_df):,}")
 
-    # Summary Statistics by PartC
-
-    # Ensure Date column is datetime
+    # Summary statistics by Part C
     merged_df['Date'] = pd.to_datetime(merged_df['Date'])
-
-    # Add time units for grouping
     merged_df['Year'] = merged_df['Date'].dt.year
     merged_df['Month'] = merged_df['Date'].dt.month
     merged_df['Quarter'] = merged_df['Date'].dt.to_period("Q")
@@ -255,7 +235,6 @@ def main():
         grouped['Summary_Type'] = f'{label}_{agg_func.__name__}'
         return grouped
 
-    # Compute all summaries
     monthly_avg    = compute_summary(merged_df, 'Month', np.mean, 'Monthly')
     monthly_median = compute_summary(merged_df, 'Month', np.median, 'Monthly')
     quarterly_avg  = compute_summary(merged_df, 'Quarter', np.mean, 'Quarterly')
@@ -263,7 +242,6 @@ def main():
     annual_avg     = compute_summary(merged_df, 'Year', np.mean, 'Annual')
     annual_med     = compute_summary(merged_df, 'Year', np.median, 'Annual')
 
-    # Combine all summaries
     summary_df = pd.concat([
         monthly_avg,
         monthly_median,
@@ -273,24 +251,21 @@ def main():
         annual_med
     ], ignore_index=True)
 
-    # Save summary statistics to CSV
     summary_output_path = os.path.join(OUTPUT_DIR, "DeltaChannelDepletion_summary_statistics_by_PartC.csv")
     summary_df.to_csv(summary_output_path, index=False)
     print(f"Summary statistics saved to: {summary_output_path}")
 
-    # BOX PLOT
-
-    # --- Prepare Data ---
+    # Boxplots by Part C
     plot_df = merged_df[['PartC'] + scenario_labels].copy()
     plot_df_melted = plot_df.melt(id_vars='PartC',
                                   value_vars=scenario_labels,
                                   var_name='Scenario', value_name='Value')
     plot_df_melted = plot_df_melted.dropna()
+    plot_df_melted['Scenario'] = plot_df_melted['Scenario'].replace(
+        {set_label(product): CLIMATE_SETS[product]['label']})
 
-    # Get unique PartC values
     unique_partcs = plot_df_melted['PartC'].unique()
 
-    # --- Plot Loop ---
     for partc in unique_partcs:
         partc_df = plot_df_melted[plot_df_melted['PartC'] == partc]
 
@@ -300,20 +275,18 @@ def main():
             y='Value',
             data=partc_df,
             width=0.6,
-            showfliers=False,  # Hide outliers
+            showfliers=False,
             boxprops=dict(facecolor='skyblue', edgecolor='black'),
             medianprops=dict(color='red'),
             whiskerprops=dict(color='black'),
             capprops=dict(color='black')
         )
 
-        # --- Add Mean as Black Dot ---
         for i, scenario in enumerate(partc_df['Scenario'].unique()):
             scenario_values = partc_df[partc_df['Scenario'] == scenario]['Value']
             mean_val = scenario_values.mean()
             plt.scatter(i, mean_val, color='black', s=50, zorder=5, label='Mean' if i == 0 else "")
 
-        # --- Final Touches ---
         plt.title(f"Boxplot for PartC: {partc}", fontsize=14)
         plt.xlabel("Scenario")
         plt.ylabel("Value")

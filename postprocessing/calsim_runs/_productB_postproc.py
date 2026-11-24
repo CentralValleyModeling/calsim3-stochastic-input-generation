@@ -15,10 +15,11 @@ Inputs
 - <generated>/postprocessing/calsim_runs/product_b/pickle_files/ (``--pickle-dir``):
   values.pkl, diffs.pkl, units.pkl, fields.pkl; benchmark scenario ``--benchmark-name``
   (default Historical)
-- Optional, for the Product A 10-year rolling mean on the 1000-year series:
-  <generated>/postprocessing/calsim_runs/product_a/pickle_files/ (``--product-a-pickle-dir``;
-  "" turns it off), from water year ``--product-a-start-wy`` (default 1922,
-  utils.paths.DELIVERY_WY; 0 for all)
+- Optional, for the Product A 10-year rolling mean on the 1000-year series: the scenario
+  ``--product-a-label`` (default Product A) of the Product A cache of
+  ``_single_pickle_builder.py``, <generated>/postprocessing/calsim_runs/product_a/pickle_files/
+  (``--product-a-pickle-dir``; "" turns it off), from water year ``--product-a-start-wy``
+  (default 1922, utils.paths.DELIVERY_WY; 0 for all)
 
 Outputs
 -------
@@ -80,13 +81,7 @@ from utils.paths import DELIVERY_WY, get_generated_dir
 
 PICKLE_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "product_b" / "pickle_files"
 OUT_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "product_b" / "output"
-PRODUCT_A_PICKLE_DIR = (
-    get_generated_dir()
-    / "postprocessing"
-    / "calsim_runs"
-    / "product_a"
-    / "pickle_files"
-)
+PRODUCT_A_PICKLE_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "product_a" / "pickle_files"
 
 FIXED_COLS = {"Date", "Scenario", "OctSeptYear", "MarFebYear", "Year", "Month", "JanDecYear"}
 _BLOCK_RE = re.compile(r"(?<![A-Za-z0-9])n0*([1-9]|10)(?![A-Za-z0-9])", flags=re.IGNORECASE)
@@ -260,14 +255,10 @@ def load_product_a_annual(
     metric_keys: Sequence[str],
     metric_groups: Dict[str, str],
     fields: Dict[str, str],
-    exclude_scenarios: Sequence[str] = ("Historical",),
+    scenario: str = "Product A",
 ) -> pd.DataFrame:
-    """Load a Product A pickle cache and return a per-metric water-year DataFrame.
-
-    The result has columns: Metric, WY, WY_Value. Only metrics that exist in
-    metric_keys are returned, and only the non-benchmark scenario rows
-    (the Product A scenario itself).
-    """
+    """Return the water-year values (columns Metric, WY, WY_Value) of ``scenario`` in the
+    single-series pickle cache, for the metrics of metric_keys that the cache holds."""
     pickle_path = Path(pickle_dir)
     _required = ("values.pkl", "diffs.pkl", "units.pkl", "fields.pkl")
     if any(not (pickle_path / f).exists() for f in _required):
@@ -286,9 +277,9 @@ def load_product_a_annual(
         metric_groups=metric_groups,
         fields=fields,
     )
-    excl = set(exclude_scenarios)
-    pa_long = pa_long[~pa_long["Scenario"].isin(excl)].copy()
+    pa_long = pa_long[pa_long["Scenario"] == scenario].copy()
     if pa_long.empty:
+        print(f"[plot_1000yr_timeseries] no scenario {scenario!r} in {pickle_path}; skipping overlay.")
         return pd.DataFrame(columns=["Metric", "WY", "WY_Value"])
 
     return pa_long[["Metric", "WY", "WY_Value"]].reset_index(drop=True)
@@ -2551,7 +2542,7 @@ def run_post_processing_package(
                 metric_keys=metric_keys,
                 metric_groups=metric_groups,
                 fields=fields,
-                exclude_scenarios=(benchmark_name,),
+                scenario=product_a_label,
             )
 
     timeseries_pngs = plot_1000yr_timeseries(
@@ -2629,16 +2620,15 @@ def main() -> None:
         "--product-a-pickle-dir",
         default=str(PRODUCT_A_PICKLE_DIR),
         help=(
-            "Directory containing Product A pickles "
-            "(values.pkl, diffs.pkl, units.pkl, fields.pkl). "
-            "Used to overlay the Product A trace on the 1000-yr timeseries figure. "
+            "Directory of the Product A pickle cache (_single_pickle_builder.py) whose "
+            "Product A scenario is overlaid on the 1000-yr timeseries figure. "
             "Pass an empty string to disable the overlay."
         ),
     )
     parser.add_argument(
         "--product-a-label",
         default="Product A",
-        help="Legend label for the Product A overlay trace.",
+        help="Scenario name of Product A in that cache and legend label of its trace.",
     )
     parser.add_argument(
         "--product-a-start-wy",

@@ -147,7 +147,8 @@ def get_module_generated_dir(module: str) -> Path:
 def get_archive_dir() -> Path:
     """Return ``<data_dir>/<archive_dir>``: the read-only v1.0 GENERATED tree.
 
-    Holds the VIC-based release (git tag ``v1.0``). Never write to it.
+    Holds the VIC-based release (git tag ``v1.0``), read for comparisons against v1.0
+    (sv_compile/single_series_compilation.py --archive). Never write to it.
     """
     return DATA_DIR / _CFG["archive_dir"]
 
@@ -180,10 +181,11 @@ def get_inflow_pin() -> str:
 #: their outputs go to, ``slug`` the lowercase subfolder of a module's intermediates and
 #: figures, ``label`` the name on figures, ``wgen`` their folder under ``BASE/WGEN`` (and the
 #: subfolder of the rim-inflow model's outputs), ``prefix`` the prefix of its files.
-#: Historical_Unsplit is the record without the temperature detrending; Products A and B are
-#: WGEN scenario 1 (see ``BASE/WGEN/README.md``). utils.wgen reads them.
+#: Historical_Unsplit is the record without the temperature detrending, so figures call it
+#: Product A (non-det); Products A and B are WGEN scenario 1 (see ``BASE/WGEN/README.md``).
+#: utils.wgen reads them.
 CLIMATE_SETS = {
-    "historical": {"name": "Historical_Unsplit", "slug": "historical_unsplit", "label": "Historical_Unsplit",
+    "historical": {"name": "Historical_Unsplit", "slug": "historical_unsplit", "label": "Product A (non-det)",
                    "wgen": Path("Historical_Unsplit"), "prefix": "data"},
     "A": {"name": "Product_A", "slug": "product_a", "label": "Product A",
           "wgen": Path("Product_A") / "1", "prefix": "meteo"},

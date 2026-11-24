@@ -148,6 +148,18 @@ Each module compares a single set with a reference over WY1922-2018, flows in TA
   for the reference ET.
 - `docs/build_versions.py` builds the docs of each release tag and of main behind a version menu.
 
+### CalSim 3 runs
+
+- `postprocessing/calsim_runs/_single_pickle_builder.py` and `_single_postproc.py` (v1.0:
+  `_productA_*`) compare the Historical_Unsplit and Product A runs with the baseline over
+  WY1972-2018, WY1922-2018, WY1922-1971 and the 1987-1992 drought. Results:
+  {doc}`results_historical_validation`.
+- `single_series_compilation.py` box-plots monthly R2 and normalized NSE (`1 / (2 - NSE)`) by input
+  category. `--stats-period` limits the statistics to part of the delivery period, and `--archive`
+  draws them from the v1.0 Product A compile (WY1972-2018).
+- The compilers' statistics use a storage SV's end-of-September value. v1.0 summed storage over
+  the water year, 12 times its mean.
+
 ## v1.0 (2026-07-23)
 
 - First release of Products A and B, with rim inflows and CalSimHydro ET from VIC,

@@ -269,6 +269,8 @@ def run_comparison(source_key, src, product):
         id_vars='PartC', value_vars=value_cols,
         var_name='Scenario', value_name='Value',
     ).dropna()
+    plot_df_melted['Scenario'] = plot_df_melted['Scenario'].replace(
+        {CLIMATE_SETS[product]['name']: CLIMATE_SETS[product]['label']})
 
     for partc in plot_df_melted['PartC'].unique():
         partc_df = plot_df_melted[plot_df_melted['PartC'] == partc]

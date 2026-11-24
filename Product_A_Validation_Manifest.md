@@ -122,9 +122,9 @@ Tier 5  FINAL COMPILATION (postprocessing)
         -> product_a_validation/ProductA_Historical_Validation_SV.dss  (WY 1922-2018)
            (--product historical: historical_unsplit_validation/HistoricalUnsplit_Historical_Validation_SV.dss)
 
-        (optional, post external CalSim 3.0 run consuming the SV DSS:
-         python postprocessing/calsim_runs/_productA_pickle_builder.py
-         python postprocessing/calsim_runs/_productA_postproc.py)
+        (optional, after the external CalSim 3.0 runs on both SV DSS:
+         python postprocessing/calsim_runs/_single_pickle_builder.py
+         python postprocessing/calsim_runs/_single_postproc.py)
 ```
 
 Final-compiler module scan order (authoritative: `utils.paths.DELIVERY_ROOTS`):
@@ -178,50 +178,52 @@ runs live in `<Model>_<set>_1921-2018` folders (`<set>`: `Historical_Unsplit`,
 ### CalSimHydro (746 vars)
 
 1. `python mod_hydrology/calsimhydro/_1_compile_precip.py --product A --clip_period 1920-10-01 2018-09-30`
-   - **Inputs:** WGEN met files; WBA grid info
-   - **Outputs:** daily WBA precip CSVs under `_1_compile_precip/<set>/`
+   - Inputs: WGEN met files; WBA grid info
+   - Outputs: daily WBA precip CSVs under `_1_compile_precip/<set>/`
 2. `python mod_forcing/climate/_4_refet_product_et.py --product A`, after
    `python mod_forcing/climate/_3_refet_f1_factors.py --step all` (once, on Historical_Unsplit)
-   - **Inputs:** WGEN weather of the set; the F1 table of `_3_refet_f1_factors.py` (fit on
+   - Inputs: WGEN climate of the set; the F1 table of `_3_refet_f1_factors.py` (fit on
      CIMIS ETo 2004-2018); step 13 reads the precipitation of step 1
-   - **Outputs:** `_2_compile_et/Product_A/CS3_RefETo.dss` (step 11) and `CS3_ET.dss`
+   - Outputs: `_2_compile_et/Product_A/CS3_RefETo.dss` (step 11) and `CS3_ET.dss`
      (step 14, with the bare soil and urban climatologies of the existing input)
 3. `python mod_hydrology/calsimhydro/_2b_compile_pan_evap.py --product A`
-   - **Inputs:** WGEN temperature
-   - **Outputs:** Gerber pan evaporation per WBA
-4. **[EXTERNAL] CalSimHydro model run** -- manual; consumes the precip + ET above.
-   - **Outputs:** `CalSimHydro_<set>_1921-2018/CS3L2015V0Hydro_SV.dss`, `RiceOutput.dss`, `Rebalance_<set>_1921-2018/DSS/HydroRebalanceSJRdemands.dss` (+ `Rebalance_Historical_1921-2018`, the baseline run on CalSim 3 historical weather)
+   - Inputs: WGEN temperature
+   - Outputs: Gerber pan evaporation per WBA
+4. [EXTERNAL] CalSimHydro model run -- manual; consumes the precip + ET above.
+   - Outputs: `CalSimHydro_<set>_1921-2018/CS3L2015V0Hydro_SV.dss`, `RiceOutput.dss`, `Rebalance_<set>_1921-2018/DSS/HydroRebalanceSJRdemands.dss` (+ `Rebalance_Historical_1921-2018`, the baseline run on CalSim 3 historical climate)
 5. `python mod_hydrology/calsimhydro/_3_postprocess_single.py --product A --sources cshydro rebalance rice`
-   - **Inputs:** the set's CalSimHydro and Rebalance DSS; master inventory
-   - **Outputs:** merged CSVs under `_3_postprocess_single/<set>/<source>/` (rebalance also summary CSV and boxplots against its baseline) + `_cshydro_<sv|rebalance|rice>_productA_<span>.csv`, the run's water years within WY 1922-2018
+   - Inputs: the set's CalSimHydro and Rebalance DSS; master inventory
+   - Outputs: merged CSVs under `_3_postprocess_single/<set>/<source>/` (rebalance also summary CSV and boxplots against its baseline) + `_cshydro_<sv|rebalance|rice>_productA_<span>.csv`, the run's water years within WY 1922-2018
 
 ### CalSimHydroEE (17 vars)
 
 1. `python mod_hydrology/calsimhydro_ee/_1_compile_precip_EE.py --product A`
-   - **Inputs:** WGEN met files; East-Side grid info
-   - **Outputs:** daily East-Side precip CSVs
-2. **[EXTERNAL] CalSimHydroEE model run**
-   - **Outputs:** `CalSimHydroEE_<set>_1921-2018/CalSimHydroEE_DP_EA.dss` (+ `CalSimHydroEE_Historical_1921-2018`, the baseline run)
+   - Inputs: WGEN met files; East-Side grid info
+   - Outputs: daily East-Side precip CSVs
+2. [EXTERNAL] CalSimHydroEE model run
+   - Inputs: the precip above; the merge config `LTOhis_ExteriorElement_DP_mg.csv`, which must end at 201809 (one that ends at 202109 leaves the DP_EA records zero)
+   - Outputs: `CalSimHydroEE_<set>_1921-2018/CalSimHydroEE_DP_EA.dss` (+ `CalSimHydroEE_Historical_1921-2018`, the baseline run)
 3. `python mod_hydrology/calsimhydro_ee/_2_postprocess_single.py --product A`
-   - **Inputs:** the set's CSHydroEE DSS; master inventory
-   - **Outputs:** `_cshydroEE_productA_<span>.csv`, the run's water years within WY 1922-2018 (+ merged/summary/boxplots under `_2_postprocess_single/<set>/`)
+   - Inputs: the set's CSHydroEE DSS; master inventory
+   - Outputs: `_cshydroEE_productA_<span>.csv`, the run's water years within WY 1922-2018 (+ merged/summary/boxplots under `_2_postprocess_single/<set>/`)
+   - Stops on an SV that is zero in the set's run but not in `CalSimHydroEE_Historical_1921-2018`
 
 ### Rim Inflow (228 vars)
 
 1. `python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product A`
-   - **Inputs:** the arc flows of inflows/_2 (only from a run at the pin); `CalSim3_inflow_mapping.csv`; CS3 baseline DSS (pass-through QM fits of the aliases)
-   - **Outputs:** `_riminflow_productA_1922_2018.csv` and `calsim_qmap_validation_TS.csv` (WY 1916-2018, the whole model run)
+   - Inputs: the arc flows of inflows/_2 (only from a run at the pin); `CalSim3_inflow_mapping.csv`; CS3 baseline DSS (pass-through QM fits of the aliases)
+   - Outputs: `_riminflow_productA_1922_2018.csv` and `calsim_qmap_validation_TS.csv` (WY 1916-2018, the whole model run)
 
 ### Small Watersheds (210 vars)
 
 1. `python mod_hydrology/small_watersheds/_1_compile_precip_sws.py --product A`
-   - **Inputs:** WGEN met files; SWS station list
-   - **Outputs:** monthly SWS precip (in/mo)
-2. **[EXTERNAL] Small Watersheds model run**
-   - **Outputs:** `SmallWatershed_<set>_1921-2018/CVSWShed_FlowContribution3pcntWBA24_2013Init_2021.dss`
+   - Inputs: WGEN met files; SWS station list
+   - Outputs: monthly SWS precip (in/mo)
+2. [EXTERNAL] Small Watersheds model run
+   - Outputs: `SmallWatershed_<set>_1921-2018/CVSWShed_FlowContribution3pcntWBA24_2013Init_2021.dss`
 3. `python mod_hydrology/small_watersheds/_2_postprocess_single.py --product A`
-   - **Inputs:** the set's SWS DSS; master inventory
-   - **Outputs:** `_smallwatersheds_productA_1922_2018.csv` (+ merged/summary/boxplots under `_2_postprocess_single/<set>/`)
+   - Inputs: the set's SWS DSS; master inventory
+   - Outputs: `_smallwatersheds_productA_1922_2018.csv` (+ merged/summary/boxplots under `_2_postprocess_single/<set>/`)
 
 ---
 
@@ -238,26 +240,28 @@ runs live in `<Model>_<set>_1921-2018` folders (`<set>`: `Historical_Unsplit`,
 ### Delta Channel Depletion (28 vars)
 
 1. `python mod_hydrology/delta_channel_depletion/_1_compile_precip_DETAW.py --product A`
-   - **Inputs:** WGEN met files; DCD station list
-   - **Outputs:** daily DCD-station precip
+   - Inputs: WGEN met files; DCD station list
+   - Outputs: daily DCD-station precip
 2. `python mod_hydrology/delta_channel_depletion/_1b_prepare_dcd_run.py --product A --run-dir <run>`
-   - **Inputs:** the set's DCD-station weather; water_year_types `_SacWYT.csv` (Tier 3); the run folder `DCD_<set>_1921-2018`, a copy of `DCD_Calsim3_PlanningStudy_1921-2018`
-   - **Outputs:** the run's weather, Landuse TYPE and WYTYPES, WY1922-2018
-3. **[EXTERNAL] DETAW/DCD model run**: `python DCD.py` in `<run>/DCD`
+   - Inputs: the set's DCD-station climate data; water_year_types `_SacWYT.csv` (Tier 3); the run folder `DCD_<set>_1921-2018`, a copy of `DCD_Calsim3_PlanningStudy_1921-2018`
+   - Outputs: the run's climate data, Landuse TYPE and WYTYPES, WY1922-2018
+   - Empties `DETAW/Output` and `DCD/Output/CALSIM3`, so DCD.py cannot reuse an earlier run's output
+3. [EXTERNAL] DETAW/DCD model run: `python DCD.py` in `<run>/DCD`
 4. `python mod_hydrology/delta_channel_depletion/_1c_build_cs3sv_dss.py --run-dir <run>`
-   - **Outputs:** `DCD_<set>_1921-2018/DCD/Output/CALSIM3/CS3sv_DCD_PRISM_Dtrnd.dss` (DSS 6; the postprocessor also reads the baseline run `DCD_Calsim3_PlanningStudy_1921-2018`)
+   - Outputs: `DCD_<set>_1921-2018/DCD/Output/CALSIM3/CS3sv_DCD_PRISM_Dtrnd.dss` (DSS 6; the postprocessor also reads the baseline run `DCD_Calsim3_PlanningStudy_1921-2018`)
+   - Stops unless DETAW's precipitation output matches the run's climate data and calendar, and the node and island records end at the calendar's last month
 5. `python mod_hydrology/delta_channel_depletion/_2_postprocess_single.py --product A`
-   - **Inputs:** the set's DCD DSS; master inventory (CFS->TAF)
-   - **Outputs:** `_dcd_productA_1922_2018.csv` (+ merged/summary/boxplots under `_2_postprocess_single/<set>/`)
+   - Inputs: the set's DCD DSS; master inventory (CFS->TAF)
+   - Outputs: `_dcd_productA_1922_2018.csv` (+ merged/summary/boxplots under `_2_postprocess_single/<set>/`)
 
 ### Reservoir Evaporation (95 vars)
 
 1. `python mod_reservoir/evaporation/_0_extract_reservoir_database.py --extract` *(setup; run once when the parameter spreadsheet changes)*
-   - **Inputs:** reservoir-parameter Excel workbook
-   - **Outputs:** `reference/reservoir_parameters.json` (95 reservoirs)
+   - Inputs: reservoir-parameter Excel workbook
+   - Outputs: `reference/reservoir_parameters.json` (95 reservoirs)
 2. `python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product A`
-   - **Inputs:** WGEN temperature of the set; `reservoir_parameters.json`
-   - **Outputs:** per-reservoir monthly evap CSVs under `_2_run_reservoir_evap/<set>/` + `_reservoir_evaporation_productA_1922_2018.csv`
+   - Inputs: WGEN temperature of the set; `reservoir_parameters.json`
+   - Outputs: per-reservoir monthly evap CSVs under `_2_run_reservoir_evap/<set>/` + `_reservoir_evaporation_productA_1922_2018.csv`
 
 ### Reservoir Storage Curves (7 vars)
 
@@ -265,48 +269,48 @@ runs live in `<Model>_<set>_1921-2018` folders (`<set>`: `Historical_Unsplit`,
 2. `python mod_reservoir/storage_curves/_2_qmap.py --product A`
 3. `python mod_reservoir/storage_curves/_3_oroville_daily_precip.py --product A`
 4. `python mod_reservoir/storage_curves/_4_oroville_level5.py --product A`
-- **Inputs:** CS3 baseline DSS; rim/precip; `reference/qmap_pairs.csv`
-- **Outputs:** storage curves (`_4_oroville_level5/<set>/`) + the set's delivery CSVs
+- Inputs: CS3 baseline DSS; rim/precip; `reference/qmap_pairs.csv`
+- Outputs: storage curves (`_4_oroville_level5/<set>/`) + the set's delivery CSVs
 
 ### Tulare Groundwater Terms (14 vars)
 
 1. `python mod_hydrology/tulare_gw_terms/_1_wyt_monthlyavg.py --product A`
-   - **Inputs:** WYT indices (water_year_types/_1)
-   - **Outputs:** `_1_wyt_monthlyavg/_product_a_validation/*.csv`
+   - Inputs: WYT indices (water_year_types/_1)
+   - Outputs: `_1_wyt_monthlyavg/_product_a_validation/*.csv`
 
 ### Instream Flows (3 vars)
 
 1. `python mod_other/instream_flows/_1_min_flow_feather.py --product A`
 2. `python mod_other/instream_flows/_2_sjr_rest_req.py --product A`
-- **Inputs:** rim inflows of the set (`calsim_qmap_validation_TS.csv`)
-- **Outputs:** the set's delivery CSVs (MINFLOWFEATHER; REST_REQ_NP/REST_REQ_P)
+- Inputs: rim inflows of the set (`calsim_qmap_validation_TS.csv`)
+- Outputs: the set's delivery CSVs (MINFLOWFEATHER; REST_REQ_NP/REST_REQ_P)
 - *Optional diagnostic:* both scripts also accept `--product validation` for a 3-way historical-comparison artifact (no set's output).
 
-### Upper Watershed Modules (12 vars)
+### Upper Watershed Modules (13 vars)
 
 1. `python mod_other/upper_watershed/_0_load_sv.py` *(setup; run once when upstream SV inventories change)*
-   - **Inputs:** upper-watershed `*_SV.dss`; master inventory xlsx
-   - **Outputs:** `output/_0_load_sv/all_dss_paths*.csv`, `matched_dss_to_inventory.csv`
+   - Inputs: upper-watershed `*_SV.dss`; master inventory xlsx
+   - Outputs: `output/_0_load_sv/all_dss_paths*.csv`, `matched_dss_to_inventory.csv`
 2. `python mod_other/upper_watershed/_1_wyt_monthlyavg.py --product A`
 3. `python mod_other/upper_watershed/_2_qmap.py --product A`
 4. `python mod_other/upper_watershed/_3_hybrid.py --product A`
 5. `python mod_other/upper_watershed/_4_pge_wy_allocation.py --product A`
 6. `python mod_other/upper_watershed/_5_dnp_evaporation.py --calibrate` *(setup; run once to derive the hypsographic polynomial)*
 7. `python mod_other/upper_watershed/_5_dnp_evaporation.py --product A`
-- **Inputs:** upper_watershed/_0 SV reference; WYT indices; the set's rim CSV; `reference/qmap_pairs.csv`; the set's S_PEDRO_SV (step 2) and ER_PEDRO (evaporation) for step 7
-- **Outputs:** one delivery CSV per Part B, `<Part B>_productA_1922_2018.csv`
+- Inputs: upper_watershed/_0 SV reference; WYT indices; the set's rim CSV; `reference/qmap_pairs.csv`; the set's S_PEDRO_SV (step 2) and ER_PEDRO (evaporation) for step 7
+- Outputs: one delivery CSV per Part B, `<Part B>_productA_1922_2018.csv`
 
-### Other Variables (Miscellaneous) (6 vars)
+### Other Variables (Miscellaneous) (8 vars: 7 in the Other category, and I_JBP006 in Rim Inflow)
 
 1. `python mod_other/miscellaneous/_0_extract_others.py` *(setup; run once when the CalSim baseline changes)*
-   - **Inputs:** CalSim baseline `__calsim_sv_default__.dss`
-   - **Outputs:** baseline "Other" monthly series (module reference)
+   - Inputs: CalSim baseline `__calsim_sv_default__.dss`
+   - Outputs: baseline "Other" monthly series (module reference)
 2. `python mod_other/miscellaneous/_1_wyt_monthlyavg.py --product A`
 3. `python mod_other/miscellaneous/_2_DeltaAccretionForNDOI.py --product A`
 4. `python mod_other/miscellaneous/_3_hybrid.py --product A`
 5. `python mod_other/miscellaneous/_4_qmap.py --product A`
-- **Inputs:** miscellaneous/_0 baseline; WYT indices; the set's rim CSV; `reference/qmap_pairs.csv`
-- **Outputs:** one delivery CSV per Part B (incl. `TULE_WET_INDX_productA_1922_2018.csv`); `_4_qmap/<historical_unsplit|product_a>/` detail + figures
+- Inputs: miscellaneous/_0 baseline; WYT indices; the set's rim CSV; `reference/qmap_pairs.csv`
+- Outputs: one delivery CSV per Part B (incl. `TULE_WET_INDX_productA_1922_2018.csv`); `_4_qmap/<historical_unsplit|product_a>/` detail + figures
 
 ### Closure Terms, Day Volume Fractions, Salinity
 
@@ -324,8 +328,8 @@ non-product methodology analysis and emits no SV CSV.
 | Script | Command | Inputs | Outputs |
 |---|---|---|---|
 | delivery check | `python utils/check_outputs.py` (`--product historical` or `A` for one set) | every module's delivery folder of both sets | a report; exit 1 on a misnamed file, a span gap, a month twice, an SV from two modules, or a file without its twin in the other set |
-| sv_compile (final) | `python postprocessing/sv_compile/single_series_compilation.py --product A` (`--compute-stats`; `--stats-report`; `--no-term-plots`; `--summary-tables`) | the set's delivery folders (`utils.paths.delivery_dirs`); CS3 baseline DSS; master inventory | `product_a_validation/ProductA_Historical_Validation_SV.dss` (`historical_unsplit_validation/HistoricalUnsplit_Historical_Validation_SV.dss`; WY 1922-2018; overwrite window Oct 31 1921 - Sep 30 2018); diagnostic CSVs (incl. `paths_partial_window.csv`) + per-category R2/NSE figures |
-| (optional) calsim_runs | `python postprocessing/calsim_runs/_productA_pickle_builder.py`; `python postprocessing/calsim_runs/_productA_postproc.py` | external CalSim 3.0 run results consuming `ProductA_Historical_Validation_SV.dss` | Product A run pickle cache + postprocessed comparison artifacts |
+| sv_compile (final) | `python postprocessing/sv_compile/single_series_compilation.py --product A` (`--compute-stats`; `--stats-report`; `--no-term-plots`; `--summary-tables`; `--stats-period`; `--archive`; `--allow-missing`) | the set's delivery folders (`utils.paths.delivery_dirs`); CS3 baseline DSS; master inventory | `product_a_validation/ProductA_Historical_Validation_SV.dss` (`historical_unsplit_validation/HistoricalUnsplit_Historical_Validation_SV.dss`; WY 1922-2018; overwrite window Oct 31 1921 - Sep 30 2018); diagnostic CSVs (incl. `paths_partial_window.csv`) + per-category R2/NSE figures |
+| (optional) calsim_runs | `python postprocessing/calsim_runs/_single_pickle_builder.py` (`--product historical` or `A` for one set); `python postprocessing/calsim_runs/_single_postproc.py` | the baseline DV DSS and `calsim_runs/<historical_unsplit\|product_a>/dv_out/DCR2023_DV_9.3.1_Danube_Hist_v1.7_<HistoricalUnsplit\|ProductA>.dss`, the external CalSim 3.0 runs on the two SV DSS | per set, `calsim_runs/<historical_unsplit\|product_a>/pickle_files/` (a cache of the baseline and the set's run) and `<set>/output/annual_WY_summary.xlsx` (sheets Primary_WY1972_2018, Full_Validation_WY1922_2018, WY1922_1971 and Drought_WY1987_1992) and `figures/<period>/<metric>.png` (full period and drought) |
 
 The final compiler auto-fills inventory "Constant/Rept" SVs from the
 baseline 12-month repeat.

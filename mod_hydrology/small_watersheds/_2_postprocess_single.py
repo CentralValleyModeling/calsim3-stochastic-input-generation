@@ -196,6 +196,8 @@ def run_postprocess(product):
         var_name='Scenario', value_name='Value'
     )
     plot_df_melted = plot_df_melted.dropna()
+    plot_df_melted['Scenario'] = plot_df_melted['Scenario'].replace(
+        {set_label(product): CLIMATE_SETS[product]['label']})
 
     for partc in plot_df_melted['PartC'].unique():
         partc_df = plot_df_melted[plot_df_melted['PartC'] == partc]

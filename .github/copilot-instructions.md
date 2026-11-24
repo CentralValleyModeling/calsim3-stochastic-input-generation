@@ -295,8 +295,8 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 
 | Script | Purpose | Product |
 |--------|---------|---------|
-| `_productA_pickle_builder.py`, `_productA_postproc.py` | Pickle cache of the historical and Product A DV DSS of an external CalSim 3 run; tables and figures per metric against the baseline | A |
-| `_productB_pickle_builder.py`, `_productB_postproc.py` | The same for the chunks of the Product B runs: annual statistics, worst rolling-window means, CDFs, block box plots | B |
+| `_single_pickle_builder.py`, `_single_postproc.py` | Per set, a pickle cache of the baseline DV DSS and the DV DSS of the external CalSim 3 run on the set's SVs (`calsim_runs/<historical_unsplit\|product_a>/dv_out/` to `<set>/pickle_files/`), then tables (WY1972-2018 first as the primary comparison, then the full period, WY1922-1971 and the drought) and figures per metric of the run against the baseline (`<set>/output/`); with both sets, figures of the two runs on the same axes (`product_a/output/figures/vs_historical_unsplit/`) | historical & A (`--product`, default both) |
+| `_productB_pickle_builder.py`, `_productB_postproc.py` | The chunks of the Product B runs against the baseline: annual statistics, worst rolling-window means, CDFs, block box plots; the 1000-year figure overlays Product A from its cache (`calsim_runs/product_a/pickle_files/`) | B |
 | `_historical_modified_pickle_builder.py`, `_historical_modified_postproc.py` | Historical against a modified historical run (Freeport / Vernalis metrics) | -- |
 | `infeasibilities/n*.py` | WRIMS infeasibility diagnostics of Product B chunks; `n10.py` writes the n10 SV DSS with the baseline's first month | B |
 

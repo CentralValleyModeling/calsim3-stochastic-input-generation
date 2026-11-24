@@ -10,7 +10,10 @@ water-year-ordered monthly box plot, and the R2 / NSE / PBIAS metrics behind the
   ``compute_metrics_from=i``, the metrics of every other series against ``series[i]`` (aligned on
   dates when the lengths differ; each line prefixed by its series label when there are several);
   with neither, no box. Subtitle: ``None`` gives ``(WY first-last)`` over all series, ``""`` none,
-  any other string as given. Year ticks every 1, 5 or 10 years by the span, unless given.
+  any other string as given. Year ticks every 1, 5 or 10 years by the span, unless given. With
+  ``lower`` (a list of ``Series``, plus ``lower_title`` and ``lower_ylabel``), a panel under the
+  time series on the same date axis draws them with a dashed line at zero, each in the colour of
+  the main series of the same label; the CDF then spans both rows and the figure is 40% taller.
 - ``plot_monthly_box(detail, value_col, ylabel, title, out_path=None, month_col="month",
   show_zero_line=True, ...)``: box plot of ``value_col`` by month, ordered Oct-Sep, with a
   dashed line at zero.
@@ -50,14 +53,12 @@ import seaborn as sns
 
 from utils.wgen_calendar import water_year
 
-# Embed TrueType fonts in PDF/PS so reviewers see exactly what we render
 mpl.rcParams["pdf.fonttype"] = 42
 mpl.rcParams["ps.fonttype"] = 42
 
 
-# -- Canonical report theme --------------------------------------------------
-# Applied via _apply_theme() inside plot_ts_cdf so every figure has the same
-# look without polluting global rcParams at import time.
+# -- Report theme --------------------------------------------------------------
+# Set by _apply_theme() when a figure is drawn, not at import.
 _THEME_RC: dict = {
     "figure.dpi": 200,
     "savefig.dpi": 300,
@@ -88,7 +89,7 @@ _THEME_RC: dict = {
 
 
 def _apply_theme() -> None:
-    """Apply the canonical theme (whitegrid + report-grade rcParams)."""
+    """Set seaborn's whitegrid theme with ``_THEME_RC``."""
     sns.set_theme(style="whitegrid", context="paper", font_scale=1.0, rc=_THEME_RC)
 
 
@@ -101,19 +102,14 @@ _VECTOR_SUFFIXES = {".pdf", ".svg", ".eps", ".ps"}
 
 
 def default_palette() -> list[tuple]:
-    """Canonical colorblind palette with Vermillion+1 as the 2nd colour."""
+    """The default series colours."""
     cb = list(sns.color_palette("colorblind"))
     cb[1] = (0.918, 0.341, 0.220)  # ~#EB5738
     return cb
 
 
 def format_metric_line(r2_val: float, nse_val: float, pbias_val: float, label: str = "") -> str:
-    """Render 'R2=...  NSE=...  PBIAS=...%' with N/A guards.
-
-    If ``label`` is non-empty, it is prepended as '<label>:  '. Use this when
-    multiple comparison series share one annotation box; omit for single-series
-    plots where the label would be redundant.
-    """
+    """One annotation line; a non-empty ``label`` is prepended as '<label>:  '."""
     r2_s = f"{r2_val:.2f}" if np.isfinite(r2_val) else "N/A"
     nse_s = f"{nse_val:.2f}" if np.isfinite(nse_val) else "N/A"
     pb_s = f"{pbias_val:.1f}%" if np.isfinite(pbias_val) else "N/A"
@@ -122,8 +118,7 @@ def format_metric_line(r2_val: float, nse_val: float, pbias_val: float, label: s
 
 
 # -- Goodness-of-fit metrics --------------------------------------------------
-# Public, NaN-safe metrics shared with non-plotting callers. All take
-# (obs, sim) -- the hydrology-literature convention; PBIAS sign depends on it.
+# All take (obs, sim), the hydrology convention; the PBIAS sign depends on the order.
 
 def paired_finite(obs, sim):
     """Return (obs, sim) with rows where either value is NaN/inf removed."""
@@ -144,7 +139,7 @@ def r2(obs, sim) -> float:
 
 
 def nse(obs, sim) -> float:
-    """Nash-Sutcliffe Efficiency. NaN if obs has zero variance."""
+    """Nash-Sutcliffe efficiency; NaN if undefined."""
     obs, sim = paired_finite(obs, sim)
     if obs.size < 2:
         return float("nan")
@@ -156,10 +151,7 @@ def nse(obs, sim) -> float:
 
 
 def pbias(obs, sim) -> float:
-    """Percent bias = 100 * (sim.sum - obs.sum) / obs.sum. NaN if obs sums to 0.
-
-    Sign convention: positive means sim overestimates obs.
-    """
+    """Percent bias, positive when sim exceeds obs; NaN if obs sums to 0."""
     obs, sim = paired_finite(obs, sim)
     denom = obs.sum()
     if denom == 0:
@@ -168,9 +160,6 @@ def pbias(obs, sim) -> float:
 
 
 # -- Monthly box plot ---------------------------------------------------------
-# Shared WY-ordered (Oct..Sep) monthly box plot, used for residuals / errors /
-# ratios in Product A validation scripts. Kept separate from plot_ts_cdf so it
-# can be called independently; reuses the same canonical theme.
 
 _WY_MONTH_ORDER = list(range(10, 13)) + list(range(1, 10))
 _MONTH_LABELS = [
@@ -191,20 +180,8 @@ def plot_monthly_box(
     figsize: tuple[float, float] = _DEFAULT_FIGSIZE,
     dpi: int = _DEFAULT_DPI,
 ):
-    """Box plot of ``value_col`` grouped by month, ordered Oct..Sep.
-
-    ``detail`` is a DataFrame with an integer month column (1..12, named by
-    ``month_col``) and the value column ``value_col``. Defaults match
-    :func:`plot_ts_cdf` (single-column figure width, shared rcParams theme,
-    ``default_palette`` colors) so the two figures compose cleanly in the
-    same report. Override ``figsize`` for larger standalone outputs.
-
-    ``show_zero_line`` draws a dashed reference at y=0; use for residuals or
-    errors and disable for ratios or magnitudes. Output handling mirrors
-    :func:`plot_ts_cdf`: raster suffixes honor ``dpi``, vector suffixes
-    (.pdf/.svg/.eps/.ps) ignore it. Returns the Figure when ``out_path`` is
-    None; otherwise saves and closes.
-    """
+    """Box plot of ``detail[value_col]`` by the month (1-12) in ``month_col``, ordered Oct-Sep;
+    the module docstring describes the output."""
     _apply_theme()
 
     palette = default_palette()
@@ -282,12 +259,12 @@ def plot_ts_cdf(
     figsize: tuple[float, float] = _DEFAULT_FIGSIZE,
     width_ratios: tuple[float, float] = _DEFAULT_WIDTH_RATIOS,
     dpi: int = _DEFAULT_DPI,
+    lower: Sequence[Series] | None = None,
+    lower_title: str = "",
+    lower_ylabel: str = "",
 ):
-    """Build the 2-panel (monthly TS + non-exceedance CDF) figure.
-
-    See module docstring for argument semantics. Returns the Figure when
-    ``out_path`` is None; otherwise saves to disk, closes, and returns None.
-    """
+    """Monthly time series and non-exceedance CDF of ``series``; the module docstring
+    describes the arguments and the output."""
     series_list = list(series)
     if not series_list:
         raise ValueError("plot_ts_cdf requires at least one Series.")
@@ -299,15 +276,21 @@ def plot_ts_cdf(
         if s.color is None:
             s.color = palette[i % len(palette)]
 
-    # Auto-compute metrics vs a baseline series if requested and the caller
-    # didn't already supply metric_lines.
     if metric_lines is None and compute_metrics_from is not None:
         metric_lines = _auto_metric_lines(series_list, compute_metrics_from)
 
-    fig, (ax_ts, ax_cdf) = plt.subplots(
-        nrows=1, ncols=2, figsize=figsize,
-        gridspec_kw={"width_ratios": list(width_ratios)},
-    )
+    ax_low = None
+    if lower:
+        fig = plt.figure(figsize=(figsize[0], figsize[1] * 1.4))
+        gs = fig.add_gridspec(2, 2, width_ratios=list(width_ratios), height_ratios=[2.0, 1.0])
+        ax_ts = fig.add_subplot(gs[0, 0])
+        ax_low = fig.add_subplot(gs[1, 0], sharex=ax_ts)
+        ax_cdf = fig.add_subplot(gs[:, 1])
+    else:
+        fig, (ax_ts, ax_cdf) = plt.subplots(
+            nrows=1, ncols=2, figsize=figsize,
+            gridspec_kw={"width_ratios": list(width_ratios)},
+        )
 
     # -- Left: monthly time series --
     for s in series_list:
@@ -320,11 +303,25 @@ def plot_ts_cdf(
     ax_ts.set_xlabel("Date")
     ax_ts.set_ylabel(unit)
 
+    if ax_low is not None:
+        colors = {s.label: s.color for s in series_list}
+        for i, s in enumerate(lower or []):
+            ax_low.plot(
+                s.dates, s.values,
+                color=s.color or colors.get(s.label, palette[i % len(palette)]),
+                linewidth=s.linewidth, alpha=s.alpha,
+            )
+        ax_low.axhline(0, color="0.35", linestyle="--", linewidth=0.6)
+        ax_low.set_title(lower_title)
+        ax_low.set_xlabel("Date")
+        ax_low.set_ylabel(lower_ylabel)
+
     if tick_interval_years is None:
         span = _date_span_years(series_list[0].dates)
         tick_interval_years = 1 if span <= 10 else 5 if span <= 30 else 10
     ax_ts.xaxis.set_major_locator(mdates.YearLocator(tick_interval_years))
     ax_ts.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    # With the lower panel, this also hides the TS panel's date labels (not the last row).
     fig.autofmt_xdate(rotation=35, ha="right")
 
     if metric_lines:
@@ -357,8 +354,7 @@ def plot_ts_cdf(
     ax_cdf.set_ylabel("")
     ax_cdf.set_xlim(0, 100)
 
-    # -- Titles & legend --
-    # Auto WY-range subtitle when caller didn't provide one.
+    # -- Titles and legend --
     if subtitle is None:
         subtitle = _wy_range_subtitle(series_list)
     fig.suptitle(title, y=1.02)
@@ -371,11 +367,12 @@ def plot_ts_cdf(
         )
     fig.tight_layout()
 
+    # One row centred under the panels, clear of the title and subtitle for any series count.
     handles, labels = ax_ts.get_legend_handles_labels()
     fig.legend(
         handles, labels,
-        loc="upper left",
-        bbox_to_anchor=(0.01, 0.99),
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.0),
         ncol=len(series_list),
         fontsize=7,
         frameon=False,
@@ -389,7 +386,6 @@ def plot_ts_cdf(
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    # Vector formats ignore dpi for line art; pass dpi only for raster outputs.
     save_kwargs = {"bbox_inches": "tight", "facecolor": "white"}
     if out_path.suffix.lower() not in _VECTOR_SUFFIXES:
         save_kwargs["dpi"] = dpi

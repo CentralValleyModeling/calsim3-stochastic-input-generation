@@ -1,14 +1,8 @@
 """
 Reference ET library (CIMIS adjusted Hargreaves-Samani)
 =======================================================
-Shared code of the two command line programs in this folder:
-
-- ``_3_refet_f1_factors.py``  steps 0, 5, 6, 7 and 8 of the manual on the
-  Historical_Unsplit weather: grid weights, H-S ETo, CIMIS monthly means, the F1
-  correction factors and the Historical_Unsplit polygon averages.
-- ``_4_refet_product_et.py``  steps 10 to 14 for one product: H-S ETo on the
-  product weather, F1, polygon averages, the daily spline, daily precipitation
-  and the CUP+ crop ET run that produces the CalSimHydro ET DSS files.
+Shared code of ``_3_refet_f1_factors.py`` (steps 0 and 5 to 8, on the Historical_Unsplit
+climate) and ``_4_refet_product_et.py`` (steps 10 to 14, for one product).
 
 Manual: ``User_Manual_CS3_Domain_v2.pdf`` (Mohammad Monirul Hasan, DWR MSO),
 "Calculating Reference Evapotranspiration for California and CalSim 3 Domain
@@ -23,7 +17,7 @@ Sections
 --------
  1. Products, folders and file names
  2. Calendars: Gregorian, WGEN stamp years, Product B chunk windows
- 3. Weather grid cells and polygon weights (manual sections 3 and 8; step 0)
+ 3. Climate grid cells and polygon weights (manual sections 3 and 8; step 0)
  4. Hargreaves-Samani ETo (manual section 5; steps 5 and 10)
  5. Monthly mean Spatial CIMIS ETo at the grid cells (manual section 6; step 6)
  6. F1 adjustment factors (manual section 7; steps 7 and 10)
@@ -91,9 +85,8 @@ HISTORICAL_END_YEAR = 2018
 
 @dataclass(frozen=True)
 class Product:
-    """One climate set of the pipeline: a key of ``utils.paths.CLIMATE_SETS``, whose table
-    gives the weather folder (``utils.paths.get_wgen_dir``), the file prefix (``data`` for
-    the historical record, ``meteo`` for the WGEN products) and the output folder name."""
+    """One climate set: a key of ``utils.paths.CLIMATE_SETS`` and the label years of its
+    outputs."""
 
     key: str               # "historical", "A" or "B"
     start_year: int        # first label year of the outputs
@@ -105,7 +98,12 @@ class Product:
         return CLIMATE_SETS[self.key]["name"]
 
     @property
-    def weather_dir(self) -> Path:
+    def label(self) -> str:
+        """The name on the maps: Product A (non-det), Product A or Product B."""
+        return CLIMATE_SETS[self.key]["label"]
+
+    @property
+    def climate_dir(self) -> Path:
         return get_wgen_dir(self.key)
 
     @property
@@ -229,10 +227,9 @@ def named(template: str, chunk: int | None = None, **fields) -> str:
 # =============================================================================================
 # Historical_Unsplit and Product A are dated rows on the Gregorian calendar. Product B is WGEN's
 # own sequence of 1008 stamp years (utils/wgen_calendar.py), cut into ten chunks of 100 water
-# years, each labelled January 1920 to December 2021 for CalSimHydro: the 9 stamp months before
-# the chunk become January to September 1921, the chunk October 1921 to September 2021, the 3
-# months after it October to December 2021, and 1920 is a copy of 1921. Daily values follow
-# utils.wgen_calendar.daily_chunk_1920_2021, the convention of the CalSimHydro precipitation.
+# years, each laid out January 1920 to December 2021 for CalSimHydro by
+# utils.wgen_calendar.monthly_chunk_1920_2021 and daily_chunk_1920_2021, as the CalSimHydro
+# precipitation is.
 
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -270,7 +267,7 @@ def stamp_month_count() -> int:
 
 
 # =============================================================================================
-# 3. Weather grid cells and polygon weights (manual sections 3 and 8; step 0)
+# 3. Climate grid cells and polygon weights (manual sections 3 and 8; step 0)
 # =============================================================================================
 # Manual sections 3 and 4 select PRISM 4 km cells; section 8 weights them into polygons with
 # ArcPy WTable files. Here the grid is WGEN's 1/16 degree daily grid (one text file per cell:
@@ -311,15 +308,15 @@ class Cell:
         return (round(self.lat, 5), round(self.lon, 5))
 
 
-def scan_cells(weather_dir: Path) -> list[Cell]:
-    """Every weather file of a product, in file name order."""
+def scan_cells(climate_dir: Path) -> list[Cell]:
+    """Every climate file of a product, in file name order."""
     cells = []
-    for name in sorted(os.listdir(weather_dir)):
+    for name in sorted(os.listdir(climate_dir)):
         match = CELL_PATTERN.match(name)
         if match:
-            cells.append(Cell(float(match.group(1)), float(match.group(2)), Path(weather_dir) / name))
+            cells.append(Cell(float(match.group(1)), float(match.group(2)), Path(climate_dir) / name))
     if not cells:
-        raise FileNotFoundError(f"no data_<lat>_<lon> or meteo_<lat>_<lon> files in {weather_dir}")
+        raise FileNotFoundError(f"no data_<lat>_<lon> or meteo_<lat>_<lon> files in {climate_dir}")
     return cells
 
 
@@ -334,7 +331,7 @@ def require_hydrated(cells: list[Cell]) -> None:
     placeholders = [cell for cell in cells if is_placeholder(cell.path)]
     if placeholders:
         raise OSError(
-            f"{len(placeholders):,} of {len(cells):,} weather files are OneDrive cloud only "
+            f"{len(placeholders):,} of {len(cells):,} climate files are OneDrive cloud only "
             f"placeholders, for example {placeholders[0].path.name}. Right click the "
             "folder in File Explorer, choose 'Always keep on this device', wait for the sync, "
             "and rerun."
@@ -404,7 +401,7 @@ def member_cells(cells: list[Cell], memberships) -> list[Cell]:
     missing = sorted(set(memberships) - present)
     if missing:
         raise FileNotFoundError(
-            f"{len(missing)} cells weighted in step 0 have no weather file; first "
+            f"{len(missing)} cells weighted in step 0 have no climate file; first "
             f"lat={missing[0][0]} lon={missing[0][1]}")
     return [cell for cell in cells if cell.key in memberships]
 
@@ -421,12 +418,9 @@ def write_weight_table(poly_id: str, table: pd.DataFrame, output_dir: Path, pref
     return path
 
 
-def build_weight_tables(reference_dir: Path, weather_dir: Path, output_dir: Path) -> dict[str, int]:
-    """Step 0: percent of each polygon's area covered by every grid cell square.
-
-    Returns the number of tables written per group. Needs geopandas and shapely
-    (both in environment.yml); the step runs once and its outputs are kept.
-    """
+def build_weight_tables(reference_dir: Path, climate_dir: Path, output_dir: Path) -> dict[str, int]:
+    """Step 0: percent of each polygon's area covered by every grid cell square. Returns the
+    number of tables written per group."""
     try:
         import geopandas as gpd
         from shapely.geometry import box
@@ -434,7 +428,7 @@ def build_weight_tables(reference_dir: Path, weather_dir: Path, output_dir: Path
         raise ImportError("step 0 needs geopandas and shapely; run it in an environment "
                           "that has them (the other steps do not need them)") from exc
 
-    cells = scan_cells(weather_dir)
+    cells = scan_cells(climate_dir)
     grid = gpd.GeoDataFrame(
         {"lat": [cell.lat for cell in cells], "lon": [cell.lon for cell in cells]},
         geometry=[box(cell.lon - HALF_CELL, cell.lat - HALF_CELL,
@@ -510,11 +504,11 @@ def build_weight_tables(reference_dir: Path, weather_dir: Path, output_dir: Path
 # =============================================================================================
 # Manual: ETo = 0.0023 Ra (Tmax - Tmin)^0.5 (Tmean + 17.8), Ra from latitude and day of year,
 # on monthly PRISM temperatures with the monthly mean Ra of a reference year, in inches/month.
-# Departures from the manual: the weather is daily, so ETo is computed per day with that day's
-# Ra and summed to months (not identical to the monthly formula because of the square root);
-# Ra uses a 365.25 day period and the diagnostic Ra tables use 1920, a leap year; monthly ETo
-# is rounded to 4 decimals. The same kernel (utils.hargreaves_samani: ra_daily, hs_eto_mm)
-# serves every set, Product B on stamp days.
+# Departures from the manual: the climate data are daily, so ETo is computed per day with that
+# day's Ra and summed to months (not identical to the monthly formula because of the square
+# root); Ra uses a 365.25 day period and the diagnostic Ra tables use 1920, a leap year; monthly
+# ETo is rounded to 4 decimals. The kernel is utils.hargreaves_samani (ra_daily, hs_eto_mm),
+# on stamp days for Product B.
 
 REFERENCE_YEAR = 1920
 REFERENCE_DAYS = [datetime(REFERENCE_YEAR, 1, 1) + timedelta(days=i) for i in range(366)]
@@ -559,37 +553,36 @@ class CellResult:
 
 
 def process_cell(task: CellTask) -> CellResult:
-    """Read the temperatures of one weather file through ``utils.wgen.read_met``, the reader
-    every module uses (it checks Product B's stamp calendar), and compute the monthly H-S ETo
-    and, if the task asks, the Ra tables."""
+    """The monthly H-S ETo of one climate file, read through ``utils.wgen.read_met`` (which
+    checks Product B's stamp calendar), and the Ra tables if the task asks."""
     result = CellResult(task.lat, task.lon)
     try:
-        weather = wgen.read_met(task.product, task.path, usecols=["tmax", "tmin"])
+        climate = wgen.read_met(task.product, task.path, usecols=["tmax", "tmin"])
 
         if task.product != "B":
-            dates = wgen.dates(weather)
+            dates = wgen.dates(climate)
             keep = (dates >= f"{task.start_year}-01-01") & (dates <= f"{task.end_year}-12-31")
-            weather = weather[keep].reset_index(drop=True)
+            climate = climate[keep].reset_index(drop=True)
             dates = dates[keep]
-            if weather.empty:
+            if climate.empty:
                 raise ValueError(f"no rows between {task.start_year} and {task.end_year}")
             n_months = 12 * (task.end_year - task.start_year + 1)
-            month_index = ((weather["Year"].to_numpy() - task.start_year) * 12
-                           + weather["Month"].to_numpy() - 1)
+            month_index = ((climate["Year"].to_numpy() - task.start_year) * 12
+                           + climate["Month"].to_numpy() - 1)
             expected_days = (pd.Timestamp(f"{task.end_year}-12-31")
                              - pd.Timestamp(f"{task.start_year}-01-01")).days + 1
-            if len(weather) != expected_days or not dates.is_monotonic_increasing:
-                raise ValueError(f"{len(weather)} rows between {task.start_year} and "
+            if len(climate) != expected_days or not dates.is_monotonic_increasing:
+                raise ValueError(f"{len(climate)} rows between {task.start_year} and "
                                  f"{task.end_year}; expected {expected_days} in order")
             day_of_year = dates.dayofyear.to_numpy()
         else:
             # read_met has checked that the rows are the stamp days in order.
             n_months = stamp_month_count()
-            month_index = wgen_calendar.stamp_month_index(weather["Year"], weather["Month"])
+            month_index = wgen_calendar.stamp_month_index(climate["Year"], climate["Month"])
             day_of_year = wgen_calendar.stamp_day_of_year()
 
         ra = ra_daily(task.lat, day_of_year)
-        eto_mm = hs_eto_mm(ra, weather["tmax"].to_numpy(), weather["tmin"].to_numpy())
+        eto_mm = hs_eto_mm(ra, climate["tmax"].to_numpy(), climate["tmin"].to_numpy())
         totals = np.bincount(month_index, weights=eto_mm, minlength=n_months)
         counts = np.bincount(month_index, minlength=n_months)
         if (counts == 0).any():
@@ -655,7 +648,7 @@ def ra_tables(results: list[CellResult]) -> tuple[pd.DataFrame, pd.DataFrame]:
 # filled, long term monthly mean rasters, then the mean of the pixels inside each PRISM cell.
 # Departures from the manual: each raster is sampled at the centre of every grid cell; the
 # means are written per year, 2004 to 2023, and step 7 averages 2004 to 2018, the years that
-# overlap the weather; missing days are not filled (the download is a separate manual step);
+# overlap the climate data; missing days are not filled (the download is a separate manual step);
 # cells outside the CIMIS domain carry NaN, which step 7 turns into F1 = 1.
 # The rasters are gzip ESRI ASCII grids ETo_YYYYMMDD.asc.gz in BASE/CIMIS/cimis_eto_rasters,
 # read as California Albers NAD83 (EPSG:3310).
@@ -770,14 +763,13 @@ def _write_cimis_means(cells: list[Cell], sums: np.ndarray, counts: np.ndarray, 
 # =============================================================================================
 # Manual (section 7.3): average the H-S monthly series per calendar month over the calibration
 # years, F1 = CIMIS average / H-S average per cell and month, multiply the H-S series by F1.
-# Departures from the manual: the calibration years are 2004 to 2018 (the weather ends in
+# Departures from the manual: the calibration years are 2004 to 2018 (the climate data end in
 # 2018); F1 = 1 where CIMIS has no value or the H-S average is zero; the corrected series and
 # F1 are rounded to 6 decimals, the averages to 4.
 # F1 is fit once, in step 7, on Historical_Unsplit, and step 10 applies that table to every
-# set: the factor corrects what Hargreaves-Samani leaves out (radiation, humidity, wind), so it
-# must come from the years Spatial CIMIS measured, with no temperature detrending. A fit on
-# Product A's detrended temperatures would mix the method difference with that adjustment;
-# Product B has no 2004 to 2018 at all. (_4 --f1-table applies another table instead.)
+# set (or the table _4 --f1-table names): the factor corrects what Hargreaves-Samani leaves out
+# (radiation, humidity, wind), so it comes from the years Spatial CIMIS measured, without
+# Product A's temperature detrending; Product B has no 2004 to 2018.
 
 F1_START_YEAR = 2004
 F1_END_YEAR = 2018
@@ -1234,7 +1226,7 @@ def calsimhydro_wba_precip(product: Product, wba_id: str, dates: pd.DatetimeInde
 
 def detaw_precip(product: Product) -> pd.Series:
     """Daily precipitation (in) of WBA_DETAW, the step 0 weighted mean of its cells, on
-    every row of the weather files: indexed by date, or by stamp day for Product B."""
+    every row of the climate files: indexed by date, or by stamp day for Product B."""
     weights = read_weight_table(require(factor_step_dir(0) / f"WTable_{DETAW_ID}.csv",
                                         "run _3_refet_f1_factors.py --step 0 first"))
     cells = [(wgen.met_path(product.key, f"{lat:.5f}", f"{lon:.5f}"), pct)
@@ -1586,9 +1578,9 @@ def daily_crop_etc(pycup, wba: str, eto_in: pd.Series, precip_in: pd.Series, poo
     crops[CROP_DATE_COLUMNS] = crops[CROP_DATE_COLUMNS].astype(int)
     if crops["CropNumber_CSH"].duplicated().any():
         raise ValueError(f"{wba}: duplicate CropNumber_CSH in its crop table")
-    weather = pd.DataFrame({"eto": eto_in * MM_PER_INCH, "precip": precip_in * MM_PER_INCH})
-    weather["METo"] = five_day_mean_eto(weather["eto"])
-    results = pool.map(pycup.getET, [(weather, row) for _, row in crops.iterrows()])
+    climate = pd.DataFrame({"eto": eto_in * MM_PER_INCH, "precip": precip_in * MM_PER_INCH})
+    climate["METo"] = five_day_mean_eto(climate["eto"])
+    results = pool.map(pycup.getET, [(climate, row) for _, row in crops.iterrows()])
     return {f"{wba}_{crop}": etc for crop, etc in zip(crops["CropNumber_CSH"], results)}
 
 
@@ -1619,11 +1611,11 @@ def land_use_et(pycup, monthly: pd.DataFrame, wbas: list[str]) -> dict[str, pd.S
 # 12. Pipeline steps and the Product B pass
 # =============================================================================================
 # One function per step of the two programs. Each reads the files of the previous step and
-# writes its own, so any step can be run alone; when an input file is missing the program
-# stops and says which step to run first. Historical_Unsplit and Product A go through the
-# steps one at a time, with the per cell tables written in the step folders. Product B, whose
-# per cell tables would be gigabytes, goes through steps 10 and 11 in one pass over the
-# weather that keeps only the polygon series (see product_b_pass).
+# writes its own, so any step can be run alone; a missing input file stops the program with
+# the step to run first. Historical_Unsplit and Product A go through the steps one at a time,
+# with the per cell tables written in the step folders. Product B, whose per cell tables would
+# be gigabytes, goes through steps 10 and 11 in one pass over the climate data that keeps only
+# the polygon series (product_b_pass).
 
 def log(message: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
@@ -1643,11 +1635,11 @@ def cells_frame(cells: list[Cell]) -> pd.DataFrame:
 # -- Hargreaves-Samani table (manual section 5; steps 5 and 10) ----------------------------
 
 def hs_table_step(product: Product, out_dir: Path, workers: int | None) -> pd.DataFrame:
-    """H-S ETo per cell and month for every weather file of the product, with the Ra
+    """H-S ETo per cell and month for every climate file of the product, with the Ra
     diagnostic tables. Returns the monthly table (Lon, Lat, Jan-<start> ...)."""
-    cells = scan_cells(product.weather_dir)
+    cells = scan_cells(product.climate_dir)
     require_hydrated(cells)
-    log(f"step H-S: {len(cells):,} cells in {product.weather_dir}")
+    log(f"step H-S: {len(cells):,} cells in {product.climate_dir}")
     tasks = make_tasks(cells, product.key, product.start_year, product.end_year, want_ra=True)
     results = list(run_cells(tasks, workers))
     table = monthly_table(results, product.start_year, product.end_year)
@@ -1673,10 +1665,10 @@ def read_hs_table(path: Path, product: Product) -> pd.DataFrame:
 # -- F1 (manual section 7; fit in step 7, applied in step 10) -------------------------------
 
 def f1_fit(table: pd.DataFrame, out_dir: Path) -> np.ndarray:
-    """F1 fit on the table's own H-S ETo over the calibration years (manual steps ii to iv):
-    step 7, on the Historical_Unsplit weather. Writes the F1 table and the H-S monthly average of
-    those years, F1's denominator; returns the factors before their rounding to 6 decimals,
-    which step 7 applies to the historical series."""
+    """Step 7: F1 fit on the table's own H-S ETo over the calibration years (manual steps ii
+    to iv). Writes the F1 table and the H-S monthly average of those years, F1's denominator;
+    returns the factors before their rounding to 6 decimals, which step 7 applies to the
+    historical series."""
     hs_average, hs_diagnostic = hs_monthly_average(table, F1_START_YEAR, F1_END_YEAR)
     cimis_dir = require(cimis_monthly_dir(), "run _3_refet_f1_factors.py --step 6 first")
     cimis_average = load_cimis_monthly_average(cimis_dir, table)
@@ -1854,7 +1846,7 @@ def product_b_pass(product: Product, f1_values_for, weights: dict[str, pd.DataFr
     polygon series and RefETo DSS. ``f1_values_for(cells_frame, out_dir)`` returns the F1
     array for the given cells and records its source in the step 10 folder."""
     memberships = cell_memberships(weights)
-    cells = member_cells(scan_cells(product.weather_dir), memberships)
+    cells = member_cells(scan_cells(product.climate_dir), memberships)
     require_hydrated(cells)
     out10 = product_step_dir(product, 10)
     out10.mkdir(parents=True, exist_ok=True)
@@ -2168,19 +2160,20 @@ def factor_maps(steps: list[int]) -> None:
     gpd, plt = _geo()
     boundaries = load_boundaries(gpd)
     f1_period = "2004-2018"
+    fit_label = CLIMATE_SETS["historical"]["label"]
     if 6 in steps:
         print("step 6 maps")
         cimis_maps(gpd, plt, boundaries, cimis_monthly_dir(), factor_step_dir(6) / "plots",
-                   "Historical_Unsplit grid")
+                   f"{fit_label} grid")
     if 7 in steps:
         print("step 7 maps")
         f1_hs_maps(gpd, plt, boundaries, factor_step_dir(7), factor_step_dir(7) / "plots", 7,
-                   "Historical_Unsplit grid", f1_period,
+                   f"{fit_label} grid", f1_period,
                    named(HS_AVG_F1_PERIOD_CSV, start=2004, end=2018), "2004-2018")
     if 8 in steps:
         print("step 8 maps")
         polygon_maps(gpd, plt, boundaries, factor_step_dir(8), factor_step_dir(8) / "plots", 8,
-                     "Historical_Unsplit", "2004-2018")
+                     fit_label, "2004-2018")
 
 
 def product_maps(product: Product, steps: list[int], chunks: list | None = None) -> None:
@@ -2200,9 +2193,9 @@ def product_maps(product: Product, steps: list[int], chunks: list | None = None)
         if hs_file is None:
             print("  Product B keeps no per cell H-S table; only the F1 maps are drawn")
         f1_hs_maps(gpd, plt, boundaries, product_step_dir(product, 10),
-                   product_step_dir(product, 10) / "plots", 10, f"{product.name} grid",
+                   product_step_dir(product, 10) / "plots", 10, f"{product.label} grid",
                    f"Applied to ETo {years}", hs_file, f"Averaged over {years}")
     if 11 in steps:
         print(f"step 11 maps ({product.name})")
         polygon_maps(gpd, plt, boundaries, product_step_dir(product, 11),
-                     product_step_dir(product, 11) / "plots", 11, product.name, f"{years} average")
+                     product_step_dir(product, 11) / "plots", 11, product.label, f"{years} average")
