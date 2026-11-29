@@ -27,10 +27,10 @@ The choice of reconstruction method for each variable depends on its correlation
 
 - {doc}`Methods </source/methods>` describes the WGEN algorithm, the input generation framework, and reconstruction techniques in detail.
 - {doc}`Input Generation </source/input-generation/overview>` documents each of the 15 variable categories with methodology specifics, validation results, and known limitations.
-- {doc}`Results / Product A </source/results_product_a>` reports the v1.0 input-level and CalSim-run validation of Product A against the CalSim baseline.
-- {doc}`Results / Product B </source/results_product_b>` reports the v1.0 distributional comparison and CalSim-run behavior of the 1,000-year stochastic ensemble.
-- {doc}`CalSim Runs </source/calsim-run/overview>` covers the run framework and stochastic-sequence diagnostics, including solver infeasibilities.
-- {doc}`Wrap-up </source/summary>` presents technical observations, cross-category dependencies, and recommendations for Phase II.
+- {doc}`Results / Historical validation </source/results_historical_validation>` compares the Historical_Unsplit inputs and CalSim 3 run with the CalSim 3 baseline, then Product A with Historical_Unsplit.
+- {doc}`Results / Product B </source/results_product_b>` compares the 1,000-year stochastic inputs and their CalSim 3 runs with the baseline.
+- {doc}`CalSim Runs </source/calsim-run/overview>` covers the run framework and two diagnoses: the Historical_Unsplit run against the baseline and the solver infeasibilities of the Product B runs.
+- {doc}`Wrap-up </source/summary>` collects the key results and findings, with the open items and recommendations.
 - {doc}`Changelog </source/changelog>` lists what each version changes.
 
 ## Development environment

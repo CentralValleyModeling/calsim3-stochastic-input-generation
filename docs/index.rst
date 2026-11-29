@@ -44,5 +44,6 @@ CalSim Synthetic Hydroclimate
    :caption: CalSim Runs
 
    source/calsim-run/overview
+   source/calsim-run/historical_unsplit_diagnosis
    source/calsim-run/sjr_infeasibility_report
 

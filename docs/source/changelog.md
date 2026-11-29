@@ -167,6 +167,8 @@ Each module compares a single set with a reference over WY1922-2018, flows in TA
   Fix 11 floors the Lyons water available at zero (chunk n10, June 2006).
 - The diagnostics of {doc}`calsim-run/sjr_infeasibility_report` read the v1.0 Product B data from
   a 1.9 MB extract that `build_v10_extract.py` writes from `GENERATED_v1.0`.
+- {doc}`calsim-run/historical_unsplit_diagnosis` traces the Historical_Unsplit run's differences
+  from the baseline to their inputs with four swap runs.
 
 ## v1.0 (2026-07-23)
 

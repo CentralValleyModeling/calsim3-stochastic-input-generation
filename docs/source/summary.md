@@ -1,86 +1,110 @@
 # Wrap-up
 
-This page summarizes v1.0 ({doc}`changelog`).
+This page collects the v1.1 results, the findings behind them and the items still open
+({doc}`changelog`). The numbers come from
+{doc}`Results / Historical validation </source/results_historical_validation>`,
+{doc}`Results / Product B </source/results_product_b>` and the
+{doc}`Historical_Unsplit diagnosis </source/calsim-run/historical_unsplit_diagnosis>`.
 
 ## Key results
 
-Phase I delivered both products and validated them against the CalSim 3 baseline (DCR 2023).
+### Historical_Unsplit
 
-### Product A (validation)
+Over WY1922-2018 the 1,240 time-varying generated SVs reach a median monthly R2 of 0.966 against
+the CalSim 3 baseline (DCR 2023), 0.971 over WY1922-1971 and 0.969 over WY1972-2018. Over
+WY1972-2018, the primary comparison, the CalSim 3 run on these inputs carries 1.9% less Delta
+inflow than the baseline and delivers 4.9% less SWP water, while CVP deliveries rise 0.6%.
+Vernalis flow runs 15.1% low and San Luis CVP storage at the end of September 35.5% low. Over
+WY1922-1971 Delta inflow falls 7.2% short.
 
-The historical-parallel sequence confirms the generation pipeline. At the input level, the
-actively generated, time-varying variables achieve a median $R^2$ of 0.98 and mean $R^2$ of 0.90
-against historical CalSim values, with 71% exceeding $R^2 \geq 0.90$. Driven through a full
-CalSim 3 run, Product A reproduces annual-average deliveries, Delta flows, and reservoir storage
-within roughly 0--6% of the historical baseline over WY 1972--2018. The residual differences are
-systematic rather than random: a wet rim-inflow signal and an ET bias from quantile
-mapping in CalSimHydro. Full detail in {doc}`Results / Product A </source/results_product_a>`.
+### Product A
 
-### Product B (planning ensemble)
+Against Historical_Unsplit, Product A's temperature SVs run 1.6 F warmer over WY1922-1971 and
+0.5 F warmer over WY1972-2018. Its detrending raises the rim inflows by up to 2.6% before 1972. In
+the CalSim 3 run, Delta outflow rises 4.7% over WY1922-1971, and exports and deliveries move by
+less than 2% in every period.
 
-The 1,000-year, ten-trace ensemble is the primary deliverable. Its central tendency runs wetter than
-the baseline, driven by the same rim-inflow hydrology bias seen in Product A (ensemble median +7%),
-while its spread still brackets and extends the historical record. Trace means run wetter (Delta
-outflow +6 to +35% across traces), yet individual traces reach single-year minima below the
-historical worst year for deliveries, exports, and carryover storage. Running the ensemble through
-CalSim 3 also surfaced operational edge cases. Eight of ten traces required targeted WRESL fixes to
-complete the San Joaquin restoration cycle under out-of-range flow extremes. Full detail in
-{doc}`Results / Product B </source/results_product_b>` and the
-{doc}`infeasibility report </source/calsim-run/sjr_infeasibility_report>`.
+### Product B
+
+Averaged over the ten chunks, the rim inflows run 5.9% above the baseline. In the CalSim 3 runs
+the mean of the chunk means of Delta inflow is 8.6% above the baseline's WY1922-2021 mean and 1.3%
+above its mean over WY1949-2018, the complete water years of the 1948-2018 climate record that WGEN
+resamples. Against WY1949-2018, deliveries and exports
+fall within 2%, and every chunk holds San Luis CVP storage 32-46% below the baseline. The driest
+chunk years fall below the baseline's driest year in every delivery and export metric. With Fixes
+1, 2 and 11 in the CalSim 3 study, all ten chunks run to September 2021
+({doc}`infeasibility report </source/calsim-run/sjr_infeasibility_report>`).
 
 ## Key findings
 
-### VIC model bias
+### Rim inflows before 1972
 
-VIC-modeled flows show an approximately 25 to 30% positive bias relative to CalSim 3 historical inputs, so quantile mapping correction is applied to all VIC-derived inputs. Without it, direct use of VIC outputs would systematically overestimate water availability throughout the system.
+SAC-SMA's rim inflows carry no bias correction. The Bend Bridge anchor is 14.7% below the baseline
+over WY1922-1971 and 1.6% below over WY1972-2018.
 
-Quantile mapping corrects the distributional bias and brings the mapped values into closer alignment with CalSim 3 historical targets over the validation period. The size of the required correction reflects the framework's dependence on upstream VIC calibration.
+The swap runs place most of the pre-1972 Delta inflow loss with the inputs other than CalSimHydro,
+among which the rim inflows dominate. In WY1922-1949 the Shasta basin is drier: its
+Historical_Unsplit precipitation SV is 15.7% below the baseline. In WY1950-1971 the shortfall sits
+in the Oroville unimpaired flow and the Millerton inflow. San Joaquin precipitation is 3.5% low
+there while its unimpaired flow is 13.3% low, so the rim-inflow model's response carries that part.
 
-### WGEN wet bias
+### CalSimHydro demand and San Luis CVP storage
 
-The exclusion of pre-1948 data from the WGEN sampling pool creates a slight wet bias in the 100-year stochastic sequences. Atmospheric circulation data from NCEP/NCAR Reanalysis 1 is only available from 1948 onward, so the WGEN cannot sample the Dust Bowl era (1930s). As a result, the stochastic sequences likely underrepresent the frequency and length of extreme dry periods. The 1948-2018 sampling period sits near the center of the stochastic distribution; including pre-1948 data would shift that center toward the full 1921-2018 record.
+In every period CalSimHydro applied water runs about 5% above the baseline and deep percolation
+12-13% above. Over WY1922-2018, reruns with CalSim 3's `CS3_ET.dss` bring both within 3% of the
+baseline and CalSimHydroEE deep percolation to 21.0 TAF/yr, against the baseline's 20.1
+({doc}`CalSimHydro </source/input-generation/mod-hydrology-calsimhydro>`,
+{doc}`CalSimHydroEE </source/input-generation/mod-hydrology-calsimhydro-ee>`).
+In the CVP south-of-Delta ag and exchange contractor units the applied-water demand
+falls 246 TAF from February to June and rises 256 TAF from July to September. San Luis CVP supplies
+the summer increase and ends September lower. Setting those units' records back to the baseline
+removes 65 of the 72 TAF that the CalSimHydro records take from San Luis CVP storage over
+WY1972-2018, when the run's whole drop is 81 TAF (35.5%). The Product B chunks hold San Luis
+CVP storage 36% below the baseline over WY1922-2021, against 25.8% for Historical_Unsplit and 29.0%
+for Product A over WY1922-2018.
 
-The bias is not spatially uniform. The WGEN runs wet in the Sacramento Valley and dry in Southern California, because the 1920-1950 period was exceptionally dry in the Sacramento basin relative to post-1948 conditions. The wet bias is visible throughout the Product B ensemble, where 100-year mean precipitation runs 0-7% above baseline and propagates to wetter system-level deliveries, Delta flows, and storage.
+### The years behind Product B
 
-::::{tab-set}
-:::{tab-item} Inflow (1915-2018)
-![Oroville Inflow Comparison](figures/s2-methods_oroville-inflow-comparison.png)
-*Oroville unimpaired inflow (VIC modeled, CS3_8RI_OROVI) rolling mean flows and 100-year mean annual distribution. CalSim 3 historical (black) and WGEN historical Product A (red) are compared against 10 synthetic Product B 1,000-year traces (gray) at 2-year, 10-year, and 30-year averaging windows. The 100-year box plot (lower right) shows the CalSim 3 mean (~4,350 TAF/yr, black dot) and WGEN historical mean (~4,800 TAF/yr, red dot) both fall below any of the n=10 100-year synthetic ensemble means.*
-:::
-:::{tab-item} Inflow (1948-2018)
-![Oroville Streamflow 1948-2018](figures/s2-methods_oroville-streamflow-1948-2018.png)
-*Mean annual Oroville unimpaired flow for 14 synthetic 70-year segments (gray box, IQR ~4,950--5,330 TAF/yr) compared to the WGEN historical 1948--2018 mean (~5,070 TAF/yr, red dot). When evaluated over the 70-year (1948-2018) historical period, the historical mean falls within the inner quartile of the synthetic distribution, showing that the WGEN does not have a wet bias relative to the historical data it was sampled from.*
-:::
-:::{tab-item} Precipitation
-![Oroville Precipitation Comparison](figures/s2-methods_oroville-precip-comparison.png)
-*Kernel density estimates of rolling mean annual precipitation over the Oroville watershed grids at 1-, 2-, 5-, and 10-year averaging windows. WGEN historical Product A (1915-2018) (red curve) is compared against all synthetic stochastic window traces (gray shading). The synthetic mean (gray dashed line) exceeds the historical mean (red dashed line) at all window lengths. The historical distribution is shifted drier and narrower, consistent with the post-1948 WGEN wet bias relative to the fuller 1915-2018 record.*
-:::
-::::
+WGEN resamples the climate of calendar years 1948-2018, the years with atmospheric circulation
+data, so its draws reach from WY1948 to WY2019 and WY1949-2018 are the complete water years among
+them. The baseline's mean Delta inflow over WY1949-2018 is 7.3% above its WY1922-2021 mean. Product B's chunk
+means of Delta inflow run 8.6% above the baseline over WY1922-2021 and 1.3% above it over
+WY1949-2018, with four of the ten chunks above the WY1949-2018 mean and six below.
 
-### ET bias
+### Trinity precipitation
 
-ET bias is mainly propagated through CalSimHydro. VIC flux outputs (EVAP, PET_H2OSURF, PET_SHORT) are first quantile-mapped to CalSim historical ET targets, then the mapped ET is used as input to CalSimHydro alongside WGEN precipitation. The resulting bias reflects both the VIC model's ET estimation under synthetic climate and the quantile mapping transformation. Because quantile mapping corrects the distribution but not the rank ordering, shifts in the VIC ET distribution propagate through the mapping in ways that differ from a simple temperature-driven bias.
+The baseline's Trinity precipitation SV is about 40% below PRISM (issue #78). Historical_Unsplit's
+Trinity unimpaired flow runs 40.6% above the baseline over WY1922-1971 and 5.2% above over
+WY1972-2018.
 
-The net effect on CalSimHydro water budgets is substantial. Lower rangeland ET under quantile-mapped inputs leaves more water available for percolation, driving a +8.8% increase in deep percolation across all Water Budget Areas (~380 TAF/yr). Applied water increases +2% as irrigation compensates for higher potential ET. The ET change proved more influential than the WGEN precipitation change in driving CalSimHydro output differences.
+## Open items and recommendations
 
-
-## Recommendations
-
-Phase I findings point to the following recommendations for Phase II refinement and production runs.
-
-### Update ET methodology
-
-The current VIC-based ET quantile mapping approach should continue for Phase I completion. The Hargreaves-Samani calibrated CIMIS grass-reference ET methodology should be incorporated as a Phase II enhancement.
-
-### Address Hydrology
-
-The VIC positive bias of approximately 25 to 30% in rim inflows is partially corrected through quantile mapping but reflects the framework's dependence on hydrology model calibration. Alternative hydrologic models (e.g., SAC-SMA, BCM) should be evaluated against VIC performance, and new approaches for improved calibration of the rim watershed sub-catchments should be explored.
-
-### Address WGEN bias
-
-The WGEN wet bias from post-1948 sampling excludes Dust Bowl-era (1930s) conditions from the stochastic ensemble, so drought vulnerability analysis may underestimate the frequency of the most extreme droughts. Paleo conditioning and/or extensions to the WGEN weather regime input data should be explored.  
-### DCR 2027 transition
-
-DCR 2027 retires several closure terms, which simplifies processing and eliminates the need to maintain the weighted-average methodology for variables that no longer exist in the model. DCR 2027 may also incorporate updated reservoir sedimentation data, and revised operational rules. Each of these could affect stochastic input generation requirements.
-
-When transitioning to DCR 2027, module versions must be aligned carefully. CalSimHydro, External Elements (EE), Small Watersheds, Delta Channel Depletion (DCD), and the Delta Salinity Model (DSM) all need to be compatible with the DCR 2027 baseline. The integration testing phase of DCR 2027 deployment will need to verify that stochastic inputs work correctly with all updated modules.
+- The SAC-SMA response in the Oroville and San Joaquin basins from WY1950 to WY1985 and the
+  year-type method of I_JBP006 remain open for the pre-1972 Delta inflow and for the Vernalis and
+  Mendota Pool flows ({doc}`Historical_Unsplit diagnosis </source/calsim-run/historical_unsplit_diagnosis>`).
+- Historical_Unsplit's tenfold precipitation values are corrected only within SAC-SMA's 4,410
+  cells. Elsewhere `utils/wgen.py` has no table yet and warns about each summer spike it finds.
+- SH_UHH averages the climate over `CS3_I_SHSTA_GridInfo.txt`, which counts 1,084 sq mi outside the
+  Shasta drainage, most of it the endorheic Goose Lake basin. Pointing it at
+  `CS3_I_SHSTA_no_gooselake_GridInfo.txt` needs a rerun of `_2_uhh_basin_averages.py` for all three
+  sets and new compiles.
+- The reservoir database gives ALDER the coordinates of Caples Lake, so its evaporation in every set
+  runs 33% below the baseline; the cell near Alder Creek gives 3.4% below. The fix needs a rerun of
+  `_2_run_reservoir_evap.py` for all three sets and new compiles
+  ({doc}`Reservoir evaporation </source/input-generation/mod-reservoir-evaporation>`).
+- `_4_pge_wy_allocation.py` applies the PGE_WY_ALLOCATION_SV thresholds to FOLSM_INFLOW, though they
+  were fitted on UNIMP_FOLS, the index they belong to: on the CalSim 3 inputs they give $R^2$ 0.75
+  from FOLSM_INFLOW and 0.90 from UNIMP_FOLS. The fix needs a rerun for all three sets and new compiles
+  ({doc}`Upper watershed </source/input-generation/mod-other-upper-watershed>`).
+- The CUP+ ET of v1.1 departs from CalSim 3's `CS3_ET.dss`. On Historical_Unsplit its crop ET runs
+  32% higher from May to September and its native-vegetation ET 26% lower from October to April.
+  DWR's 2025 PyCUP historical run gives the same native-vegetation ET as v1.1, and the PyCUP
+  README cites an ET bug study of the Excel CUP+. Which
+  ET CalSim 3 should read remains open
+  ({doc}`CalSimHydro </source/input-generation/mod-hydrology-calsimhydro>`).
+- The WGEN pool holds no climate data before 1948, so Product B cannot resample the droughts of the
+  1920s and 1930s. Paleo conditioning or a longer weather-regime record would add them.
+- DCR 2027 retires several closure terms and may update reservoir sedimentation and operating
+  rules. The modules that run external models (CalSimHydro, CalSimHydroEE, Small Watersheds,
+  Delta Channel Depletion and the Delta Salinity Model) must match its baseline, and its
+  integration tests should run the stochastic inputs.
