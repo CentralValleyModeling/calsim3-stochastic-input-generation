@@ -15,12 +15,14 @@
 >
 > **All commands run from the repo root.**
 >
-> **Product A and Product B are always run separately.** Every script that
-> emits Product A or Product B data takes a required `--product A|B` flag
-> (a few have an additional `validation` / `calibrate` / `diagnostics`
-> choice for non-product artifacts). There is no implicit default and no
-> mode that runs both in one go. To switch to the Product A pipeline,
-> re-invoke each command with `--product A`.
+> **One climate set per call.** The module scripts take a required
+> `--product historical|A|B`, a key of `utils.paths.CLIMATE_SETS`
+> (`historical` is Historical_Unsplit), with no default; the Product B-only
+> scripts (`*_postprocess_product_b.py`, `_2_generate_product_b.py`,
+> `product_b_compilation.py`) take none. No script runs two sets in one
+> call. A few scripts also have a `validation`,
+> `--calibrate` or `--diagnostics` mode for non-product artifacts.
+> Historical_Unsplit and Product A follow `Product_A_Validation_Manifest.md`.
 >
 > **Tier structure mirrors `docs/source/input-generation/overview.md`:**
 > Tier 1 Forcing -> Tier 2 Core Hydrology -> Tier 3 Water Year Types ->
@@ -117,7 +119,8 @@ Tier 5  FINAL COMPILATION (postprocessing)
            baseline SV values for months <= Oct 1921 so the first simulation
            timestep is feasible; preserves the Nov 1921 - Sep 2021 stochastic
            sequence. Use the _fixed file as the n10 input to CalSim. Re-run
-           whenever ProductB_SV_n10.dss is recompiled. n10 is the only chunk
+           whenever ProductB_SV_n10.dss is recompiled (the compile deletes
+           the stale _fixed file). n10 is the only chunk
            with an SV-side fix; the others are addressed via WRESL model code.)
 
         Optional CLI flags:
@@ -191,67 +194,67 @@ chunk CSVs under `_product_b_final/`.
 ### CalSimHydro (746 vars)
 
 1. `python mod_hydrology/calsimhydro/_1_compile_precip.py --product B`
-   - **Inputs:** WGEN met files; WBA grid info
-   - **Outputs:** daily WBA precip CSVs per chunk
+   - Inputs: WGEN met files; WBA grid info
+   - Outputs: daily WBA precip CSVs per chunk
 2. `python mod_forcing/climate/_4_refet_product_et.py --product B`, after
    `python mod_forcing/climate/_3_refet_f1_factors.py --step all` (once, on Historical_Unsplit)
-   - **Inputs:** WGEN Product B weather; the F1 table of `_3_refet_f1_factors.py`; step 13
+   - Inputs: WGEN Product B climate; the F1 table of `_3_refet_f1_factors.py`; step 13
      reads the per-chunk precipitation of step 1
-   - **Outputs:** `_2_compile_et/Product_B/CS3_RefETo_n01.dss` ... `_n10.dss` (step 11) and
+   - Outputs: `_2_compile_et/Product_B/CS3_RefETo_n01.dss` ... `_n10.dss` (step 11) and
      `CS3_ET_n01.dss` ... `_n10.dss` (step 14, with the bare soil and urban climatologies of
      the existing input), each Jan 1920 - Dec 2021
 3. `python mod_hydrology/calsimhydro/_2b_compile_pan_evap.py --product B`
-   - **Inputs:** WGEN temperature of Historical_Unsplit (the QM fit) and Product B
-   - **Outputs:** `_2_compile_et/Product_B/CS3_PanEvap_n01.dss` ... `_n10.dss`
-4. **[EXTERNAL] CalSimHydro model run (10 chunks)** -- manual; consumes
+   - Inputs: WGEN temperature of Historical_Unsplit (the QM fit) and Product B
+   - Outputs: `_2_compile_et/Product_B/CS3_PanEvap_n01.dss` ... `_n10.dss`
+4. [EXTERNAL] CalSimHydro model run (10 chunks) -- manual; consumes
    the precip, ET and pan evaporation above.
-   - **Outputs:** `CalSimHydro_Runs/CalSimHydro_Product_B/
+   - Outputs: `CalSimHydro_Runs/CalSimHydro_Product_B/
      CS3L2015V0Hydro_SV_n{01..10}.DSS`, `RiceOutput_n{01..10}.DSS`,
      `CalSimHydro_Rebalance_Runs/Rebalance_Product_B/
      HydroRebalanceSJRdemands_n{01..10}.DSS`
 5. `python mod_hydrology/calsimhydro/_4_postprocess_product_b.py`
    - Optional: `--sources cshydro rebalance rice`, `--chunks 1 2 3`,
      `--compare-a`, `--plot`
-   - **Inputs:** external CalSimHydro Product B scenario DSS; master
+   - Inputs: external CalSimHydro Product B scenario DSS; master
      inventory
-   - **Outputs:** per-chunk + summary CSVs +
+   - Outputs: per-chunk + summary CSVs +
      `output/_4_postprocess_product_b/_product_b_final/*.csv`
 
 ### CalSimHydroEE (17 vars)
 
 1. `python mod_hydrology/calsimhydro_ee/_1_compile_precip_EE.py --product B`
-   - **Inputs:** WGEN met files; East-Side grid info
-   - **Outputs:** daily East-Side precip CSVs per chunk
-2. **[EXTERNAL] CalSimHydroEE model run (10 chunks)**
-   - **Outputs:** `CalSimHydroEE_Runs/CalSimHydroEE_Product_B/
+   - Inputs: WGEN met files; East-Side grid info
+   - Outputs: daily East-Side precip CSVs per chunk
+2. [EXTERNAL] CalSimHydroEE model run (10 chunks)
+   - Outputs: `CalSimHydroEE_Runs/CalSimHydroEE_Product_B/
      CalSimHydroEE_DP_EA_n{01..10}.DSS`
 3. `python mod_hydrology/calsimhydro_ee/_3_postprocess_product_b.py`
    - Optional: `--chunks 1 2 3`, `--compare-a`, `--plot`
-   - **Inputs:** external CSHydroEE DSS; master inventory
-   - **Outputs:** `_cshydroEE_productB_n{01..10}.csv`
+   - Inputs: external CSHydroEE DSS; master inventory
+   - Outputs: `_cshydroEE_productB_n{01..10}.csv`
      (+ merged/summary/boxplots) and `_product_b_final/*.csv`
 
 ### Rim Inflow (228 vars)
 
 1. `python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product B`
-   - **Inputs:** the arc flows of inflows/_2 (only from a run at the pin);
+   - Inputs: the arc flows of inflows/_2 (only from a run at the pin);
      `CalSim3_inflow_mapping.csv`; CS3 baseline DSS (pass-through QM fits)
-   - **Outputs:** per-chunk rim inflows
+   - Outputs: per-chunk rim inflows
      `output/_1_build_rim_inflow/Product_B/1/<PartB>_qmo_n{01..10}.csv`
      (consumed by several Tier 4 modules + the final compiler)
 
 ### Small Watersheds (210 vars)
 
 1. `python mod_hydrology/small_watersheds/_1_compile_precip_sws.py --product B`
-   - **Inputs:** WGEN met files; SWS station list
-   - **Outputs:** monthly SWS precip per chunk (in/mo)
-2. **[EXTERNAL] Small Watersheds model run (10 chunks)**
-   - **Outputs:** `SmallWatersheds_Runs/SmallWatershed_Product_B/
+   - Inputs: WGEN met files; SWS station list
+   - Outputs: monthly SWS precip per chunk (in/mo)
+2. [EXTERNAL] Small Watersheds model run (10 chunks)
+   - Outputs: `SmallWatersheds_Runs/SmallWatershed_Product_B/
      CVSWShed_FlowContribution3pcntWBA24_2013Init_2021_n{01..10}.DSS`
 3. `python mod_hydrology/small_watersheds/_3_postprocess_product_b.py`
    - Optional: `--chunks 1 2 3`, `--compare-a`, `--plot`
-   - **Inputs:** external SWS DSS; master inventory
-   - **Outputs:** `_product_b_final/*.csv`
+   - Inputs: external SWS DSS; master inventory
+   - Outputs: `_product_b_final/*.csv`
 
 ---
 
@@ -268,90 +271,94 @@ chunk CSVs under `_product_b_final/`.
 ### Delta Channel Depletion (28 vars)
 
 1. `python mod_hydrology/delta_channel_depletion/_1_compile_precip_DETAW.py --product B`
-   - **Inputs:** WGEN met files; DCD station list
-   - **Outputs:** daily DCD-station precip per chunk
+   - Inputs: WGEN met files; DCD station list
+   - Outputs: daily DCD-station precip per chunk
 2. `python mod_hydrology/delta_channel_depletion/_1b_prepare_dcd_run.py --product B --chunk N --run-dir <run>`, per chunk
-   - **Inputs:** the chunk's DCD-station weather; water_year_types `_SacWYT_nKK.csv` (Tier 3);
+   - Inputs: the chunk's DCD-station climate data; water_year_types `_SacWYT_nKK.csv` (Tier 3);
      a copy of `DCD_Calsim3_PlanningStudy_1921-2018` with rows 2019-2021 at 0.40 added to
      `DCD/NODCU/GW_RATES_CALSIM3.TXT`
-   - **Outputs:** the run's weather, Landuse and WYTYPES, WY1922-2021
-3. **[EXTERNAL] DETAW/DCD model run (10 chunks)**: `python DCD.py` in `<run>/DCD`
+   - Outputs: the run's climate data, Landuse and WYTYPES, WY1922-2021
+   - Empties `DETAW/Output` and `DCD/Output/CALSIM3`, so DCD.py cannot reuse an earlier run's output
+3. [EXTERNAL] DETAW/DCD model run (10 chunks): `python DCD.py` in `<run>/DCD`
 4. `python mod_hydrology/delta_channel_depletion/_1c_build_cs3sv_dss.py --run-dir <run>`, per chunk
-   - **Outputs:** `<run>/DCD/Output/CALSIM3/CS3sv_DCD_PRISM_Dtrnd.dss` (DSS 6)
+   - Outputs: `<run>/DCD/Output/CALSIM3/CS3sv_DCD_PRISM_Dtrnd.dss` (DSS 6)
+   - Stops unless DETAW's precipitation output matches the run's climate data and calendar, and the
+     node and island records end at the calendar's last month
 5. `python mod_hydrology/delta_channel_depletion/_3_postprocess_product_b.py`
    - Optional: `--chunks 1 2 3`, `--compare-a`, `--plot`
-   - **Inputs:** `DeltaChannelDepletion_Runs/DCD_Calsim3_PlanningStudy_Product_B/
+   - Inputs: `DeltaChannelDepletion_Runs/DCD_Product_B/
      CS3sv_DCD_PRISM_Dtrnd_n{01..10}.DSS`; master inventory (CFS->TAF)
-   - **Outputs:** `_dcd_productB_n{01..10}.csv` and
+   - Outputs: `_dcd_productB_n{01..10}.csv` and
      `_product_b_final/*.csv`
 
 ### Reservoir Evaporation (95 vars)
 
 1. `python mod_reservoir/evaporation/_0_extract_reservoir_database.py --extract` *(setup; run once when the parameter spreadsheet changes)*
-   - **Inputs:** reservoir-parameter Excel workbook
-   - **Outputs:** `reference/reservoir_parameters.json` (95 reservoirs)
+   - Inputs: reservoir-parameter Excel workbook
+   - Outputs: `reference/reservoir_parameters.json` (95 reservoirs)
 2. `python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product B`
-   - **Inputs:** climate temps (climate/_2 Product B); `reservoir_parameters.json`
-   - **Outputs:** per-reservoir monthly evap CSVs per chunk +
+   - Inputs: WGEN Product B Tmax and Tmin at the cell nearest each reservoir (`utils.wgen`);
+     `reservoir_parameters.json`
+   - Outputs: per-reservoir monthly evap CSVs per chunk +
      `_product_b_final/*.csv`
 
 ### Reservoir Storage Curves (7 vars)
 
 1. `python mod_reservoir/storage_curves/_1_wyt_index_curves.py --product B`
-   - **Inputs:** WYT indices (water_year_types/_1 Product B);
+   - Inputs: WYT indices (water_year_types/_1 Product B);
      `reference/reservoir_schedule_monthly.csv`, `reference/reservoir_schedule_wyt.csv`
-   - **Outputs:** `_product_b_final/` S_FOLSMLEVEL2, S_PEDROLEVEL4,
+   - Outputs: `_product_b_final/` S_FOLSMLEVEL2, S_PEDROLEVEL4,
      S_SHSTALEVEL2, S_TRNTYLEVEL2 and S_TRNTYLEVEL3 per chunk
 2. `python mod_reservoir/storage_curves/_2_qmap.py --product B`
-   - **Inputs:** CS3 baseline DSS; rim inflows (rim_inflow/_1 --product B); `reference/qmap_pairs.csv`
-   - **Outputs:** intermediate detail CSVs in `_2_qmap/product_b/` +
+   - Inputs: CS3 baseline DSS; rim inflows (rim_inflow/_1 --product B); `reference/qmap_pairs.csv`
+   - Outputs: intermediate detail CSVs in `_2_qmap/product_b/` +
      `_product_b_final/*.csv` per chunk
 3. `python mod_reservoir/storage_curves/_3_oroville_daily_precip.py --product B`
-   - **Inputs:** WGEN Product B met files; `CS3_8RI_OROVI_GridInfo.txt`
+   - Inputs: WGEN Product B met files; `CS3_8RI_OROVI_GridInfo.txt`
      (mod_forcing/climate/reference/GridInfo)
-   - **Outputs:** `_3_oroville_daily_precip/oroville_daily_precip_productB_n01.csv` ... n10
+   - Outputs: `_3_oroville_daily_precip/oroville_daily_precip_productB_n01.csv` ... n10
 4. `python mod_reservoir/storage_curves/_4_oroville_level5.py --product B`
-   - **Inputs:** Oroville daily precipitation (storage_curves/_3 Product B)
-   - **Outputs:** `_product_b_final/S_OROVLLEVEL5_productB_n01.csv` ... n10
+   - Inputs: Oroville daily precipitation (storage_curves/_3 Product B)
+   - Outputs: `_product_b_final/S_OROVLLEVEL5_productB_n01.csv` ... n10
 
 ### Tulare Groundwater Terms (14 vars)
 
 1. `python mod_hydrology/tulare_gw_terms/_1_wyt_monthlyavg.py --product B`
-   - **Inputs:** WYT indices (water_year_types/_1 Product B)
-   - **Outputs:** `_1_wyt_monthlyavg/_product_b_final/*.csv` per chunk
+   - Inputs: WYT indices (water_year_types/_1 Product B)
+   - Outputs: `_1_wyt_monthlyavg/_product_b_final/*.csv` per chunk
 
 ### Instream Flows (3 vars)
 
 1. `python mod_other/instream_flows/_1_min_flow_feather.py --product B`
 2. `python mod_other/instream_flows/_2_sjr_rest_req.py --product B`
-- **Inputs:** rim inflows (rim_inflow/_1 --product B)
-- **Outputs:** `_product_b_final/*.csv` (MINFLOWFEATHER;
+- Inputs: rim inflows (rim_inflow/_1 --product B)
+- Outputs: `_product_b_final/*.csv` (MINFLOWFEATHER;
   REST_REQ_NP/REST_REQ_P) per chunk
 - *Optional diagnostic:* both scripts also accept `--product validation`
   for a 3-way historical-comparison artifact (not a Product A or B
   output).
 
-### Upper Watershed Modules (12 vars)
+### Upper Watershed Modules (13 vars)
 
 1. `python mod_other/upper_watershed/_0_load_sv.py` *(setup; run once when upstream SV inventories change)*
-   - **Inputs:** upper-watershed `*_SV.dss`; master inventory xlsx
-   - **Outputs:** `output/_0_load_sv/all_dss_paths*.csv`, `matched_dss_to_inventory.csv`
+   - Inputs: upper-watershed `*_SV.dss`; master inventory xlsx
+   - Outputs: `output/_0_load_sv/all_dss_paths*.csv`, `matched_dss_to_inventory.csv`
 2. `python mod_other/upper_watershed/_1_wyt_monthlyavg.py --product B`
 3. `python mod_other/upper_watershed/_2_qmap.py --product B`
 4. `python mod_other/upper_watershed/_3_hybrid.py --product B`
 5. `python mod_other/upper_watershed/_4_pge_wy_allocation.py --product B`
 6. `python mod_other/upper_watershed/_5_dnp_evaporation.py --calibrate` *(setup; run once to derive the hypsographic polynomial)*
 7. `python mod_other/upper_watershed/_5_dnp_evaporation.py --product B`
-- **Inputs:** upper_watershed/_0 SV reference; WYT indices Product B;
+- Inputs: upper_watershed/_0 SV reference; WYT indices Product B;
   rim_inflow/_1 --product B rim CSV; `reference/qmap_pairs.csv`
-- **Outputs:** `_product_b_final/*.csv` per chunk
+- Outputs: `_product_b_final/*.csv` per chunk
 
 ### Closure Terms (13 vars)
 
 1. `python mod_other/closure_terms/_1_ct_calculation.py --product B`
-   - **Inputs:** CalSim baseline DSS (Part C = CLOSURE-TERM);
+   - Inputs: CalSim baseline DSS (Part C = CLOSURE-TERM);
      `BASE/WGEN/resampled.dates_Product_B_1000yr.csv`
-   - **Outputs:** `_product_b_final/<TERM>_productB_n{01..10}.csv`
+   - Outputs: `_product_b_final/<TERM>_productB_n{01..10}.csv`
      (13 closure terms x 10 chunks)
 - *Optional diagnostic:* `--diagnostics` runs the WGEN methodology
   analysis (weighted-mean vs 4-yr-block-stitched correlations, coverage
@@ -361,23 +368,23 @@ chunk CSVs under `_product_b_final/`.
 ### Day Volume Fractions (31 vars; Product B only)
 
 1. `python mod_other/day_volume_fractions/_2_generate_product_b.py`
-   - **Inputs:** CalSim baseline DSS (VOL-FRACTION); reference inflows;
+   - Inputs: CalSim baseline DSS (VOL-FRACTION); reference inflows;
      rim_inflow/_1 --product B chunks
-   - **Outputs:** `_product_b_final/vol_fraction_productB_n{01..10}.csv`
+   - Outputs: `_product_b_final/vol_fraction_productB_n{01..10}.csv`
      + WY-match diagnostics under `_2_generate_product_b/wy_matches_*.csv`
 
-### Other Variables (Miscellaneous) (6 vars)
+### Other Variables (Miscellaneous) (8 vars: 7 in the Other category, and I_JBP006 in Rim Inflow)
 
 1. `python mod_other/miscellaneous/_0_extract_others.py` *(setup; run once when the CalSim baseline changes)*
-   - **Inputs:** CalSim baseline `__calsim_sv_default__.dss`
-   - **Outputs:** baseline "Other" monthly series (module reference)
+   - Inputs: CalSim baseline `__calsim_sv_default__.dss`
+   - Outputs: baseline "Other" monthly series (module reference)
 2. `python mod_other/miscellaneous/_1_wyt_monthlyavg.py --product B`
 3. `python mod_other/miscellaneous/_2_DeltaAccretionForNDOI.py --product B`
 4. `python mod_other/miscellaneous/_3_hybrid.py --product B`
 5. `python mod_other/miscellaneous/_4_qmap.py --product B`
-- **Inputs:** miscellaneous/_0 baseline; WYT indices Product B;
+- Inputs: miscellaneous/_0 baseline; WYT indices Product B;
   rim_inflow/_1 --product B rim CSV; `reference/qmap_pairs.csv`
-- **Outputs:** `_product_b_final/*.csv` per chunk
+- Outputs: `_product_b_final/*.csv` per chunk
 
 ### Salinity
 
@@ -392,7 +399,7 @@ patterns auto-filled by the final compiler from the CalSim baseline
 | Script | Command | Inputs | Outputs |
 |---|---|---|---|
 | sv_compile (final) | `python postprocessing/sv_compile/product_b_compilation.py` (`--chunks N`; `--skip-comparison`; `--skip-dss`; `--summary-figures`) | every module's `_product_b_final/*.csv`; CS3 baseline DSS; master inventory | `ProductB_SV_n{01..10}.dss` (10 chunks; canonical window Oct 1921 - Sep 2021 / WY 1922-2021; first 9 months of each chunk skipped for water-year alignment); inventory cross-reference CSVs; `product_b_vs_calsim_base_comparison.csv` + per-category `figures/` |
-| n10 cold-start fix | `python postprocessing/calsim_runs/infeasibilities/n10.py` | compiled `ProductB_SV_n10.dss`; CalSim baseline DSS | `ProductB_SV_n10_fixed.dss` -- baseline SV values restored for months <= Oct 1921, curing the n10 first-timestep LP infeasibility caused by an extreme cold-start stochastic draw (Cosumnes/Sacramento inflows 10-60x baseline at Oct 1921); Nov 1921 - Sep 2021 stochastic sequence preserved. **Required:** use `_n10_fixed.dss` (not the raw `_n10.dss`) as the n10 input to CalSim, and re-run this script whenever n10 is recompiled. Only n10 needs an SV-side fix; other chunks are handled by WRESL model-code changes. |
+| n10 cold-start fix | `python postprocessing/calsim_runs/infeasibilities/n10.py` | compiled `ProductB_SV_n10.dss`; CalSim baseline DSS | `ProductB_SV_n10_fixed.dss` -- baseline SV values restored for months <= Oct 1921, curing the n10 first-timestep LP infeasibility caused by an extreme cold-start stochastic draw (in October 1921 the n10 rim inflows are 4 to 44 times the baseline's: I_CSM035 44x, UNIMP_SRBB 4.0x, Oroville 10.6x, Yuba 17.7x, Folsom 22.8x); Nov 1921 - Sep 2021 stochastic sequence preserved. **Required:** use `_n10_fixed.dss` (not the raw `_n10.dss`) as the n10 input to CalSim, and re-run this script whenever n10 is recompiled. Only n10 needs an SV-side fix; other chunks are handled by WRESL model-code changes. |
 | (optional) calsim_runs | `python postprocessing/calsim_runs/_productB_pickle_builder.py`; `python postprocessing/calsim_runs/_productB_postproc.py` | external CalSim 3.0 run results consuming `ProductB_SV_n{01..10}.dss` | Product B run pickle cache (per-chunk values / diffs / units pkls) |
 
 The final compiler auto-fills inventory "Constant/Rept" SVs from the

@@ -1,8 +1,8 @@
 """
 Chunks n03 and n07 Low-Flow Infeasibility Diagnostics, July 1922
 ================================================================
-Compares the SJR SVs of the chunks that fail with those that pass, prints the inputs of
-Product B chunks n03 and n07 around their WRIMS failure at July 1922, cycle 14 (sjrbase,
+Compares the SJR SVs of the v1.0 Product B chunks that fail with those that pass, prints the
+inputs of chunks n03 and n07 around their WRIMS failure at July 1922, cycle 14 (sjrbase,
 "Linear relaxation not feasible"), against the CalSim 3 historical SVs, and plots the
 Mokelumne and Pardee inflows of WY1922-1923. Diagnostic; not part of the pipeline.
 
@@ -22,23 +22,27 @@ Sections printed: (1) failing chunks (n01, n03-n07) against passing chunks (n02,
 over all months of the SJR-related SVs, the SVs of the error constraints and the annual
 inflow statistics per chunk; (2) n03 and n07 against n02 and n08 at July 1922; (3) the
 Mokelumne SVs of n03, n07 and n02 from October 1921 to July 1922; (4) every chunk at July
-1922, and n03 against n02;
-(5) the WY1922 totals of n03 and n07 and their percentiles; (6) May-July drought severity
-against the historical record; (6b) the percentiles of the report's tables, from n03 and
-n07 values written into the script; (7) the figure.
+1922, and n03 against n02; (5) the WY1922 totals of n03 and n07 and their percentiles;
+(6) May-July drought severity against the historical record; (6b) the percentiles of the
+report's tables, from n03 and n07 values written into the script; (7) the figure.
 
 Inputs
 ------
-- <generated>/postprocessing/sv_compile/product_b_compilation/_product_b_compiled_sv/
-  ProductB_SV_n01.csv ... _n10.csv
-- <generated>/postprocessing/sv_compile/product_b_compilation/compiled_input_files/rim_inflow/
-  <SV>_qmo_n01.csv ... _n10.csv
+- reference/v1.0_compiled_sv.csv and reference/v1.0_rim_inflow.csv: the rows Sections 2-7
+  read of the v1.0 compiled chunk CSVs and rim inflows
+- reference/v1.0_compiled_sv_stats.csv, v1.0_compiled_sv_wy_sums.csv and
+  v1.0_compiled_sv_totals.csv: per SV and chunk of those compiled CSVs, the count, sum,
+  minimum and maximum (Section 1) and the water-year sums (Sections 1 and 5); their row count
+  and number of distinct SVs
 - <base>/CalSim3/__calsim_sv_default__.dss
+
+build_v10_extract.py writes the reference/ files from the v1.0 archive and names the archive
+files.
 
 Outputs
 -------
 - Tables on stdout
-- postprocessing/calsim_runs/infeasibilities/fig1_mok_parde_traces_wy1922.png
+- <generated>/postprocessing/calsim_runs/infeasibilities/fig1_mok_parde_traces_wy1922.png
 
 Dependencies
 ------------
@@ -59,16 +63,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from utils import dss_io
 from utils.paths import get_base_dir, get_generated_dir
 from utils.wgen_calendar import water_year
-COMPILED = (get_generated_dir() / "postprocessing" / "sv_compile"
-            / "product_b_compilation" / "_product_b_compiled_sv")
-RIM_DIR = (get_generated_dir() / "postprocessing" / "sv_compile"
-           / "product_b_compilation" / "compiled_input_files" / "rim_inflow")
+REF_DIR = Path(__file__).resolve().parent / "reference"
 DSS_PATH = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
-OUT_DIR = Path(__file__).resolve().parent
+OUT_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "infeasibilities"
+
+
+def read_reference(name):
+    """A CSV of reference/ with its values as written."""
+    return pd.read_csv(REF_DIR / name, float_precision="round_trip")
+
+
+RIM = read_reference("v1.0_rim_inflow.csv")
+
+
+def read_rim(var, chunk_id):
+    """Rim-inflow rows (Year, Month, qmap_postAdj) of ``var`` in chunk ``chunk_id``; raises
+    FileNotFoundError when v1.0 has no rim-inflow file for them."""
+    df = RIM[(RIM['SV'] == var) & (RIM['chunk'] == chunk_id)]
+    if df.empty:
+        raise FileNotFoundError(f"{var}_qmo_n{chunk_id:02d}.csv")
+    return df.reset_index(drop=True)
 
 
 def load_calsim_hist(wanted_vars):
-    """Read monthly inflows from CalSim default DSS (WY1922-WY2021)."""
+    """Return the monthly values of ``wanted_vars`` in the CalSim 3 default SV DSS, 1921-2021."""
     full_idx = pd.date_range("1921-01-31", "2021-12-31", freq="ME")
     with dss_io.open_dss(DSS_PATH) as fid:
         paths = fid.getPathnameList("/*/*/*/*/1MON/*")
@@ -109,7 +127,7 @@ SJR_KEY_VARS = SJR_INFLOW_VARS + [
 
 
 # %% Section 1: Fail/pass SJR variable comparison across all chunks
-# Loads all 10 compiled SV files -- ~19M rows total.
+# Over every month of the 10 compiled chunk CSVs, from their per-chunk statistics.
 print("=" * 80)
 print("SECTION 1: FAIL vs PASS SJR VARIABLE COMPARISON")
 print("=" * 80)
@@ -118,27 +136,30 @@ sjr_patterns = ['SJR', 'STAN', 'TUOL', 'MERC', 'MOK', 'UNIMP_SJ', 'BCK', 'ESC',
                 'PEDRO', 'MCLRE', 'NHGAN', 'EXCHEQ', 'MLRTN', 'REST_REQ', 'MINFLOW']
 pat = '|'.join(sjr_patterns)
 
-frames = []
-for i in range(1, 11):
-    print(f"  Loading n{i:02d}...")
-    df = pd.read_csv(COMPILED / f"ProductB_SV_n{i:02d}.csv")
-    df['chunk'] = i
-    df['status'] = 'FAIL' if i in FAILING else 'PASS'
-    frames.append(df)
 
-big = pd.concat(frames, ignore_index=True)
-del frames
-print(f"Loaded all 10 chunks: {len(big):,} rows")
+def with_status(df):
+    """``df`` with a status column, FAIL or PASS by chunk."""
+    return df.assign(status=np.where(df['chunk'].isin(FAILING), 'FAIL', 'PASS'))
 
-sjr_mask = big['Part B'].str.upper().str.contains(pat, na=False)
-sjr_df = big[sjr_mask]
-sjr_vars = sorted(sjr_df['Part B'].unique())
-print(f"SJR-related variables: {len(sjr_vars)} of {big['Part B'].nunique()} total")
+
+sv_stats = with_status(read_reference("v1.0_compiled_sv_stats.csv"))
+sv_wy_sums = with_status(read_reference("v1.0_compiled_sv_wy_sums.csv"))
+sv_totals = read_reference("v1.0_compiled_sv_totals.csv").iloc[0]
+big = with_status(read_reference("v1.0_compiled_sv.csv"))
+print(f"Compiled SVs of all 10 chunks: {sv_totals['rows']:,} rows")
+
+sjr_mask = sv_stats['Part B'].str.upper().str.contains(pat, na=False)
+sjr_stats = sv_stats[sjr_mask]
+sjr_vars = sorted(sjr_stats['Part B'].unique())
+print(f"SJR-related variables: {len(sjr_vars)} of {sv_totals['part_b']} total")
 
 
 def compare_fail_pass(subset):
-    """Per-variable fail vs pass mean/min/max with relative diff."""
-    grp = subset.groupby(['Part B', 'status'])['Value'].agg(['mean', 'min', 'max']).reset_index()
+    """Per-variable fail vs pass mean/min/max with relative diff, from the per-chunk count,
+    sum, min and max."""
+    g = subset.groupby(['Part B', 'status'])
+    grp = pd.DataFrame({'mean': g['sum'].sum() / g['count'].sum(),
+                        'min': g['min'].min(), 'max': g['max'].max()}).reset_index()
     fail = grp[grp['status'] == 'FAIL'].set_index('Part B')
     pas = grp[grp['status'] == 'PASS'].set_index('Part B')
     common = fail.index.intersection(pas.index)
@@ -159,29 +180,28 @@ def compare_fail_pass(subset):
     return r.sort_values('diff_pct', ascending=False, key=abs)
 
 
-rdf = compare_fail_pass(sjr_df)
+rdf = compare_fail_pass(sjr_stats)
 if not rdf.empty:
     print(rdf.to_string(index=False))
 
 # Error-referenced variables (BCK/DED/MOK seepage)
 err_patterns = ['SG\\d', 'BCK', 'DED', 'MOK', 'ANNALLOC', 'D_MOK']
-err_mask = big['Part B'].str.upper().str.contains('|'.join(err_patterns), na=False, regex=True)
-err_cmp = compare_fail_pass(big[err_mask])
+err_mask = sv_stats['Part B'].str.upper().str.contains('|'.join(err_patterns), na=False,
+                                                       regex=True)
+err_cmp = compare_fail_pass(sv_stats[err_mask])
 if not err_cmp.empty:
     print("\nError-referenced variables (BCK/DED/MOK):")
     print(err_cmp.to_string(index=False))
 
 # Per-chunk annual inflow stats
 print("\nPer-chunk SJR inflow annual stats:")
-inflow_df = big[big['Part B'].isin(SJR_INFLOW_VARS)].copy()
-inflow_df['WY'] = water_year(inflow_df['Year'], inflow_df['Month'])
-wy_sums = inflow_df.groupby(['Part B', 'chunk', 'status', 'WY'])['Value'].sum().reset_index()
+wy_sums = sv_wy_sums[sv_wy_sums['Part B'].isin(SJR_INFLOW_VARS)]
 chunk_stats = wy_sums.groupby(['Part B', 'chunk', 'status'])['Value'].agg(
     ann_min='min', ann_max='max', ann_mean='mean'
 ).reset_index()
-mon_stats = inflow_df.groupby(['Part B', 'chunk', 'status'])['Value'].agg(
-    mon_min='min', mon_max='max'
-).reset_index()
+mon_stats = (sv_stats[sv_stats['Part B'].isin(SJR_INFLOW_VARS)]
+             [['Part B', 'chunk', 'status', 'min', 'max']]
+             .rename(columns={'min': 'mon_min', 'max': 'mon_max'}))
 merged = chunk_stats.merge(mon_stats, on=['Part B', 'chunk', 'status'])
 
 for var in SJR_INFLOW_VARS:
@@ -214,7 +234,7 @@ for chunk_id in [3, 7, 2, 8]:
             print(f"  {v:35s} = {val.values[0]:12.4f}")
 
 
-# %% Section 3: Mokelumne context -- WY1922 time series (n03 vs n02)
+# %% Section 3: Mokelumne context -- WY1922 time series (n03, n07, n02)
 print("\n" + "=" * 80)
 print("SECTION 3: MOKELUMNE CONTEXT -- WY1922 TIME SERIES")
 print("=" * 80)
@@ -297,7 +317,8 @@ for chunk_id in [3, 7]:
         if wy_val.empty:
             continue
         wy_sum = wy_val.sum()
-        all_wy = df_c[df_c['Part B'] == var].groupby('WY')['Value'].sum()
+        all_wy = sv_wy_sums[(sv_wy_sums['chunk'] == chunk_id)
+                            & (sv_wy_sums['Part B'] == var)].set_index('WY')['Value']
         med = all_wy.median()
         p95 = all_wy.quantile(0.95)
         pctile = (all_wy < wy_sum).sum() / len(all_wy) * 100
@@ -326,7 +347,7 @@ print("\nLowest 5 historical May-Jul totals (TAF/month):")
 lowest5 = hist_wy_avg.nsmallest(5, 'Total')
 print(lowest5[['Total']].to_string())
 
-print(f"\nHistorical minimum per tributary (May-Jul avg):")
+print("\nHistorical minimum per tributary (May-Jul avg):")
 for var in SJR_INFLOW_VARS:
     idx = hist_wy_avg[var].idxmin()
     print(f"  {var:<15s}  min={hist_wy_avg[var].min():.3f}  (WY {idx})")
@@ -357,8 +378,8 @@ del big  # free memory before plotting
 
 
 # %% Section 6b: Report table percentile calculations
-# Reproduces the values in the report's Table 1 (Jul 1922 snapshot) and
-# Table 2 (May-Jul averages) -- historical comparison + dual percentiles.
+# The values of the report's Table 1 (Jul 1922 snapshot) and Table 2 (May-Jul averages),
+# with stochastic and historical percentiles.
 print("\n" + "=" * 80)
 print("SECTION 6b: REPORT TABLE -- PERCENTILE CALCULATIONS")
 print("=" * 80)
@@ -396,7 +417,7 @@ for v in TABLE1_VARS:
     try:
         all_jul = []
         for i in range(1, 11):
-            df = pd.read_csv(RIM_DIR / f"{v}_qmo_n{i:02d}.csv")
+            df = read_rim(v, i)
             all_jul.extend(df[df['Month'] == 7]['qmap_postAdj'].tolist())
         all_jul = np.array(all_jul)
         pct = (all_jul < n03_jul[v]).sum() / len(all_jul) * 100
@@ -425,7 +446,7 @@ for v in SJR_INFLOW_VARS:
     try:
         all_wy_avgs = []
         for i in range(1, 11):
-            df = pd.read_csv(RIM_DIR / f"{v}_qmo_n{i:02d}.csv")
+            df = read_rim(v, i)
             df['WY'] = water_year(df['Year'], df['Month'])
             mjj = df[df['Month'].isin([5, 6, 7])]
             wy_avg = mjj.groupby('WY')['qmap_postAdj'].mean()
@@ -465,9 +486,9 @@ plt.rcParams.update({'font.size': 8})
 mok_chunks = {}
 parde_chunks = {}
 for i in range(1, 11):
-    mok_df = pd.read_csv(RIM_DIR / f"I_MOK079_qmo_n{i:02d}.csv")
+    mok_df = read_rim('I_MOK079', i)
     mok_df['Value'] = mok_df['qmap_postAdj']
-    parde_df = pd.read_csv(RIM_DIR / f"I_PARDE_qmo_n{i:02d}.csv")
+    parde_df = read_rim('I_PARDE', i)
     parde_df['Value'] = parde_df['qmap_postAdj']
     mok_chunks[i] = mok_df
     parde_chunks[i] = parde_df
@@ -532,6 +553,7 @@ axes[1].set_xlabel('Month')
 fig.suptitle('Product B SJR Inflows: WY 1922-1923 (n03/n07 Failure at Jul 1922)',
              fontweight='bold', y=0.99)
 plt.tight_layout(rect=[0, 0, 1, 0.96])
+OUT_DIR.mkdir(parents=True, exist_ok=True)
 fig_path = OUT_DIR / 'fig1_mok_parde_traces_wy1922.png'
 fig.savefig(fig_path, dpi=300, bbox_inches='tight')
 print(f"Saved {fig_path}")

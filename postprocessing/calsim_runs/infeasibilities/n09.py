@@ -1,7 +1,7 @@
 """
 Chunk n09 Infeasibility Diagnostics, April 1962
 ===============================================
-Prints the SVs behind Product B chunk n09's WRIMS failure at April 1962, cycle 14
+Prints the SVs behind v1.0 Product B chunk n09's WRIMS failure at April 1962, cycle 14
 (sjrbase, "Linear relaxation not feasible"; cycle 15, sjrbase_gw1, also infeasible),
 against the other chunks and the CalSim 3 historical SVs, and plots Millerton
 storage around each run's minimum-April storage. Diagnostic; not part of the pipeline.
@@ -32,20 +32,18 @@ and the April DV balance of n09, n07, n02 and historical.
 
 Inputs
 ------
-- <generated>/postprocessing/sv_compile/product_b_compilation/compiled_input_files/rim_inflow/
-  <SV>_qmo_n01.csv ... _n10.csv
-- <generated>/postprocessing/sv_compile/product_b_compilation/_product_b_compiled_sv/
-  ProductB_SV_n01.csv ... _n10.csv
+- reference/v1.0_rim_inflow.csv, reference/v1.0_compiled_sv.csv and reference/v1.0_dv.csv:
+  the rows this script reads of the v1.0 rim inflows, compiled chunk CSVs and DV files of runs
+  n01-n09, written by build_v10_extract.py, which names the archive files. The archived runs
+  carry the WRESL fixes and run past the failure months, so the n09 DV holds no crash-time
+  state.
 - <base>/CalSim3/__calsim_sv_default__.dss
-- <generated>/postprocessing/calsim_runs/product_b/dv_out/
-  DCR2023_DV_9.3.1_Danube_Hist_v1.7_ProductB_n01.dss ... _n09.dss; for n09,
-  product_b/DCR2023_DV_9.3.1_Danube_Hist_v1.7_ProductB_n09_crash.dss when present
 - <base>/CalSim3/Studies/9.3.1_danube_hist/DSS/output/DCR2023_DV_9.3.1_Danube_Hist_v1.7.dss
 
 Outputs
 -------
 - Tables on stdout
-- postprocessing/calsim_runs/infeasibilities/fig3_n09_mlrtn_min_april_comparison.png
+- <generated>/postprocessing/calsim_runs/infeasibilities/fig3_n09_mlrtn_min_april_comparison.png
 
 Dependencies
 ------------
@@ -70,15 +68,9 @@ from utils import dss_io
 from utils.paths import get_base_dir, get_generated_dir
 from utils.wgen_calendar import water_year
 
-COMPILED = (get_generated_dir() / "postprocessing" / "sv_compile"
-            / "product_b_compilation" / "_product_b_compiled_sv")
-RIM_DIR = (get_generated_dir() / "postprocessing" / "sv_compile"
-           / "product_b_compilation" / "compiled_input_files" / "rim_inflow")
+REF_DIR = Path(__file__).resolve().parent / "reference"
 DSS_PATH = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
-OUT_DIR = Path(__file__).resolve().parent
-DV_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "product_b"
-CRASH_DSS = DV_DIR / "DCR2023_DV_9.3.1_Danube_Hist_v1.7_ProductB_n09_crash.dss"
-DV_N09 = DV_DIR / "dv_out" / "DCR2023_DV_9.3.1_Danube_Hist_v1.7_ProductB_n09.dss"
+OUT_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "infeasibilities"
 HIST_DV = (get_base_dir() / "CalSim3" / "Studies" / "9.3.1_danube_hist"
            / "DSS" / "output" / "DCR2023_DV_9.3.1_Danube_Hist_v1.7.dss")
 
@@ -120,7 +112,7 @@ ALL_CHECK_VARS = sorted(set(SJR_SYSTEM_VARS))
 
 
 def load_calsim_hist(wanted_vars):
-    """Read from CalSim default DSS."""
+    """Return the monthly values of ``wanted_vars`` in the CalSim 3 default SV DSS, 1921-2021."""
     full_idx = pd.date_range("1921-01-31", "2021-12-31", freq="ME")
     with dss_io.open_dss(DSS_PATH) as fid:
         paths = fid.getPathnameList("/*/*/*/*/1MON/*")
@@ -148,13 +140,29 @@ def load_calsim_hist(wanted_vars):
     return df.reset_index()
 
 
-def load_chunk_csv(chunk_id, part_b_filter=None):
-    """Load compiled SV CSV for a single chunk."""
-    path = COMPILED / f"ProductB_SV_n{chunk_id:02d}.csv"
-    df = pd.read_csv(path)
-    if part_b_filter:
-        df = df[df['Part B'].isin(part_b_filter)]
-    return df
+def read_reference(name):
+    """A CSV of reference/ with its values as written."""
+    return pd.read_csv(REF_DIR / name, float_precision="round_trip")
+
+
+RIM = read_reference("v1.0_rim_inflow.csv")
+COMPILED_SV = read_reference("v1.0_compiled_sv.csv")
+RUN_DV = read_reference("v1.0_dv.csv")
+
+
+def read_rim(var, chunk_id):
+    """Rim-inflow rows (Year, Month, qmap_postAdj) of ``var`` in chunk ``chunk_id``; raises
+    FileNotFoundError when v1.0 has no rim-inflow file for them."""
+    df = RIM[(RIM['SV'] == var) & (RIM['chunk'] == chunk_id)]
+    if df.empty:
+        raise FileNotFoundError(f"{var}_qmo_n{chunk_id:02d}.csv")
+    return df.reset_index(drop=True)
+
+
+def load_chunk(chunk_id):
+    """Compiled SV rows of a single chunk."""
+    return (COMPILED_SV[COMPILED_SV['chunk'] == chunk_id]
+            .drop(columns='chunk').reset_index(drop=True))
 
 
 # ============================================================================
@@ -167,7 +175,7 @@ print("=" * 80)
 
 for var in SJR_INFLOW_VARS:
     try:
-        df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{FAIL_CHUNK:02d}.csv")
+        df = read_rim(var, FAIL_CHUNK)
         mask = water_year(df['Year'], df['Month']) == FAIL_YEAR
         sub = df[mask]
         print(f"\n{var}:")
@@ -197,7 +205,7 @@ hist['Month'] = hist['date'].dt.month
 print("\nLoading chunk data (SJR variables only)...")
 chunk_data = {}
 for i in range(1, 11):
-    chunk_data[i] = load_chunk_csv(i)
+    chunk_data[i] = load_chunk(i)
 
 # Cross-chunk table: rim inflows
 header = f"{'Variable':<20}"
@@ -212,7 +220,7 @@ for var in SJR_INFLOW_VARS:
     row = f"{var:<20}"
     for i in range(1, 11):
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{i:02d}.csv")
+            df = read_rim(var, i)
             val = df[(df['Year'] == FAIL_YEAR) &
                      (df['Month'] == FAIL_MONTH)]['qmap_postAdj']
             row += f"{val.iloc[0]:10.2f}" if not val.empty else f"{'N/A':>10}"
@@ -274,7 +282,6 @@ print("\n" + "=" * 80)
 print(f"SECTION 4: n09 vs n02 DETAILED COMPARISON AT APR {FAIL_YEAR}")
 print("=" * 80)
 
-# Get all SJR-related variables
 sjr_patterns = ['SJR', 'MLRTN', 'MERC', 'MCLRE', 'PEDRO', 'NHGAN', 'STAN',
                 'TUOL', 'MOK', 'FRIANT', 'REST', 'GRAVELLY', 'BCK', 'DED',
                 'SEEP', 'DRN', 'IRR', 'SR_6', 'UNIMP', 'MDOTA']
@@ -427,6 +434,17 @@ def read_dv_ts(dss_path, part_b, start_year=1921, end_year=2022):
         return dates[mask], values[mask]
 
 
+def read_run_dv(chunk_id, part_b):
+    """Month-end dates and values of DV ``part_b`` of run ``chunk_id`` in v1.0_dv.csv, in
+    the order ``read_dv_ts`` reads the DV file."""
+    sub = RUN_DV[(RUN_DV['chunk'] == chunk_id) & (RUN_DV['Part B'] == part_b)]
+    if sub.empty:
+        return None, None
+    first = pd.to_datetime(pd.DataFrame({'year': sub['Year'], 'month': sub['Month'],
+                                         'day': 1}))
+    return pd.DatetimeIndex(first + pd.offsets.MonthEnd(0)), sub['Value'].to_numpy()
+
+
 def find_min_april(dates, vals):
     """Return (year, value) of the April with minimum value."""
     df = pd.DataFrame({'date': dates, 'val': vals}).dropna()
@@ -438,7 +456,8 @@ def find_min_april(dates, vals):
 
 
 def rel_window(years, months, values, cy, cm=4):
-    """Compute relative-month window around (cy, cm)."""
+    """Return the relative months and values from N_BEFORE months before to N_AFTER after
+    (cy, cm)."""
     rel = (years - cy) * 12 + (months - cm)
     mask = (rel >= -N_BEFORE) & (rel <= N_AFTER)
     order = np.argsort(rel[mask])
@@ -465,7 +484,7 @@ def window_dv(dates, vals, center_year):
 
 
 def window_hist_sv(part_b, center_year):
-    """Extract from the already-loaded hist DataFrame (Section 2)."""
+    """Extract relative-month window from the hist DataFrame of Section 2."""
     if part_b not in hist.columns:
         return None, None
     sub = hist[['Year', 'Month', part_b]].dropna(subset=[part_b])
@@ -478,19 +497,10 @@ print("\nFinding minimum-April S_MLRTN from DV files...")
 
 run_data = {}  # key -> dict with cached data
 
-# n01-n08
-for n in range(1, 9):
+# n01-n09
+for n in range(1, 10):
     tag = f'n{n:02d}'
-    dv = DV_DIR / "dv_out" / (
-        f"DCR2023_DV_9.3.1_Danube_Hist_v1.7_ProductB_{tag}.dss")
-    if not dv.exists():
-        print(f"  {tag}: DV not found, skipping")
-        continue
-    try:
-        d, v = read_dv_ts(dv, 'S_MLRTN')
-    except Exception as exc:
-        print(f"  {tag}: error reading DV -- {exc}")
-        continue
+    d, v = read_run_dv(n, 'S_MLRTN')
     if d is None:
         print(f"  {tag}: S_MLRTN not in DV, skipping")
         continue
@@ -503,25 +513,6 @@ for n in range(1, 9):
         'chunk_id': n,
     }
     print(f"  {tag}: Apr {yr}, S_MLRTN = {val:.1f} TAF")
-
-# n09 (crash file)
-_dv09 = CRASH_DSS if CRASH_DSS.exists() else DV_N09
-if _dv09.exists():
-    try:
-        d, v = read_dv_ts(_dv09, 'S_MLRTN')
-        if d is not None:
-            yr, val = find_min_april(d, v)
-            if yr is not None:
-                run_data['n09'] = {
-                    'min_year': yr, 'min_val': val,
-                    's_dates': d, 's_vals': v,
-                    'chunk_id': FAIL_CHUNK,
-                }
-                print(f"  n09: Apr {yr}, S_MLRTN = {val:.1f} TAF (crash)")
-    except Exception as exc:
-        print(f"  n09: error reading crash DV -- {exc}")
-else:
-    print("  n09: crash DV not found")
 
 # Historical
 if HIST_DV.exists():
@@ -561,7 +552,6 @@ for key, info in run_data.items():
     else:
         # Historical: I_MLRTN from hist DataFrame, REST_REQ_NP from DV
         i_rel, i_val = window_hist_sv('I_MLRTN', cy)
-        # Try REST_REQ_NP from historical DV
         try:
             d_r, v_r = read_dv_ts(HIST_DV, 'REST_REQ_NP')
         except Exception:
@@ -569,7 +559,7 @@ for key, info in run_data.items():
         if d_r is not None:
             r_rel, r_val = window_dv(d_r, v_r, cy)
         else:
-            # Fallback: try CalSim default SV DSS
+            # Fallback: the CalSim default SV DSS
             hist_rest = load_calsim_hist(['REST_REQ_NP'])
             if 'REST_REQ_NP' in hist_rest.columns:
                 hist_rest['date'] = pd.to_datetime(hist_rest['date'])
@@ -685,16 +675,18 @@ def read_dv_months(dss_path, part_bs, target_year, target_months):
     return results
 
 
-detail_runs = []
-if 'n09' in run_data:
-    detail_runs.append(('n09', _dv09))
-for comp in ['n07', 'n02']:
-    if comp in run_data:
-        dv = DV_DIR / "dv_out" / (
-            f"DCR2023_DV_9.3.1_Danube_Hist_v1.7_ProductB_{comp}.dss")
-        detail_runs.append((comp, dv))
-if 'hist' in run_data:
-    detail_runs.append(('hist', HIST_DV))
+def read_run_dv_months(chunk_id, part_bs, target_year, target_months):
+    """``read_dv_months`` of run ``chunk_id`` from v1.0_dv.csv."""
+    sub = RUN_DV[(RUN_DV['chunk'] == chunk_id) & RUN_DV['Part B'].isin(part_bs)
+                 & (RUN_DV['Year'] == target_year) & RUN_DV['Month'].isin(target_months)
+                 & RUN_DV['Value'].notna()]
+    results = {}  # {(part_b, month): value}
+    for pb, month, v in zip(sub['Part B'], sub['Month'], sub['Value']):
+        results.setdefault((pb, int(month)), v)
+    return results
+
+
+detail_runs = [t for t in ['n09', 'n07', 'n02', 'hist'] if t in run_data]
 
 print("=" * 80)
 print("MILLERTON LAKE APRIL MASS BALANCE (from DV)")
@@ -702,12 +694,12 @@ print("  S(end Apr) = S(end Mar) + I(Apr) - E(Apr) - C(Apr)")
 print("              - D_FRK(Apr) - D_MDC(Apr) - Spill(Apr)")
 print("=" * 80)
 
-for tag, dv_path in detail_runs:
+for tag in detail_runs:
     yr = traces[tag]['min_year']
-    if not Path(dv_path).exists():
-        print(f"\n--- {tag}: DV not found ---")
-        continue
-    dvs = read_dv_months(dv_path, BALANCE_DVS, yr, [3, 4])
+    if tag == 'hist':
+        dvs = read_dv_months(HIST_DV, BALANCE_DVS, yr, [3, 4])
+    else:
+        dvs = read_run_dv_months(run_data[tag]['chunk_id'], BALANCE_DVS, yr, [3, 4])
     # DV terms
     s_mar = dvs.get(('S_MLRTN', 3), float('nan'))
     s_apr = dvs.get(('S_MLRTN', 4), float('nan'))
@@ -745,7 +737,7 @@ for tag, dv_path in detail_runs:
 
 # Side-by-side summary
 if len(detail_runs) > 1:
-    tags = [t for t, _ in detail_runs]
+    tags = detail_runs
     print(f"\n{'Term':<22s}", end="")
     for t in tags:
         print(f"  {t:>10s}", end="")
@@ -834,6 +826,7 @@ axes[-1].set_xlabel('Months relative to minimum-April storage')
 axes[-1].set_xticks(range(-N_BEFORE, N_AFTER + 1, 3))
 
 plt.tight_layout()
+OUT_DIR.mkdir(parents=True, exist_ok=True)
 fig_path = OUT_DIR / "fig3_n09_mlrtn_min_april_comparison.png"
 fig.savefig(fig_path, dpi=150, bbox_inches='tight')
 print(f"\nSaved: {fig_path}")

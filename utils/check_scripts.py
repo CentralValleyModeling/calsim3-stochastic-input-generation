@@ -2,7 +2,7 @@
 Pipeline Script Convention Check
 ================================
 Checks the pipeline scripts against the repo's script convention; CI runs it on every push and
-pull request (.github/workflows/lint.yml). It checks the scripts of PRODUCT_A_SCRIPTS (the
+pull request (.github/workflows/lint.yml). It checks the scripts of SINGLE_SERIES_SCRIPTS (the
 single-series and shared scripts) and PRODUCT_B_SCRIPTS, or the paths given; EXEMPT_SCRIPTS
 (diagnostics) are not checked.
 
@@ -28,7 +28,7 @@ every listed path under those roots must exist.
 
 Inputs
 ------
-- The scripts of PRODUCT_A_SCRIPTS and PRODUCT_B_SCRIPTS, or the paths given; the reference/
+- The scripts of SINGLE_SERIES_SCRIPTS and PRODUCT_B_SCRIPTS, or the paths given; the reference/
   folder beside each
 
 Outputs
@@ -52,10 +52,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 
-# Canonical Product A pipeline (Product_A_Validation_Manifest.md
-# section A "End-to-end ordering"). Numbered pipeline scripts only; utils/ library modules are
-# not CLI scripts and are not listed.
-PRODUCT_A_SCRIPTS = [
+# Single-series pipeline, Historical_Unsplit and Product A, with the scripts Product B shares
+# (Product_A_Validation_Manifest.md section A "End-to-end ordering"); no utils/ modules.
+SINGLE_SERIES_SCRIPTS = [
     "mod_reservoir/evaporation/_0_extract_reservoir_database.py",
     "mod_other/miscellaneous/_0_extract_others.py",
     "mod_other/upper_watershed/_0_load_sv.py",
@@ -104,13 +103,8 @@ PRODUCT_A_SCRIPTS = [
 ]
 
 
-# Canonical Product B pipeline (Product_B_Production_Manifest.md section A
-# "End-to-end ordering"). Numbered pipeline scripts only -- shared utils/
-# library modules are exempt; scripts shared between A and B (compile_precip,
-# the rim-inflow forcing and builder, water_year_types, the merged
-# --product-flagged qmap wrappers in upper_watershed/miscellaneous/
-# storage_curves, etc.) live in the Product A list above and are not
-# duplicated here.
+# Product B pipeline (Product_B_Production_Manifest.md section A "End-to-end ordering"): the
+# scripts only Product B runs; those it shares with the single series are in the list above.
 PRODUCT_B_SCRIPTS = [
     "mod_hydrology/calsimhydro/_4_postprocess_product_b.py",
     "mod_hydrology/calsimhydro_ee/_3_postprocess_product_b.py",
@@ -123,9 +117,8 @@ PRODUCT_B_SCRIPTS = [
 ]
 
 
-# Diagnostic / exploration / validation scripts tracked in the repo but NOT
-# part of either pipeline. Not checked against the rules; listed so that the manifest-drift
-# check knows them.
+# Diagnostic, exploration and validation scripts outside both pipelines: not checked against
+# the rules, listed so the drift check knows them.
 EXEMPT_SCRIPTS = [
     "mod_hydrology/rim_inflow/_0_stochastic_inflow_explore.py",     # exploration
     "mod_hydrology/rim_inflow/_0_stochastic_precipitation.py",      # exploration
@@ -133,6 +126,7 @@ EXEMPT_SCRIPTS = [
     "mod_hydrology/water_year_types/_2_compare_wyts.py",            # diagnostic
     "mod_other/day_volume_fractions/_1_vol_fractions_analysis.py",  # diagnostic
     "mod_reservoir/evaporation/_1_excel_to_python_validation.py",   # validation tool
+    "postprocessing/calsim_runs/infeasibilities/build_v10_extract.py",  # v1.0 data of the diagnostics
     "postprocessing/calsim_runs/infeasibilities/n09.py",            # chunk-specific infeasibility debug
     "postprocessing/calsim_runs/infeasibilities/n10.py",            # chunk-specific infeasibility debug
     "postprocessing/calsim_runs/infeasibilities/n1_n4_n5_n6.py",    # chunk-specific infeasibility debug
@@ -140,12 +134,9 @@ EXEMPT_SCRIPTS = [
 ]
 
 
-# Pipeline-script naming patterns the drift check uses to discover .py files
-# on disk and decide whether they should be in the manifest. Numbered scripts
-# under mod_*/ have the canonical ``_N_*.py`` shape (or ``_Nb_*.py`` for the
-# rare lettered variant); postprocessing scripts follow ad-hoc names so all
-# .py files under postprocessing/ (except __init__.py) are considered
-# pipeline-shaped.
+# The drift check counts as pipeline scripts the ``_N_*.py`` and ``_Nb_*.py`` files under mod_*/
+# and, since postprocessing names its scripts freely, every .py under postprocessing/ but
+# __init__.py.
 _NUMBERED_RE = re.compile(r"^_\d+[a-z]?_.+\.py$")
 _MODULE_ROOTS = ("mod_forcing", "mod_hydrology", "mod_reservoir", "mod_other")
 _PIPELINE_ROOTS = _MODULE_ROOTS + ("postprocessing",)
@@ -192,13 +183,9 @@ def check_pyflakes(path):
 
 
 def check_no_raw_hecdss(rel, text):
-    """Forbid raw ``HecDss.Open(`` in pipeline scripts; require ``utils.dss_io``.
-
-    AST-based so comments, docstrings, and string literals are naturally
-    ignored. Library modules ``utils/dss_io.py`` and ``utils/dss_pickle_builder.py``
-    are not in PRODUCT_A_SCRIPTS / PRODUCT_B_SCRIPTS / EXEMPT_SCRIPTS, so they
-    are never checked -- they remain the only sanctioned ``HecDss.Open`` sites.
-    """
+    """Rule 5: a ``HecDss.Open(...)`` call, found in the AST so comments and strings never
+    match. utils/dss_io.py and utils/dss_pickle_builder.py, which are not listed, open DSS
+    files themselves."""
     try:
         tree = ast.parse(text)
     except SyntaxError:
@@ -222,15 +209,7 @@ _DATA_PATH_RE = re.compile(r"\.\.[\\/]+(?:\.\.[\\/]+)*data\b")
 
 
 def check_no_hardcoded_data_paths(rel, text):
-    """Forbid hard-coded relative ``../data`` paths; require utils.paths helpers.
-
-    Pipeline scripts must resolve data locations through
-    ``utils.paths.get_base_dir`` / ``get_generated_dir`` /
-    ``get_module_generated_dir`` (which honor config.json), never a literal
-    ``../../data/`` relative to the script. Matches both forward-slash and
-    escaped-backslash (``..\\..\\data``) literals. Comment-only lines are
-    skipped.
-    """
+    """Rule 6: a ``../data`` path with forward slashes or backslashes, outside comment lines."""
     bad = []
     for i, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("#"):
@@ -248,13 +227,8 @@ _REF_CSV_RE = re.compile(r"""["']reference["']\s*/\s*["']([^"']+\.csv)["']""")
 
 
 def check_reference_csvs(rel, text):
-    """Verify each ``"reference" / "X.csv"`` a script names exists on disk.
-
-    Catches typos / missing reference files that otherwise only surface when
-    the script's pipeline actually runs. Only the ``"reference" / "X.csv"``
-    pathlib-join form is matched; scripts that build reference paths another
-    way are simply not checked (no false positives).
-    """
+    """Rule 7: each ``"reference" / "X.csv"`` the script names exists. Only that pathlib form
+    is matched; a reference path built another way is not checked."""
     bad = []
     ref_dir = (REPO / rel).parent / "reference"
     for m in _REF_CSV_RE.finditer(text):
@@ -267,35 +241,22 @@ def check_reference_csvs(rel, text):
     return bad
 
 
-# Deprecated pandas offset aliases (pandas 2.2). Compared on the part before
-# any '-' anchor, so 'A-OCT' / 'AS-OCT' / 'Q-DEC' are caught via 'A'/'AS'/'Q'.
-# 'YS' (year start) is the replacement for 'AS' and stays valid.
+# Offset aliases pandas 2.2 deprecates, compared on the part before any '-' anchor ('A-OCT'
+# matches 'A'). 'YS' replaces 'AS' and stays valid.
 _DEPRECATED_FREQ = {
     "M", "A", "Q", "Y", "AS", "BM", "BA", "BAS", "BQ", "BY",
     "H", "T", "S", "L", "U", "N",
 }
-# Only ``freq=`` and ``.resample(`` are checked. ``.asfreq()`` is deliberately
-# excluded: on a PeriodIndex, ``.asfreq('M')`` is a *Period* alias and remains
-# valid in pandas 2.2 -- only the *offset* aliases (resample / date_range /
-# freq=) were deprecated. We can't tell PeriodIndex from DatetimeIndex
-# statically, so checking .asfreq would false-positive on the (common, valid)
-# PeriodIndex.asfreq('M') pattern.
+# Only ``freq=`` and ``.resample(`` are checked: ``PeriodIndex.asfreq('M')`` takes a period
+# alias, still valid, and a static check cannot tell a PeriodIndex from a DatetimeIndex.
 _FREQ_CALL_RE = re.compile(
     r"""(?:freq\s*=\s*|\.resample\(\s*)["']([A-Za-z][A-Za-z\-]*)["']"""
 )
 
 
 def check_pandas_freq_aliases(rel, text):
-    """Forbid deprecated pandas 2.2 offset aliases in ``freq=`` / ``.resample()``.
-
-    Matches a string alias used as ``freq=`` or as the first positional arg to
-    ``.resample(``, and flags it if the part before any '-' anchor is in the
-    deprecated set (e.g. 'M' -> 'ME', 'AS-OCT' -> 'YS-OCT'). ``.asfreq()`` is
-    intentionally not checked (see _FREQ_CALL_RE note).
-
-    Add ``# period-resample`` at end of line to suppress: pandas period-based
-    resample (PeriodIndex) requires 'M' not 'ME', so those sites are correct.
-    """
+    """Rule 8: a deprecated alias as ``freq=`` or the first argument of ``.resample(``. A line
+    marked ``# period-resample`` passes, since a PeriodIndex resample takes 'M', not 'ME'."""
     bad = []
     for i, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("#"):
@@ -313,13 +274,8 @@ def check_pandas_freq_aliases(rel, text):
 
 
 def check_pbias_sign(rel, text):
-    """Flag PBIAS computed with the inverted ``(obs - sim)`` convention.
-
-    The repo standard is ``100 * sum(sim - obs) / sum(obs)`` (positive means
-    overestimation). Heuristic: on any line assigning ``pbias`` (joined with
-    the next two lines to catch wrapped formulas), if an ``obs - sim`` term
-    appears without a ``sim - obs`` term, flag it.
-    """
+    """Rule 9: a line assigning ``pbias``, joined with the next two, with an ``obs - sim`` term
+    and no ``sim - obs`` term."""
     bad = []
     lines = text.splitlines()
     for i, line in enumerate(lines, 1):
@@ -337,12 +293,8 @@ def check_pbias_sign(rel, text):
 
 
 def check_no_random_seed(rel, text):
-    """Forbid ``np.random.seed(`` outside utils/quantile_mapping.py.
-
-    QM determinism is established by the single global ``QMAP_SEED`` in
-    utils/quantile_mapping.py; any other module re-seeding the global RNG
-    risks silently breaking reproducibility.
-    """
+    """Rule 10: ``np.random.seed(`` outside comment lines; re-seeding the global generator
+    would break the QM determinism of ``QMAP_SEED``."""
     bad = []
     for i, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("#"):
@@ -356,15 +308,8 @@ def check_no_random_seed(rel, text):
 
 
 def check_drift():
-    """Cross-check on-disk pipeline-shaped .py files vs the manifest.
-
-    Walks ``mod_*/`` for ``_N_*.py`` (or ``_Nb_*.py``) and ``postprocessing/``
-    for all ``*.py`` (excluding ``__init__.py``). Reports drift in two
-    directions:
-      - on disk, not listed in PRODUCT_A_SCRIPTS / PRODUCT_B_SCRIPTS /
-        EXEMPT_SCRIPTS (potential missing entry; add to gate or exempt)
-      - listed but not on disk (stale gate entry; remove or move)
-    """
+    """Pipeline scripts on disk that no list names, and listed paths under the pipeline roots
+    that are not on disk."""
     on_disk = set()
     for module_root in _MODULE_ROOTS:
         root = REPO / module_root
@@ -383,17 +328,16 @@ def check_drift():
             on_disk.add(str(path.relative_to(REPO)).replace("\\", "/"))
 
     known = {p.replace("\\", "/") for p in
-             PRODUCT_A_SCRIPTS + PRODUCT_B_SCRIPTS + EXEMPT_SCRIPTS}
+             SINGLE_SERIES_SCRIPTS + PRODUCT_B_SCRIPTS + EXEMPT_SCRIPTS}
 
     bad = []
     for rel in sorted(on_disk - known):
         bad.append(
-            f"{rel}: on disk but not in PRODUCT_A_SCRIPTS / "
+            f"{rel}: on disk but not in SINGLE_SERIES_SCRIPTS / "
             f"PRODUCT_B_SCRIPTS / EXEMPT_SCRIPTS (drift)"
         )
     for rel in sorted(known - on_disk):
-        # Only report stale entries that would have been discovered by the
-        # walk above; skip out-of-scope entries.
+        # only entries the walk above could have found
         if rel.startswith(_PIPELINE_ROOTS) and not rel.endswith("/__init__.py"):
             bad.append(
                 f"{rel}: listed in manifest but not on disk (stale entry)"
@@ -402,10 +346,9 @@ def check_drift():
 
 
 def main(argv):
-    rels = argv or (PRODUCT_A_SCRIPTS + PRODUCT_B_SCRIPTS)
+    rels = argv or (SINGLE_SERIES_SCRIPTS + PRODUCT_B_SCRIPTS)
     failures = []
     if not argv:
-        # Full sweep: also run cross-cutting checks (manifest drift)
         failures.extend(check_drift())
     checked = 0
     for rel in rels:

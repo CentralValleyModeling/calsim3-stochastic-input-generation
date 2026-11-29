@@ -1,10 +1,14 @@
 # Addressing infeasibilities
 
-This report covers the CalSim 3 runs on the v1.0 Product B inputs ({doc}`../changelog`).
+This report covers the CalSim 3 runs of Product B on the v1.0 inputs and, in its last section, on the
+v1.1 inputs ({doc}`../changelog`). The modified WRESL files are in
+`postprocessing/calsim_runs/infeasibilities/wresl_modifications/`. The tables and Figures 1 and 3
+come from `n3_n7.py`, `n1_n4_n5_n6.py` and `n09.py` in the same folder, which read the v1.0 data
+in its `reference/` folder; `build_v10_extract.py` writes that folder from the v1.0 archive.
 
 ## Overview
 
-Eight of ten Product B chunks failed during the SJR cycle (SJRBASE). Four failure modes were identified:
+Eight of ten v1.0 Product B chunks failed during the SJR cycle (SJRBASE). Four failure modes were identified:
 
 1. **Low-flow failures** (n03, n07; Jul 1922): Near-zero inflows across all SJR tributaries propagate and cause Mokelumne allocation formula to go negative and seepage constraints to become unsatisfiable.
 2. **High-flow failures** (n01, n04, n05, n06; June): Millerton inflows of 1,904--2,054 TAF (1.6--1.8x historical max) propagate to overflow a hardcoded 10,000 cfs bookkeeping cap in the Mendota Pool DMC balance.
@@ -175,6 +179,8 @@ The table below compares the Millerton Lake water budget at each run's worst (mi
 
 *All values in TAF. S(Mar) = end-of-March storage from DV; I(Apr) = April inflow from SVs; REST = non-pulse restoration requirement (REST_REQ_NP) from SVs; Avail = S(Mar) + I(Apr) - REST; Other = evaporation + non-restoration deliveries (computed as Avail - S(Apr)); S(Apr) = end-of-April storage from DV (pre-sjrbase cycles). Each row shows that run's worst April, the year with minimum S(Apr).*
 
+*S(Mar), S(Apr) and Other, and the storage panel of Figure 3, come from the DV files of the runs that failed, which are not archived. On the archived v1.0 runs, which carry the WRESL fixes, `n09.py` gives n04 an S(Apr) of 54.5 TAF and Other of 54.2 TAF, n07 an S(Mar) of 59.8 TAF, and n09 an S(Apr) of 0.0 TAF and Other of 49.7 TAF.*
+
 The n09 crash is driven by the combination of two factors that do not co-occur in any other run:
 
 1. **High restoration requirement**: REST_REQ_NP = 72.0 TAF, consuming 59% of the total budget (S(Mar) + I(Apr) = 121.7 TAF). Compare n07, which starts with *less* storage (59.7) and *less* inflow (23.2) but survives because its REST is only 5.6 TAF.
@@ -222,12 +228,12 @@ The trigger is a pathological stochastic cold-start. A diff of the compiled `Pro
 
 This is why n10 is the only chunk needing a *data* fix rather than a WRESL fix: each chunk draws a different October 1921, and n10 is the only one whose extreme draw lands on the cold-start month (the others fail mid-run, where a valid prior state exists). The failure was resolved by replacing all SV values at October 1921 with baseline historical values from `__calsim_sv_default__.dss`, leaving the remaining period (November 1921 -- September 2021) unchanged. The fix script (`infeasibilities/n10.py`) copies the existing `ProductB_SV_n10.dss` to `ProductB_SV_n10_fixed.dss` and overwrites the 1920-decade DSS blocks through October 1921 with baseline values.
 
-**This fix is a manual post-step and is not part of `product_b_compilation.py`. Recompiling n10 regenerates `ProductB_SV_n10.dss` and does not produce the `_fixed` file; `n10.py` must be re-run after every recompile, and the n10 CalSim study must point at `ProductB_SV_n10_fixed.dss`.**
+**This fix is a manual post-step and is not part of `product_b_compilation.py`. Recompiling n10 regenerates `ProductB_SV_n10.dss` and deletes the stale `ProductB_SV_n10_fixed.dss`; `n10.py` must be re-run after every recompile, and the n10 CalSim study must point at `ProductB_SV_n10_fixed.dss`.**
 
 
 ## Proposed fixes
 
-Four targeted WRESL edits address code that assumes historical-range inputs.
+Ten targeted WRESL edits, Fixes 1 to 10, address code that assumes historical-range inputs.
 
 **Fix 1: Mokelumne allocation floor** (`Mok_WS.wresl`, line ~228): Floor the dry-year July adjustment at zero. The `max(0, ...)` prevents negative delivery bounds; under normal operations the floor is never reached.
 
@@ -430,5 +436,51 @@ goal meetSJRR {
         rhs REST_RCH_NP
     }
 }
+```
+
+## v1.1 runs
+
+The v1.1 study carries Fixes 1 and 2 and a new Fix 11, and all ten chunks run to September 2021;
+n10 starts from `ProductB_SV_n10_fixed.dss`, as in v1.0. Fixes 3 to 10 are not in the v1.1 study.
+Millerton inflow peaks at 1,191 TAF in a month (n01, June 1980), short of the 2,054 TAF that
+overflowed the Mendota Pool balance in v1.0. Millerton storage falls below 130 TAF in six chunks,
+lowest 73.5 TAF (n07, April 2001), and the restoration equalities that Fixes 4 to 10 relax stay
+feasible in those months.
+
+Fix 1 holds the adjusted Mokelumne allocation at zero for three months in each of n03 and n07. The
+no-inflow case of Fix 2 applies in no month of any chunk: `I_BCK040` and `I_BUR005` are never both
+below 0.001 cfs.
+
+### Lyons water available (n10, June 2006)
+
+Chunk n10 stopped in June 2006 in the Lyons Reservoir rules of
+`Run/SanJoaquin/UpperStanislaus/Phoenix/UpperStanislaus_res_ops.wresl`. In January to April and in
+June, the Lyons level 3 target is a lookup on the water available above Lyons:
+
+```wresl
+define watavb_lyons {value S_PCRST(-1) + S_LYONS(-1) + (I_PCRST + I_SFS033 + I_SFS030 + I_LYONS - D_LYONS_TCN000_DEM)*cfs_taf}
+
+select       S_LYONS_level3
+from         Stanislaus_lyons_reslevel
+given        WaterAvb = watavb_lyons
+use          linear
+where        Mon = month
+```
+
+Each month of `Stanislaus_lyons_reslevel` starts at WaterAvb = 0. In June 2006 the TUD diversion
+demand (`D_LYONS_TCN000_DEM`, 2.06 TAF) exceeds the 1.95 TAF above Lyons (0.38 TAF in Pinecrest,
+1.21 TAF in Lyons and 0.36 TAF of inflow), so `watavb_lyons` is -0.11 TAF, below the table. From
+October 2005 the inflow above Lyons is 0.36 to 1.21 TAF a month against a demand of 1.15 to
+2.06 TAF, and the water available falls from 15.6 TAF to the June value. These values come from the
+v1.1 run, which matches the failed run through May 2006: no earlier month of n10 has a negative
+`watavb_lyons`. Of the lookup months in the 1,000 years, June 2006 of n10 is the only one where it
+is negative.
+
+**Fix 11: Lyons water-available floor** (`UpperStanislaus_res_ops.wresl`, lines 46 and 59): Floor
+the lookup argument at zero, so a shortage reads the first row of the table (in June, a level 3 of
+0 TAF). `Spring-Gap/UpperStanislaus_PowerOps.wresl` floors the same sum (`water_avb`) at zero.
+
+```wresl
+given        WaterAvb = max(0., watavb_lyons)
 ```
 

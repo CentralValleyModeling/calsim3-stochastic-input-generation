@@ -1,8 +1,8 @@
 """
 Chunks n01, n04, n05, n06 High-Flow Infeasibility Diagnostics
 =============================================================
-Prints the SJR rim inflows and SVs of Product B chunks n01, n04, n05 and n06 around
-their WRIMS failures, against every chunk and the CalSim 3 historical SVs, and a
+Prints the SJR rim inflows and SVs of v1.0 Product B chunks n01, n04, n05 and n06
+around their WRIMS failures, against every chunk and the CalSim 3 historical SVs, and a
 markdown table for docs/source/calsim-run/sjr_infeasibility_report.md. Diagnostic;
 not part of the pipeline.
 
@@ -33,16 +33,14 @@ Sections printed, per chunk: (1) rim inflows over the failure water year;
 (2) historical SVs over that year; (3) the failure month in every chunk and the
 historical record; (4) percentile among all chunks' Junes and against the historical
 maximum; (5) the failure water year and the one before; (6) compiled SVs against n02.
-Then (7) the
-rim inflows of the four failures side by side, with the quantile-map ceiling shared by
-I_MLRTN and I_MCLRE, and (8) the report table.
+Then (7) the rim inflows of the four failures side by side, with the quantile-map ceiling
+shared by I_MLRTN and I_MCLRE, and (8) the report table.
 
 Inputs
 ------
-- <generated>/postprocessing/sv_compile/product_b_compilation/compiled_input_files/rim_inflow/
-  <SV>_qmo_n01.csv ... _n10.csv
-- <generated>/postprocessing/sv_compile/product_b_compilation/_product_b_compiled_sv/
-  ProductB_SV_n01.csv, _n02.csv, _n04.csv, _n05.csv, _n06.csv
+- reference/v1.0_rim_inflow.csv and reference/v1.0_compiled_sv.csv: the rows this script
+  reads of the v1.0 rim inflows and of compiled chunk CSVs n01, n02, n04, n05 and n06,
+  written by build_v10_extract.py, which names the archive files
 - <base>/CalSim3/__calsim_sv_default__.dss
 
 Outputs
@@ -66,18 +64,32 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from utils import dss_io
-from utils.paths import get_base_dir, get_generated_dir
+from utils.paths import get_base_dir
 from utils.wgen_calendar import water_year
-RIM_DIR = (get_generated_dir() / "postprocessing" / "sv_compile"
-           / "product_b_compilation" / "compiled_input_files" / "rim_inflow")
+REF_DIR = Path(__file__).resolve().parent / "reference"
 DSS_PATH = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
-SV_DIR = (get_generated_dir() / "postprocessing" / "sv_compile"
-          / "product_b_compilation" / "_product_b_compiled_sv")
-OUT_DIR = Path(__file__).resolve().parent
+
+
+def read_reference(name):
+    """A CSV of reference/ with its values as written."""
+    return pd.read_csv(REF_DIR / name, float_precision="round_trip")
+
+
+RIM = read_reference("v1.0_rim_inflow.csv")
+COMPILED_SV = read_reference("v1.0_compiled_sv.csv")
+
+
+def read_rim(var, chunk_id):
+    """Rim-inflow rows (Year, Month, qmap_postAdj) of ``var`` in chunk ``chunk_id``; raises
+    FileNotFoundError when v1.0 has no rim-inflow file for them."""
+    df = RIM[(RIM['SV'] == var) & (RIM['chunk'] == chunk_id)]
+    if df.empty:
+        raise FileNotFoundError(f"{var}_qmo_n{chunk_id:02d}.csv")
+    return df.reset_index(drop=True)
 
 
 def load_calsim_hist(wanted_vars):
-    """Read monthly inflows from CalSim default DSS (WY1922-WY2021)."""
+    """Return the monthly values of ``wanted_vars`` in the CalSim 3 default SV DSS, 1921-2021."""
     full_idx = pd.date_range("1921-01-31", "2021-12-31", freq="ME")
     with dss_io.open_dss(DSS_PATH) as fid:
         paths = fid.getPathnameList("/*/*/*/*/1MON/*")
@@ -163,7 +175,7 @@ for chunk_id, fail_year, fail_month in FAILURES:
 
     for var in SJR_INFLOW_VARS:
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             mask = water_year(df['Year'], df['Month']) == fail_year
             sub = df[mask]
             print(f"\n{var}:")
@@ -203,7 +215,7 @@ for chunk_id, fail_year, fail_month in FAILURES:
         row = f"{var:<20}"
         for i in range(1, 11):
             try:
-                df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{i:02d}.csv")
+                df = read_rim(var, i)
                 val = df[(df['Year'] == fail_year) &
                          (df['Month'] == fail_month)]['qmap_postAdj']
                 row += f"{val.iloc[0]:10.2f}" if not val.empty else f"{'N/A':>10}"
@@ -227,12 +239,12 @@ for chunk_id, fail_year, fail_month in FAILURES:
         try:
             all_jun = []
             for i in range(1, 11):
-                df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{i:02d}.csv")
+                df = read_rim(var, i)
                 jun = df[df['Month'] == fail_month]['qmap_postAdj'].values
                 all_jun.extend(jun)
             all_jun = np.array(all_jun)
 
-            dfn = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            dfn = read_rim(var, chunk_id)
             n_val = dfn[(dfn['Year'] == fail_year) &
                         (dfn['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
 
@@ -256,7 +268,7 @@ for chunk_id, fail_year, fail_month in FAILURES:
         h_max_mo = hist.loc[h_max_idx, 'Month']
 
         try:
-            dfn = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            dfn = read_rim(var, chunk_id)
             n_val = dfn[(dfn['Year'] == fail_year) &
                         (dfn['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
         except (FileNotFoundError, IndexError):
@@ -275,7 +287,7 @@ for chunk_id, fail_year, fail_month in FAILURES:
 
     for var in ['I_MLRTN', 'I_MLRTN_IMP', 'I_MCLRE', 'I_PEDRO', 'I_MOK079']:
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             mask = np.isin(water_year(df['Year'], df['Month']), (fail_year - 1, fail_year))
             sub = df[mask]
             print(f"\n{var}:")
@@ -291,30 +303,13 @@ for chunk_id, fail_year, fail_month in FAILURES:
           f" AT {MO_NAMES[fail_month-1].upper()} {fail_year}")
     print("=" * 80)
 
-    print(f"Reading compiled SV {tag} (chunked)...")
-    target_rows_nX = []
-    for chunk in pd.read_csv(SV_DIR / f"ProductB_SV_{tag}.csv",
-                             chunksize=100000):
-        match = chunk[(chunk['Year'] == fail_year) &
-                      (chunk['Month'] == fail_month) &
-                      (chunk['Part B'].isin(SV_VARS))]
-        if not match.empty:
-            target_rows_nX.append(match)
+    match = COMPILED_SV[(COMPILED_SV['Year'] == fail_year) &
+                        (COMPILED_SV['Month'] == fail_month) &
+                        (COMPILED_SV['Part B'].isin(SV_VARS))]
+    resultX = match[match['chunk'] == chunk_id]
+    resultR = match[match['chunk'] == REFERENCE_CHUNK]
 
-    print(f"Reading compiled SV n{REFERENCE_CHUNK:02d} (chunked)...")
-    target_rows_ref = []
-    for chunk in pd.read_csv(
-            SV_DIR / f"ProductB_SV_n{REFERENCE_CHUNK:02d}.csv",
-            chunksize=100000):
-        match = chunk[(chunk['Year'] == fail_year) &
-                      (chunk['Month'] == fail_month) &
-                      (chunk['Part B'].isin(SV_VARS))]
-        if not match.empty:
-            target_rows_ref.append(match)
-
-    if target_rows_nX and target_rows_ref:
-        resultX = pd.concat(target_rows_nX)
-        resultR = pd.concat(target_rows_ref)
+    if not resultX.empty and not resultR.empty:
         ref_tag = f"n{REFERENCE_CHUNK:02d}"
         print(f"\n{'Variable':<30} {tag:>12} {ref_tag:>12}"
               f" {'Diff':>12} {'Diff%':>8}")
@@ -352,9 +347,8 @@ print("-" * len(header))
 for var in SJR_INFLOW_VARS:
     row = f"{var:<20}"
     for chunk_id, fail_year, fail_month in FAILURES:
-        tag = f"n{chunk_id:02d}"
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             val = df[(df['Year'] == fail_year) &
                      (df['Month'] == fail_month)]['qmap_postAdj']
             row += f"{val.iloc[0]:18.2f}" if not val.empty else f"{'N/A':>18}"
@@ -367,9 +361,8 @@ print("\nQM ceiling analysis (I_MLRTN, I_MCLRE -- vars that saturate at QM max):
 for var in ['I_MLRTN', 'I_MCLRE']:
     vals = []
     for chunk_id, fail_year, fail_month in FAILURES:
-        tag = f"n{chunk_id:02d}"
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             v = df[(df['Year'] == fail_year) &
                    (df['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
             vals.append(v)
@@ -402,7 +395,7 @@ for var in REPORT_VARS:
     all_jun = []
     for i in range(1, 11):
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{i:02d}.csv")
+            df = read_rim(var, i)
             jun = df[df['Month'] == FAIL_MONTH]['qmap_postAdj'].values
             all_jun.extend(jun)
         except FileNotFoundError:
@@ -412,17 +405,16 @@ for var in REPORT_VARS:
 # Collect values for each failure x variable
 fail_vals = {}  # (chunk_id, var) -> value
 for chunk_id, fail_year, fail_month in FAILURES:
-    tag = f"n{chunk_id:02d}"
     for var in REPORT_VARS:
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             v = df[(df['Year'] == fail_year) &
                    (df['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
             fail_vals[(chunk_id, var)] = v
         except (FileNotFoundError, IndexError):
             fail_vals[(chunk_id, var)] = np.nan
 
-# Historical max per variable (June only for consistency with report)
+# Historical maximum of each variable over all months
 hist_max_info = {}
 for var in REPORT_VARS:
     if var not in hist.columns:

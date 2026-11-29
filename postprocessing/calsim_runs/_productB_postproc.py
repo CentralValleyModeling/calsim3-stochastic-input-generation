@@ -1,14 +1,17 @@
 """
 Product B Stochastic Run Postprocessing
 =======================================
-Reads the pickle cache of ``_productB_pickle_builder.py`` and writes tables and
-figures that compare each 100-year chunk (block) with the historical run
-(benchmark): annual statistics, worst rolling-window means, CDFs, block box plots
-and the stitched 1000-year series. A Storage metric's water-year value is its
-end-of-September value, any other metric's the sum of its months (values in TAF).
-A scenario whose name carries n01 ... n10 is that block. The heat map leaves out
-C_CSL004A (Cache Slough); the below-historical counts also leave out DEL_CVP_TOTAL
-and S_SLUIS_TOTAL, which their components already count.
+Compares each 100-year chunk (block, the scenario whose name carries n01 ... n10) of the
+pickle cache of ``_productB_pickle_builder.py`` with the historical run (benchmark): annual
+statistics, worst rolling-window means, CDFs, block box plots and the stitched 1000-year
+series. A Storage metric's water-year value is its end-of-September value, any other metric's
+the sum of its months (TAF). The heat map leaves out C_CSL004A (Cache Slough); the
+below-historical counts also leave out DEL_CVP_TOTAL and S_SLUIS_TOTAL, which their components
+already count. ``--benchmark-period FIRST_WY LAST_WY`` keeps only those water years of the
+benchmark (1949 2018, for instance, the complete water years of the 1948-2018 climate that WGEN
+resamples for Product B) and names it "<benchmark name> WY<first>-<last>"; the blocks keep all
+their years, so a block's worst rolling means come from more windows than a shorter
+benchmark's.
 
 Inputs
 ------
@@ -18,8 +21,9 @@ Inputs
 - Optional, for the Product A 10-year rolling mean on the 1000-year series: the scenario
   ``--product-a-label`` (default Product A) of the Product A cache of
   ``_single_pickle_builder.py``, <generated>/postprocessing/calsim_runs/product_a/pickle_files/
-  (``--product-a-pickle-dir``; "" turns it off), from water year ``--product-a-start-wy``
-  (default 1922, utils.paths.DELIVERY_WY; 0 for all)
+  (``--product-a-pickle-dir``; "" turns it off), water years ``--product-a-start-wy`` to
+  ``--product-a-end-wy`` (default 1922 to 2018, utils.paths.DELIVERY_WY, since the Product A run
+  carries the baseline SVs after its delivery period; 0 for no limit)
 
 Outputs
 -------
@@ -42,6 +46,8 @@ Outputs
   - figures/rolling_minima_vs_historical_counts/block_rolling_minima_below_historical_counts.png
     and ``_no5yr.png``
   - figures/annual_block_range/range_100yr_block_means_vs_historical.png and .svg
+- With ``--benchmark-period`` and no ``--out-dir``, the same files in
+  product_b/output/benchmark_WY<first>_<last>/
 
 Dependencies
 ------------
@@ -52,6 +58,7 @@ Usage
     python postprocessing/calsim_runs/_productB_postproc.py
     python postprocessing/calsim_runs/_productB_postproc.py --product-a-pickle-dir ""
     python postprocessing/calsim_runs/_productB_postproc.py --sequence-window-years 2 5 10 --drought-percentile 10
+    python postprocessing/calsim_runs/_productB_postproc.py --benchmark-period 1949 2018
 """
 
 from __future__ import annotations
@@ -88,13 +95,11 @@ _BLOCK_RE = re.compile(r"(?<![A-Za-z0-9])n0*([1-9]|10)(?![A-Za-z0-9])", flags=re
 
 DEFAULT_DROUGHT_PERCENTILE = 5.0
 HEATMAP_ROLLING_WINDOWS: Tuple[int, ...] = (5, 10)
-# Exclude only the specific Cache Slough metric from heatmap outputs.
-# Keep other Cache-related metrics (for example Cache Creek) in the heatmap.
+# Left out of the heat map only, by exact key or label (Cache Creek stays).
 HEATMAP_EXCLUDED_METRIC_KEYS: Tuple[str, ...] = ("C_CSL004A",)
 HEATMAP_EXCLUDED_LABELS: Tuple[str, ...] = ("Cache Slough", "Delta: Cache Slough")
-# Additional metrics excluded only from the block rolling-minima below-historical
-# counts. The CVP and San Luis totals are already represented by their N/S and
-# CVP/SWP component metrics, so counting them would double-count.
+# Left out of the below-historical counts, with HEATMAP_EXCLUDED_LABELS; the CVP and San Luis
+# totals would count their N/S and CVP/SWP components twice.
 BLOCK_ROLLING_COUNT_EXCLUDED_METRIC_KEYS: Tuple[str, ...] = (
     "C_CSL004A",
     "DEL_CVP_TOTAL",
@@ -137,11 +142,7 @@ def metric_label_from_fields(metric_key: str, fields: Dict[str, str]) -> str:
 
 
 def _is_storage_metric(metric_key: str, fields: Dict[str, str]) -> bool:
-    """Return True if the metric belongs to the Storage group.
-
-    Storage metrics are represented by end-of-September carryover (not an annual
-    sum), so y-axis labels for those plots should reflect end-of-September values.
-    """
+    """Return True when the metric's fields.pkl label is in the Storage group."""
     raw = fields.get(metric_key, "")
     if not isinstance(raw, str) or ":" not in raw:
         return False
@@ -149,11 +150,8 @@ def _is_storage_metric(metric_key: str, fields: Dict[str, str]) -> bool:
 
 
 def y_axis_value_label(metric_key: str, fields: Dict[str, str], unit: str) -> str:
-    """Return the appropriate per-water-year y-axis label for a metric.
-
-    Storage metrics use end-of-September carryover values; all other metrics
-    are summed to an annual volume.
-    """
+    """Return the y-axis label of a metric's water-year values: "End-of-September (<unit>)"
+    for Storage, "Annual (<unit>)" otherwise."""
     if _is_storage_metric(metric_key, fields):
         return f"End-of-September ({unit})"
     return f"Annual ({unit})"
@@ -195,14 +193,9 @@ def make_safe_filename(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 def water_year_aggregate(df: pd.DataFrame, metric_key: str, group: str) -> pd.DataFrame:
-    """
-    Returns a DataFrame with columns:
-      Scenario, OctSeptYear, WY_Value
-
-    Rule for mixed metric types:
-      - Storage group: end-of-September value (end of water year)
-      - Else: sum monthly values to annual volume
-    """
+    """Return the water-year values of ``metric_key`` (columns Scenario, OctSeptYear,
+    WY_Value): the end-of-September value for the Storage group, the sum of the months
+    otherwise. Raises ValueError when ``df`` lacks a needed column."""
 
     needed = {"Scenario", "OctSeptYear", metric_key, "Date"}
     missing = needed - set(df.columns)
@@ -484,24 +477,13 @@ def build_block_rolling_below_historical_counts(
     exclude_metric_keys: Sequence[str] = HEATMAP_EXCLUDED_METRIC_KEYS,
     exclude_labels: Sequence[str] = HEATMAP_EXCLUDED_LABELS,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Per-block rolling minima vs historical rolling minimum.
+    """Flag, per metric, block and window of ``window_years``, a block whose worst rolling mean
+    is strictly below the benchmark's, leaving out the metrics of ``exclude_metric_keys`` and
+    ``exclude_labels`` (exact matches).
 
-    For each metric and each window in ``window_years``, compute the worst
-    rolling-mean window for the benchmark scenario and for every Product B
-    block (n01..n10), then flag blocks where the block's worst rolling
-    average is strictly less than the historical worst rolling average.
-
-    Excludes lower-priority metrics using the same policy as the heatmaps
-    (exact metric keys and label matches).
-
-    Returns
-    -------
-    (details, counts)
-        details: one row per (Metric, Block, Window_Years) with both the
-            block and historical rolling minima and the below-historical
-            flag.
-        counts: one row per (Block, Window_Years) with
-            Count_Below_Historical, Total_Metrics, Pct_Below_Historical.
+    Returns ``(details, counts)``: details has one row per Metric, Block and Window_Years with
+    both worst rolling means and Below_Historical; counts has one row per Block and
+    Window_Years with Count_Below_Historical, Total_Metrics and Pct_Below_Historical.
     """
     detail_cols = [
         "Group",
@@ -787,7 +769,7 @@ def build_compact_summary_table(
     stochastic_rolling: pd.DataFrame,
     rolling_windows: Sequence[int] = COMPACT_SUMMARY_WINDOWS,
 ) -> pd.DataFrame:
-    """Build a wide one-row-per-metric summary with annual avg and rolling minima.
+    """Return the one-row-per-metric table of compact_summary.xlsx.
 
     Columns
     -------
@@ -852,7 +834,7 @@ def build_compact_summary_table(
     table["N1_10_Annual_Avg_Bracket"] = table.apply(_value_bracket, axis=1)
     table["N1_10_Annual_Avg_Pct_Diff_Bracket"] = table.apply(_pct_bracket, axis=1)
 
-    # Single-year minimum: pull directly from summary tables (not rolling)
+    # Single-year minima, from the summary tables
     hist_min_1yr = benchmark_summary[["Group", "Metric", "Metric_Label", "Historical_Min_WY_TAF"]].rename(
         columns={"Historical_Min_WY_TAF": "Hist_Min"}
     )
@@ -868,13 +850,12 @@ def build_compact_summary_table(
 
     # Rolling minima columns
     for w in sorted(rolling_windows):
-        # Historical
         hist_w = benchmark_rolling[benchmark_rolling["Window_Years"] == w][
             ["Group", "Metric", "Metric_Label", "Historical_Min_RollingAvg_TAF"]
         ].rename(columns={"Historical_Min_RollingAvg_TAF": f"Hist_{w}yr_Min"})
         table = table.merge(hist_w, on=["Group", "Metric", "Metric_Label"], how="left")
 
-        # Stochastic (single worst across all blocks)
+        # Stochastic: the single worst over all blocks
         stoch_w = stochastic_rolling[stochastic_rolling["Window_Years"] == w][
             ["Group", "Metric", "Metric_Label", "Min_RollingAvg_TAF"]
         ].rename(columns={"Min_RollingAvg_TAF": f"N1_10_{w}yr_Min"})
@@ -887,8 +868,8 @@ def build_compact_summary_table(
 # 100-year block mean range vs historical
 # ---------------------------------------------------------------------------
 
-# Display label and canonical Metric_Label used for lookup. Labels are
-# case/punctuation/space normalized at match time.
+# Per group: the display label and the Metric_Label aliases of each metric, matched after
+# _normalize_label.
 RANGE_FIGURE_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, Tuple[str, ...]], ...]], ...] = (
     (
         "DELTA",
@@ -920,9 +901,7 @@ RANGE_FIGURE_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, Tuple[str, ...]], ...]], 
     ),
 )
 
-# Groups of metric labels whose CDF y-axes should share the same scale and start at zero.
-# Each inner tuple lists the canonical Metric_Label strings (as they appear in fields.pkl)
-# for all metrics in the comparable group.
+# Metric labels (the fields.pkl text after ":") whose CDFs share one y-axis that starts at zero.
 COMPARABLE_CDF_GROUPS: Tuple[Tuple[str, ...], ...] = (
     ("SWP Total Delivery", "CVP North of Delta Delivery", "CVP South of Delta Delivery","CVP Total Delivery"),
 )
@@ -942,7 +921,8 @@ def _normalize_label(label: object) -> str:
 def _resolve_range_metric_rows(
     compact_summary: pd.DataFrame,
 ) -> List[Tuple[str, str, pd.Series]]:
-    """Map requested display labels to rows in compact_summary in canonical order."""
+    """Return (group, display label, compact_summary row) for each metric of
+    RANGE_FIGURE_GROUPS, in that order. Raises ValueError when a metric has no row."""
     if "Metric_Label" not in compact_summary.columns:
         raise ValueError(
             "compact_summary is missing the 'Metric_Label' column required for the range figure."
@@ -1008,16 +988,15 @@ def _ensure_range_pct_diffs(row: pd.Series) -> Tuple[float, float]:
 def plot_100yr_block_mean_range_vs_historical(
     compact_summary: pd.DataFrame,
     out_dir: str | Path,
+    benchmark_name: str = "Historical",
 ) -> Dict[str, str]:
-    """Presentation-quality range/lollipop plot of 100-year block means vs historical.
+    """Draw, per metric of RANGE_FIGURE_GROUPS, the range of the block means' percent
+    differences from the benchmark mean: orange when the range reaches below zero, blue
+    otherwise.
 
-    Each row spans the min-to-max percent difference of the ten Product B
-    100-year block means relative to the historical mean. Rows where the
-    range crosses below zero are colored amber/orange; rows entirely above
-    zero are blue.
-
-    Returns a dict with keys 'png' and 'svg' mapping to saved file paths.
-    Files are written under ``<out_dir>/figures/annual_block_range/``.
+    Writes range_100yr_block_means_vs_historical.png and .svg under
+    ``<out_dir>/figures/annual_block_range/`` and returns their paths by 'png' and 'svg' (svg
+    "" when the SVG export fails). Raises ValueError when compact_summary is empty.
     """
     if compact_summary is None or compact_summary.empty:
         raise ValueError("compact_summary is empty; cannot build range figure.")
@@ -1037,10 +1016,9 @@ def plot_100yr_block_mean_range_vs_historical(
         )
 
     n = len(records)
-    # First record at the top of the chart -> highest y value.
+    # First record at the top of the chart.
     y_positions = list(range(n, 0, -1))
 
-    # Visual palette.
     color_blue = "#1F77B4"
     color_orange = "#D27E2A"
     text_color = "#222222"
@@ -1052,7 +1030,7 @@ def plot_100yr_block_mean_range_vs_historical(
     ax = fig.add_axes([0.28, 0.10, 0.60, 0.80])
     ax.set_facecolor("white")
 
-    # Determine x range from the data, with padding and tidy 5% rounding.
+    # x range: the data, padded and rounded out to 5%.
     pmins = [r["pmin"] for r in records if not pd.isna(r["pmin"])]
     pmaxs = [r["pmax"] for r in records if not pd.isna(r["pmax"])]
     if pmins and pmaxs:
@@ -1069,7 +1047,7 @@ def plot_100yr_block_mean_range_vs_historical(
     ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(0.4, n + 0.6)
 
-    # Group bands (light fill behind each category) + group labels.
+    # Group bands and labels.
     group_bounds: Dict[str, Tuple[int, int]] = {}
     for rec, y in zip(records, y_positions):
         g = rec["group"]
@@ -1107,7 +1085,7 @@ def plot_100yr_block_mean_range_vs_historical(
             clip_on=False,
         )
 
-    # Subtle horizontal separators between groups.
+    # Separators between groups.
     seen: List[str] = []
     for rec in records:
         if rec["group"] not in seen:
@@ -1120,7 +1098,7 @@ def plot_100yr_block_mean_range_vs_historical(
     # Vertical reference at 0% (historical mean).
     ax.axvline(0.0, color="#3C4A57", linewidth=1.0, zorder=2)
 
-    # X-axis grid + ticks formatted as percentages.
+    # x grid and percent ticks.
     ax.xaxis.set_major_locator(mticker.MultipleLocator(10))
     ax.xaxis.set_major_formatter(
         mticker.FuncFormatter(lambda v, _p: f"{int(round(v))}%")
@@ -1128,7 +1106,7 @@ def plot_100yr_block_mean_range_vs_historical(
     ax.grid(axis="x", color=grid_color, linewidth=0.8, alpha=1.0, zorder=1)
     ax.set_axisbelow(True)
 
-    # Range segments + endpoint markers + annotations.
+    # Range segments, end markers and labels.
     for rec, y in zip(records, y_positions):
         pmin = rec["pmin"]
         pmax = rec["pmax"]
@@ -1162,7 +1140,6 @@ def plot_100yr_block_mean_range_vs_historical(
             color=text_color,
         )
 
-    # Y tick labels = metric display labels.
     ax.set_yticks(y_positions)
     ax.set_yticklabels(
         [r["label"] for r in records], fontsize=13, color=text_color
@@ -1175,17 +1152,16 @@ def plot_100yr_block_mean_range_vs_historical(
     ax.spines["bottom"].set_linewidth(1.0)
 
     ax.set_xlabel(
-        "Range of 100-year block means relative to historical mean (%)",
+        f"Range of 100-year block means relative to {benchmark_name[:1].lower()}{benchmark_name[1:]} mean (%)",
         fontsize=13,
         color=muted_text,
         labelpad=8,
     )
 
-    # Figure-level title.
     fig.text(
         0.04,
         0.955,
-        "Range of 100-Year Block Means vs Historical",
+        f"Range of 100-Year Block Means vs {benchmark_name}",
         fontsize=22,
         fontweight="bold",
         color="#0B3D59",
@@ -1193,7 +1169,6 @@ def plot_100yr_block_mean_range_vs_historical(
         va="center",
     )
 
-    # Outputs.
     out_root = Path(out_dir)
     fig_dir = out_root / "figures" / "annual_block_range"
     fig_dir.mkdir(parents=True, exist_ok=True)
@@ -1204,8 +1179,7 @@ def plot_100yr_block_mean_range_vs_historical(
         fig.savefig(svg_path, facecolor="white", bbox_inches="tight", pad_inches=0.15)
         svg_out = str(svg_path)
     except Exception:
-        # SVG export is optional; PNG is the primary output. Swallow any
-        # backend-specific failure and report an empty SVG path instead.
+        # The SVG is optional; a backend failure leaves its path empty.
         svg_out = ""
     plt.close(fig)
     return {"png": str(png_path), "svg": svg_out}
@@ -1230,14 +1204,10 @@ def build_heatmap_data(
     drought_percentile: float = DEFAULT_DROUGHT_PERCENTILE,
     rolling_window_years: Sequence[int] = HEATMAP_ROLLING_WINDOWS,
 ) -> pd.DataFrame:
-    """Build a long-form DataFrame with % diff vs benchmark for key stats.
-
-    Stats:
-    - Mean Annual
-    - P5 Annual
-    - Worst 5-year Rolling Avg
-    - Worst 10-year Rolling Avg
-    """
+    """Return the percent difference of each block from the benchmark (columns Group, Metric,
+    Metric_Label, Block, Stat, Pct_Diff, Block_Value, BM_Value) for the stats Mean Annual,
+    P<drought_percentile> Annual and Worst <w>-yr Rolling Avg, for each window w of
+    ``rolling_window_years`` between ``min_window_years`` and ``max_window_years``."""
     benchmark = annual_long[annual_long["Scenario"] == benchmark_name].copy()
     blocks = annual_long[annual_long["Block_Index"].notna()].copy()
 
@@ -1318,12 +1288,8 @@ def filter_heatmap_metrics(
     excluded_metric_keys: Sequence[str] = HEATMAP_EXCLUDED_METRIC_KEYS,
     excluded_labels: Sequence[str] = HEATMAP_EXCLUDED_LABELS,
 ) -> pd.DataFrame:
-    """Remove lower-priority variables from heatmap outputs only.
-
-    The annual, rolling, and compact summary tables keep all metrics. This
-    filter is deliberately applied only to the heatmap workbook and heatmap
-    figures. Use exact metric keys / labels.
-    """
+    """Drop the excluded metrics (exact key or label match) from the heat map data; the other
+    tables keep every metric."""
     if heatmap_long.empty:
         return heatmap_long.copy()
 
@@ -1348,10 +1314,8 @@ def plot_heatmap(
     out_dir: str | Path,
     benchmark_name: str = "Historical",
 ) -> Dict[str, str]:
-    """Generate one heatmap PNG per stat.
-
-    Positive values are intentionally mapped to blue.
-    """
+    """Write one heat map PNG per stat under ``<out_dir>/figures/heatmap/`` and return the
+    paths by stat."""
     import matplotlib.colors as mcolors
 
     out_dir = Path(out_dir)
@@ -1492,11 +1456,8 @@ def plot_monthly_cdf(
     unit: str = "TAF",
     y_lim: tuple[float, float] | None = None,
 ) -> None:
-    """Plot a monthly CDF using all monthly values for each scenario.
-
-    This mirrors the annual CDF styling but does not aggregate to water years;
-    each scenario contributes its complete monthly time series for the metric.
-    """
+    """Plot the CDF of all monthly values of each scenario, styled like
+    :func:`plot_annual_cdf`."""
     if metric_key not in df_values.columns or "Scenario" not in df_values.columns:
         return
 
@@ -1550,10 +1511,8 @@ def plot_summary_boxplots(
     benchmark_name: str = "Historical",
     unit: str = "TAF",
 ) -> Dict[str, str]:
-    """Create per-metric boxplots with one historical box and one box per Product B block.
-
-    Each box contains annual water-year values.
-    """
+    """Draw per metric a box plot of the water-year values of the benchmark and of each block
+    under ``<out_dir>/figures/block_boxplots/``."""
     out_dir = Path(out_dir)
     fig_dir = out_dir / "figures" / "block_boxplots"
     fig_dir.mkdir(parents=True, exist_ok=True)
@@ -1562,7 +1521,6 @@ def plot_summary_boxplots(
     if annual_long.empty:
         return outputs
 
-    # Plot color palette
     _BLUE = "#003D6B"
     _LIGHT_BLUE = "#B0C4DE"
     _GRAY = "#5A5A5A"
@@ -1771,11 +1729,9 @@ def plot_worst_window_sequences(
     sequence_window_years: Sequence[int] = DEFAULT_SEQUENCE_WINDOWS,
     sequence_frame_years: int = DEFAULT_SEQUENCE_FRAME_YEARS,
 ) -> Dict[str, str]:
-    """Create per-metric overlays of the worst historical and all block drought windows.
-
-    A 2-year window is plotted in a compact 6-year frame with the middle two years
-    highlighted. Other windows use ``sequence_frame_years`` with the window centered.
-    """
+    """Draw per metric and window length the worst rolling window of the benchmark and of each
+    block, centered in a frame of ``sequence_frame_years`` (TWO_YEAR_SEQUENCE_FRAME_YEARS for a
+    2-year window), with the driest block highlighted."""
     units = units or {}
     out_dir = Path(out_dir)
     fig_root = out_dir / "figures" / "worst_window_sequences"
@@ -1832,7 +1788,7 @@ def plot_worst_window_sequences(
             fig_width = 9.0 if frame_years <= 6 else 12.0
             fig, ax = plt.subplots(figsize=(fig_width, 5.5))
 
-            # Shaded critical window with subtle edge lines
+            # Shaded critical window
             window_pos_start = (frame_years - window_years) // 2 + 1
             window_pos_end = window_pos_start + window_years - 1
             ax.axvspan(window_pos_start - 0.5, window_pos_end + 0.5,
@@ -1864,8 +1820,7 @@ def plot_worst_window_sequences(
                     markersize=4.5,
                 )
 
-            # Identify the driest block as the one with the lowest rolling_avg
-            # over its worst window. All other blocks are drawn in gray.
+            # The driest block has the lowest worst-window mean.
             worst_block_index = None
             if block_frames:
                 worst_block_index = min(
@@ -1873,9 +1828,8 @@ def plot_worst_window_sequences(
                     key=lambda bf: bf[2]["rolling_avg"],
                 )[1]
 
-            # Block traces: gray for non-highlight, crimson for the driest block.
-            # Only the driest block is added to the legend; non-highlight gray
-            # blocks are collapsed into a single proxy entry below.
+            # The driest block in crimson with its own legend entry; the others in gray under
+            # one proxy entry.
             for block_label, block_index, block_frame in block_frames:
                 is_worst = block_index == worst_block_index
                 color = "crimson" if is_worst else "0.65"
@@ -1886,9 +1840,6 @@ def plot_worst_window_sequences(
                         f", avg {block_frame['rolling_avg']:,.0f})"
                     )
                 else:
-                    # "_nolegend_" prefix prevents this trace from appearing
-                    # in get_legend_handles_labels(); the proxy handle below
-                    # represents all gray blocks.
                     label = "_nolegend_"
                 _plot_sequence_trace(
                     ax,
@@ -1923,13 +1874,8 @@ def plot_worst_window_sequences(
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
 
-            # Annotation for shaded region is now represented by a legend patch.
-
-            # Build a compact custom legend:
-            #   - Historical (black square trace, label includes WY range/avg)
-            #   - Driest block (crimson, label includes Yr range/avg)
-            #   - Other blocks (n=N) (gray proxy line)
-            #   - Critical window (light gray patch)
+            # Legend: the benchmark, the driest block, one gray proxy for the other blocks and
+            # a patch for the critical window.
             from matplotlib.patches import Patch
 
             handles, labels = ax.get_legend_handles_labels()
@@ -1985,17 +1931,14 @@ def plot_1000yr_timeseries(
     product_a_annual: pd.DataFrame | None = None,
     product_a_label: str = "Product A",
     product_a_start_wy: int | None = None,
+    product_a_end_wy: int | None = None,
 ) -> Dict[str, str]:
-    """Create a stitched 1000-year time series plot for each metric.
+    """Draw per metric the benchmark's water years followed by blocks n01-n10 on one sequence
+    index, with 10-year rolling means and the benchmark and Product B means as reference lines.
 
-    The historical benchmark trace is plotted first, then blocks n01-n10
-    are concatenated sequentially with a continuous sequence index.
-    The historical benchmark mean is shown as a horizontal reference line.
-
-    If ``product_a_annual`` is provided (columns: Metric, WY, WY_Value), an
-    additional trace is overlaid in the historical region. Each Product A WY
-    is aligned to the historical x-axis by water year (so a 50-year Product A
-    sequence appears at the same x-position as the matching historical years).
+    ``product_a_annual`` (columns Metric, WY, WY_Value), when given, adds the 10-year rolling
+    mean of Product A over ``product_a_start_wy`` to ``product_a_end_wy`` (None: no limit), at
+    the x positions of the benchmark's matching water years.
     """
     out_dir = Path(out_dir)
     fig_dir = out_dir / "figures" / "timeseries_1000yr"
@@ -2082,14 +2025,15 @@ def plot_1000yr_timeseries(
             if not pa_metric.empty:
                 pa_wys = pa_metric["WY"].astype(int).to_numpy()
                 pa_vals = pa_metric["WY_Value"].to_numpy(dtype=float)
+                keep = np.ones(pa_wys.size, dtype=bool)
                 if product_a_start_wy is not None:
-                    keep = pa_wys >= int(product_a_start_wy)
-                    pa_wys = pa_wys[keep]
-                    pa_vals = pa_vals[keep]
-                # Map each PA water year to its x position via the explicit
-                # hist_wys -> hist_x_arr index. This is robust to gaps in the
-                # benchmark series (hist_df drops null annual values, so WYs
-                # are not necessarily contiguous).
+                    keep &= pa_wys >= int(product_a_start_wy)
+                if product_a_end_wy is not None:
+                    keep &= pa_wys <= int(product_a_end_wy)
+                pa_wys = pa_wys[keep]
+                pa_vals = pa_vals[keep]
+                # Map water years to x through the benchmark's own years, which can have gaps
+                # (hist_df drops null values).
                 wy_to_x = {int(wy): int(x) for wy, x in zip(hist_wys, hist_x_arr)}
                 pa_pairs = [(wy_to_x[w], v) for w, v in zip(pa_wys, pa_vals) if int(w) in wy_to_x]
                 if pa_pairs:
@@ -2282,9 +2226,24 @@ def run_post_processing_package(
     product_a_pickle_dir: str | Path | None = None,
     product_a_label: str = "Product A",
     product_a_start_wy: int | None = DELIVERY_WY[0],
+    product_a_end_wy: int | None = DELIVERY_WY[1],
+    benchmark_period: Tuple[int, int] | None = None,
 ) -> Dict[str, str]:
     df_values, _df_diffs, units, fields = load_pickles(pickle_dir)
     df_values["Date"] = pd.to_datetime(df_values["Date"])
+
+    if benchmark_period is not None:
+        # Keep the benchmark's water years in the period and name it after them, so every
+        # table and figure compares the blocks with that part of the run.
+        first_wy, last_wy = benchmark_period
+        is_bm = df_values["Scenario"] == benchmark_name
+        in_period = df_values["OctSeptYear"].between(first_wy, last_wy)
+        if not (is_bm & in_period).any():
+            raise ValueError(f"benchmark {benchmark_name!r} has no water years in WY{first_wy}-{last_wy}")
+        df_values = df_values[~is_bm | in_period].copy()
+        period_name = f"{benchmark_name} WY{first_wy}-{last_wy}"
+        df_values.loc[df_values["Scenario"] == benchmark_name, "Scenario"] = period_name
+        benchmark_name = period_name
 
     metric_groups = metric_groups_from_fields(fields)
     metric_keys = [col for col in df_values.columns if col not in FIXED_COLS]
@@ -2331,6 +2290,7 @@ def run_post_processing_package(
         range_figure_paths = plot_100yr_block_mean_range_vs_historical(
             compact_summary=compact_summary,
             out_dir=out_path,
+            benchmark_name=benchmark_name,
         )
     except ValueError as exc:
         print(f"[range_100yr_block_means] skipped: {exc}")
@@ -2432,8 +2392,7 @@ def run_post_processing_package(
     block_rolling_issue_counts_figure_dir = (
         out_path / "figures" / "rolling_minima_vs_historical_counts"
     )
-    # Bar chart variants: user-selectable window subsets.
-    # Default: one with all three windows (2, 5, 10), one without the 5-year window.
+    # One chart with the 2-, 5- and 10-year windows, one without the 5-year window.
     issue_count_chart_variants: Sequence[Tuple[str, Tuple[int, ...]]] = (
         ("block_rolling_minima_below_historical_counts.png", (2, 5, 10)),
         ("block_rolling_minima_below_historical_counts_no5yr.png", (2, 10)),
@@ -2447,16 +2406,14 @@ def run_post_processing_package(
             window_years=windows_subset,
         )
         block_rolling_issue_counts_figures.append(str(fig_path))
-    # Keep primary (all-windows) figure path for backward compatibility.
+    # The all-windows chart, also returned on its own.
     block_rolling_issue_counts_figure = (
         block_rolling_issue_counts_figure_dir
         / issue_count_chart_variants[0][0]
     )
 
     # -- Annual CDFs --
-    # Build per-metric y_lim overrides for comparable delivery groups.
-    # fields values look like "GROUP: Display Label"; match on the display label
-    # (text after the first colon) so COMPARABLE_CDF_GROUPS entries align.
+    # Shared y-limits for COMPARABLE_CDF_GROUPS, matched on the label after the first colon.
     _label_to_key: Dict[str, str] = {
         metric_label_from_fields(k, fields): k for k in fields
     }
@@ -2466,13 +2423,13 @@ def run_post_processing_package(
         _group_keys = [_label_to_key[lbl] for lbl in _group_labels if lbl in _label_to_key]
         if len(_group_keys) < 2:
             continue
-        # Annual: find max WY_Value across all scenarios and all metrics in the group.
+        # Annual: the group's largest water-year value over all scenarios.
         _ann_vals = annual_long[annual_long["Metric"].isin(_group_keys)]["WY_Value"].dropna()
         _ann_ymax = float(_ann_vals.max()) if not _ann_vals.empty else None
         if _ann_ymax is not None and _ann_ymax > 0:
             for _k in _group_keys:
                 _annual_y_lims[_k] = (0.0, _ann_ymax)
-        # Monthly: find max raw monthly value across all scenarios and all metrics in the group.
+        # Monthly: the group's largest monthly value over all scenarios.
         _mon_cols = [k for k in _group_keys if k in df_values.columns]
         if _mon_cols:
             _mon_ymax = float(df_values[_mon_cols].max().max())
@@ -2554,6 +2511,7 @@ def run_post_processing_package(
         product_a_annual=product_a_annual,
         product_a_label=product_a_label,
         product_a_start_wy=product_a_start_wy,
+        product_a_end_wy=product_a_end_wy,
     )
 
     return {
@@ -2592,8 +2550,19 @@ def main() -> None:
     parser.add_argument("--benchmark-name", default="Historical", help="Benchmark scenario name in values.pkl")
     parser.add_argument(
         "--out-dir",
-        default=str(OUT_DIR),
-        help="Output directory for Product B post-processing",
+        default=None,
+        help=(
+            f"Output directory (default {OUT_DIR}, or its benchmark_WY<first>_<last>/ "
+            "with --benchmark-period)"
+        ),
+    )
+    parser.add_argument(
+        "--benchmark-period",
+        nargs=2,
+        type=int,
+        metavar=("FIRST_WY", "LAST_WY"),
+        default=None,
+        help="Compare the blocks with the benchmark over these water years only (default: all).",
     )
     parser.add_argument("--min-window-years", type=int, default=2, help="Minimum rolling window in years")
     parser.add_argument("--max-window-years", type=int, default=10, help="Maximum rolling window in years")
@@ -2639,12 +2608,26 @@ def main() -> None:
             f"on the 1000-yr timeseries (default: {DELIVERY_WY[0]}). Use 0 to disable filtering."
         ),
     )
+    parser.add_argument(
+        "--product-a-end-wy",
+        type=int,
+        default=DELIVERY_WY[1],
+        help=(
+            "Last water year to include from the Product A series when overlaying "
+            f"on the 1000-yr timeseries (default: {DELIVERY_WY[1]}). Use 0 to disable filtering."
+        ),
+    )
     args = parser.parse_args()
+    out_dir = args.out_dir
+    if out_dir is None:
+        out_dir = OUT_DIR
+        if args.benchmark_period:
+            out_dir = OUT_DIR / f"benchmark_WY{args.benchmark_period[0]}_{args.benchmark_period[1]}"
 
     outputs = run_post_processing_package(
         pickle_dir=args.pickle_dir,
         benchmark_name=args.benchmark_name,
-        out_dir=args.out_dir,
+        out_dir=out_dir,
         min_window_years=args.min_window_years,
         max_window_years=args.max_window_years,
         drought_percentile=args.drought_percentile,
@@ -2653,6 +2636,8 @@ def main() -> None:
         product_a_pickle_dir=args.product_a_pickle_dir or None,
         product_a_label=args.product_a_label,
         product_a_start_wy=(args.product_a_start_wy if args.product_a_start_wy and args.product_a_start_wy > 0 else None),
+        product_a_end_wy=(args.product_a_end_wy if args.product_a_end_wy and args.product_a_end_wy > 0 else None),
+        benchmark_period=tuple(args.benchmark_period) if args.benchmark_period else None,
     )
 
     print("Created:")

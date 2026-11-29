@@ -159,6 +159,14 @@ Each module compares a single set with a reference over WY1922-2018, flows in TA
   draws them from the v1.0 Product A compile (WY1972-2018).
 - The compilers' statistics use a storage SV's end-of-September value. v1.0 summed storage over
   the water year, 12 times its mean.
+- `_productB_postproc.py` overlays Product A through WY2018. `--benchmark-period 1949 2018`
+  compares the chunks with the baseline over the water years WGEN resamples. Results:
+  {doc}`results_product_b`.
+- The Product B study needs WRESL Fixes 1, 2 and 11
+  (`postprocessing/calsim_runs/infeasibilities/wresl_modifications/`); v1.0 also needed 3 to 10.
+  Fix 11 floors the Lyons water available at zero (chunk n10, June 2006).
+- The diagnostics of {doc}`calsim-run/sjr_infeasibility_report` read the v1.0 Product B data from
+  a 1.9 MB extract that `build_v10_extract.py` writes from `GENERATED_v1.0`.
 
 ## v1.0 (2026-07-23)
 

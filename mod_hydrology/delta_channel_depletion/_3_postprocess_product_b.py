@@ -13,8 +13,7 @@ previous CSV is never left in place.
 Inputs
 ------
 Under <generated>/mod_hydrology/delta_channel_depletion/:
-- DeltaChannelDepletion_Runs/DCD_Calsim3_PlanningStudy_Product_B/CS3sv_DCD_PRISM_Dtrnd_n01.DSS
-  ... _n10.DSS
+- DeltaChannelDepletion_Runs/DCD_Product_B/CS3sv_DCD_PRISM_Dtrnd_n01.DSS ... _n10.DSS
 - --compare-a: output/_2_postprocess_single/Product_A/DeltaChannelDepletion_DSS.csv (CFS,
   converted here)
 - inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER
@@ -70,7 +69,7 @@ CFS_TAF_PER_DAY = 86400.0 / 43560.0 / 1000.0
 
 # DSS source paths
 _DCD_RUNS = _GEN_DIR / "DeltaChannelDepletion_Runs"
-_PRODUCT_B_DIR = _DCD_RUNS / "DCD_Calsim3_PlanningStudy_Product_B"
+_PRODUCT_B_DIR = _DCD_RUNS / "DCD_Product_B"
 _PRODUCT_A_MERGED = (
     _GEN_DIR / "output" / "_2_postprocess_single" / CLIMATE_SETS["A"]["name"] / "DeltaChannelDepletion_DSS.csv"
 )

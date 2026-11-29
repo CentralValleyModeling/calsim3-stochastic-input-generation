@@ -52,10 +52,6 @@ from pathlib import Path
 
 from utils.env_check import require_env
 
-# Fail fast if the running interpreter is missing pipeline dependencies (e.g.
-# user ran the script in the wrong shell). Every numbered pipeline script
-# imports from utils.paths, so the check fires once per script invocation.
-# See utils/env_check.py for the rationale.
 require_env()
 
 # ---------------------------------------------------------------------------
@@ -125,31 +121,21 @@ def get_base_dir() -> Path:
 
 def get_generated_dir() -> Path:
     """Return ``<data_dir>/<generated_dir>`` (``GENERATED`` by default; an absolute
-    ``generated_dir`` stands alone): all module input/output. The SAC-SMA chain uses
-    ``GENERATED``; a chain on another rim-inflow model keeps its own folder. The path is
-    normalized before the long-path prefix, which Windows reads literally, so a ``..`` in it
-    works."""
+    ``generated_dir`` stands alone). The SAC-SMA chain uses ``GENERATED``; a chain on another
+    rim-inflow model keeps its own folder. The path is normalized before the long-path prefix,
+    which Windows reads literally, so a ``..`` in it works."""
     return _long_path(Path(os.path.normpath(_DATA_ROOT / _CFG["generated_dir"])))
 
 
 def get_module_generated_dir(module: str) -> Path:
-    """Return ``<generated_dir>/<module>/``.
-
-    Parameters
-    ----------
-    module : str
-        Slash-separated module path, e.g. ``"mod_hydrology/calsimhydro"``
-        or ``"mod_climate"``.
-    """
+    """Return ``<generated_dir>/<module>``, ``module`` e.g. ``"mod_hydrology/calsimhydro"``."""
     return get_generated_dir() / module
 
 
 def get_archive_dir() -> Path:
-    """Return ``<data_dir>/<archive_dir>``: the read-only v1.0 GENERATED tree.
-
-    Holds the VIC-based release (git tag ``v1.0``), read for comparisons against v1.0
-    (sv_compile/single_series_compilation.py --archive). Never write to it.
-    """
+    """Return ``<data_dir>/<archive_dir>``: the read-only GENERATED tree of the VIC-based v1.0
+    release (git tag ``v1.0``). sv_compile/single_series_compilation.py --archive and
+    calsim_runs/infeasibilities/build_v10_extract.py read it. Never write to it."""
     return DATA_DIR / _CFG["archive_dir"]
 
 
@@ -247,9 +233,7 @@ def require_pinned_run(folder: Path) -> dict:
     they come from the configured model (``inflow_model``) at the pinned version
     (``inflow_pin``) with no modified files, in a run that passed every gate, on the inputs G2
     last checked (``forcing_identity.csv`` of ``_1_build_forcing.py``). A run is clean only
-    when the version it found is its pin, so the pin it records stands for the version. Outputs
-    left over from another model, an earlier pin or an earlier input, or from a step that was
-    not re-run after the config or the input changed, fail here."""
+    when the version it found is its pin, so the pin it records stands for the version."""
     path = folder / INFLOW_PROVENANCE
     if not path.exists():
         raise FileNotFoundError(f"{folder}: no {INFLOW_PROVENANCE}, so the run behind these "
@@ -350,9 +334,7 @@ def sha256_file(path: Path) -> str:
 
 
 def remove_tree(path: Path) -> None:
-    """Delete an output folder before it is regenerated. OneDrive marks the folders it has
-    synced read-only, which makes Windows refuse to remove them, so the flag is cleared on
-    the way."""
+    """Delete an output folder, clearing the read-only flag OneDrive sets on synced folders."""
     if path.exists():
         shutil.rmtree(path, onerror=_clear_readonly)
 
