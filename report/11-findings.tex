@@ -1,0 +1,71 @@
+\chapter{Findings and Open Items}\label{ch:findings}
+
+Two differences in the v1.1 inputs explain much of the departure from the DCR 2023 baseline: lower rim inflows before 1972 and a shift in applied water demand from spring to summer.
+
+\section{Findings}\label{sec:findings}
+
+\subsection{Rim inflows before 1972}
+
+Rim inflows computed by SAC-SMA are not adjusted for bias (Section~\ref{sec:mod-hydrology-rim-inflow}). In Historical\_Unsplit, mean annual unimpaired flow of the Sacramento River above Bend Bridge is 17.5\% below the baseline over WY1922-1971 and 5.0\% below over WY1972-2018 (Table~\ref{tab:05-4}).
+
+Over WY1922-1971, mean annual Delta inflow in the Historical\_Unsplit run is 1,146 TAF/yr below the baseline. The swap runs (Section~\ref{sec:swap-runs}) attribute 770 TAF/yr of the shortfall to inputs outside the CalSimHydro group, primarily rim inflows.
+
+Over WY1922-1949, the Historical\_Unsplit inputs show 15.7\% less mean annual precipitation in the Shasta basin and 22\% less mean annual inflow to Shasta Lake than the baseline.
+
+Over WY1950-1971, mean annual inflow to Shasta Lake remains 436 TAF/yr below the baseline. Unimpaired flow at Oroville is 200 TAF/yr below the baseline. At Millerton, the shortfall in mean annual inflow is 173 TAF/yr (9.8\%), compared with a 3.5\% shortfall in basin precipitation (Chapter~\ref{ch:diagnosis}).
+
+\subsection{CalSimHydro demand and San Luis CVP storage}
+
+In both WY1922-1971 and WY1972-2018, Historical\_Unsplit mean annual applied water demand exceeds the baseline by about 5\% and deep percolation by 12-13\%. Most of the difference arises from the procedure for estimating crop and native vegetation evapotranspiration (ET). The v1.1 inputs use DWR's DCR 2025 procedure rather than the DCR 2023 procedure (Section~\ref{sec:reference-et}).
+
+In reruns with the DCR 2023 baseline ET file (\texttt{CS3\_ET.dss}), CalSimHydro applied water demand and deep percolation are both within 3\% of the baseline over WY1922-2018. CalSimHydroEE deep percolation averages 21.0 TAF/yr compared with 20.1 TAF/yr in the baseline (Sections~\ref{sec:mod-hydrology-calsimhydro} and~\ref{sec:mod-hydrology-calsimhydro-ee}).
+
+The timing of applied water demand affects the Central Valley Project (CVP) share of storage at San Luis Reservoir. In the CVP south-of-Delta agricultural and exchange contractor units, Historical\_Unsplit demand over WY1972-2018 averages 246 TAF below the baseline from February to June and 257 TAF above from July to September. The CVP draws on San Luis storage to meet the additional summer demand.
+
+Mean end-of-September San Luis CVP storage in the Historical\_Unsplit run is 78 TAF (34.1\%) below the baseline over WY1972-2018. The CalSimHydro inputs account for 72 TAF of the shortfall. Restoring baseline SVs for the CVP south-of-Delta units alone recovers 61 TAF (Chapter~\ref{ch:diagnosis}).
+
+Mean end-of-September San Luis CVP storage in the Product A run is 36.9\% below the WY1972-2018 baseline mean. For Product B, the average of the chunk means is 33.2\% below the WY1922-2021 baseline mean.
+
+\subsection{Product B Delta inflow and the baseline comparison period}
+
+For Product B, the Stochastic Weather Generator (WGEN) resamples the climate of calendar years 1948-2018, the period for which atmospheric circulation data are available. The climate data span WY1948 through WY2019, with complete water years for WY1949-2018. Mean annual Delta inflow in the baseline run is 7.3\% higher over those complete water years than over WY1922-2021.
+
+Averaged across the ten Product B chunks, mean annual Delta inflow is 7.3\% above the WY1922-2021 baseline mean. The Product B and WY1949-2018 baseline means both round to 22,923 TAF/yr. Four chunk means exceed the WY1949-2018 baseline mean and six fall below it (Chapter~\ref{ch:results-product-b}).
+
+\subsection{Trinity precipitation}
+
+Over WY1922-2018, mean annual precipitation for the Trinity basin in the baseline precipitation SV is about 40\% below the PRISM estimate (Section~\ref{sec:mod-forcing-climate}). Mean annual unimpaired flow at Trinity in Historical\_Unsplit is 48.9\% above the baseline over WY1922-1971 and 9.9\% above over WY1972-2018 (Table~\ref{tab:05-4}).
+
+\section{Open items and recommendations}\label{sec:open-items}
+
+\subsection{Verona closure term: review before release}
+
+The input calculation treated the January 1953 Verona closure term as missing in 42 Product B months (Section~\ref{sec:mod-other-closure-terms}). Before releasing version 1.1, verify the baseline value, resolve how the reader handles it and assess the effect on CalSim 3 operations. The current runs do not measure that effect.
+
+\subsection{Questions for further study}
+
+\begin{itemize}
+\item Investigate why SAC-SMA underestimates Shasta and Millerton inflows relative to the baseline over WY1950-1985. The respective shortfalls increase from 7.0\% and 9.8\% in WY1950-1971 to 10.8\% and 15.6\% in WY1972-1985. By WY1986-2015 the differences narrow to 1.6\% at Shasta and 5.0\% at Millerton (Chapter~\ref{ch:diagnosis}).
+\item The method of estimating James Bypass inflow (I\_JBP006) by water year type needs review. Over WY1972-2018, substituting baseline values for both I\_JBP006 and Millerton inflow eliminates the differences between the Historical\_Unsplit and baseline runs in mean annual Mendota Pool surplus and James Bypass flow. Together the two inputs account for 101 TAF/yr of the 403 TAF/yr shortfall in mean annual San Joaquin River flow at Vernalis (Chapter~\ref{ch:diagnosis}).
+\item Some daily precipitation values in the historical non-detrended climate (WGEN Historical\_Unsplit) are ten times too large. The climate reader corrects 289 listed values, all within the 4,410 grid cells used by SAC-SMA. For any other day from June through August with precipitation of 150 mm or more, the reader issues a warning. The list of corrections needs to be extended to the remaining cells.
+\item WGEN has no climate data before 1948 from which to resample the droughts of the 1920s and 1930s for Product B. Paleo conditioning or a longer record of weather regimes would allow Product B to include those droughts.
+\end{itemize}
+
+\subsection{Corrections to CalSim 3 inputs}
+
+Each correction requires a rerun of the affected module for all three climate sets and recompilation of the CalSim 3 inputs.
+
+\begin{itemize}
+\item Recompute the Shasta climate averages (SH\_UHH) with the available grid that excludes 1,084 sq mi outside the modeled drainage, mostly in the normally closed Goose Lake basin. The delivered rim inflows use a separate boundary and do not require this correction.
+\item Correct the ALDER coordinates before recomputing evaporation for all three climate sets. The database assigns ALDER the coordinates of Caples Lake. For Historical\_Unsplit over WY1922-2018, using the grid cell near Alder Creek reduces the shortfall in mean annual evaporation from 33\% to 3.4\% of the baseline rate (Section~\ref{sec:mod-reservoir-evaporation}).
+\item The generated evaporation rates for the five State Water Project terminal reservoirs (CSTIC, DELVE, PRRIS, PYRMD and SVRWD) are gross rates. The baseline rates are net of precipitation at each reservoir. Over WY1922-2018, mean annual evaporation rates in Historical\_Unsplit are 6.5\% to 53\% above the baseline (Section~\ref{sec:mod-reservoir-evaporation}). Precipitation at each reservoir should be subtracted from gross evaporation for each climate set.
+\item The thresholds for the Upper Yuba Bear water year allocation ratio (PGE\_WY\_ALLOCATION\_SV) were fitted to Folsom unimpaired flow (UNIMP\_FOLS). The calculation should use UNIMP\_FOLS instead of FOLSM\_INFLOW. With CalSim 3 baseline inputs over WY1922-2018, the estimated ratio matches the baseline ratio with \(R^2\) of 0.75 for FOLSM\_INFLOW and 0.90 for UNIMP\_FOLS (Section~\ref{sec:mod-other-upper-watershed}).
+\end{itemize}
+
+\subsection{DCR 2025 and DCR 2027 baselines}
+
+The next version will generate inputs for the DCR 2025 CalSim 3 baseline. The v1.1 ET procedure already follows DCR 2025 (Section~\ref{sec:reference-et}).
+
+In the Historical\_Unsplit CalSimHydro runs over WY1922-2018, the v1.1 CUP+ inputs give 32\% more crop ET from May to September and 26\% less native vegetation ET from October to April than the DCR 2023 baseline file (\texttt{CS3\_ET.dss}). Substituting the baseline file removes most of the excess applied water demand. DWR's 2025 historical PyCUP run gives native vegetation ET close to the v1.1 estimate in water budget area 02, the only area compared (Sections~\ref{sec:mod-hydrology-calsimhydro} and~\ref{sec:mod-hydrology-calsimhydro-ee}).
+
+The modules that run CalSimHydro, CalSimHydroEE, Small Watersheds and Delta Channel Depletion must match the DCR 2025 baseline. The salinity SVs must repeat a water year from that baseline. Both requirements also apply to DCR 2027, which will retire several closure terms and may change reservoir sedimentation and operating rules. Integration tests for DCR 2027 should include runs with the stochastic inputs.

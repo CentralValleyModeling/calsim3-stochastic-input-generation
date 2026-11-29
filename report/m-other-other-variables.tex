@@ -1,0 +1,112 @@
+\section{Other variables}\label{sec:mod-other-other-variables}
+
+The inventory's Other category collects the CalSim 3 inputs that fit no other category: flow terms, return flows, a loss, an index and capacities. Seven of them are generated for each set (Table~\ref{tab:p-1}), each by the method that suits it: monthly averages by water year type, a quantile map, a hybrid of the two, or a direct calculation from precipitation. Against the baseline over WY1922-2018, the monthly \(R^2\) of the Historical\_Unsplit series runs from 0.53 for the return flow R\_RFS71A\_OMR039\_SV to 0.99 for the EBMUD terminal reservoir loss. The annual volumes are within 3.3\% of the baseline except for the NDOI precipitation accretion, which is 9.4\% below it because the grid cell near Stockton carries less precipitation than the baseline implies. Two Cross Valley Canal capacity terms repeat one water year of the baseline. The inventory also files the B120 forecasts (Goodyear and Smartville, February to May) and WYT\_SAC\_VA\_ under this category, and the baseline uses none of them.
+
+\subsection{Scope analysis}
+
+Table~\ref{tab:p-1} lists the seven generated terms and the two repeating capacity terms with their methods. The other terms of the category are constant or repeating in the baseline, or are not used by it.
+
+\begin{table}[htbp]
+\caption{Miscellaneous terms and their reconstruction methods}\label{tab:p-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{205pt}>{\centering\arraybackslash}p{59pt}>{\centering\arraybackslash}p{135pt}@{}}
+\toprule
+\thead{Term - Part B} & \thead{Term - Part C} & \thead{Methodology} \\
+\midrule
+TULE\_WET\_INDX & FRIANT-INDX & Quantile Mapping \\
+DELTAACCRETIONFORNDOI & FLOW & Direct Calculation \\
+C\_CBD001HIST & FLOW & Hybrid (QM + WYT) \\
+C\_KLR005HIST & FLOW & Hybrid (QM + WYT) \\
+R\_60N\_NA4\_SJR022\_SV & RETURN-FLOW & Water Year Type Averaging \\
+R\_RFS71A\_OMR039\_SV & RETURN-FLOW & Water Year Type Averaging \\
+EBTML\_LOSS & LOSS & Water Year Type Averaging \\
+CAP\_C\_CAA238\_CVC\_F, CAP\_C\_CAA238\_CVC\_R & CAPACITY & Repeating Time Series \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Methodology overview}
+
+Water year type monthly averaging (WYT, Section~\ref{sec:alternative-methods}) builds the two San Joaquin River return flows and the EBMUD terminal reservoir loss. Quantile mapping (QM) with an absorb fit (Section~\ref{sec:quantile-mapping}) builds the Tule Wetlands Index from the Don Pedro inflow I\_PEDRO. The hybrid, the mean of a quantile map and a WYT average (Section~\ref{sec:alternative-methods}), builds the flows of the Colusa Basin Drain and the Knights Landing Ridge Cut. A direct calculation builds the NDOI precipitation accretion from the set's precipitation at the grid cell nearest Stockton. The two Cross Valley Canal capacity terms take a repeating series.
+
+The sections below compare each Historical\_Unsplit series with the baseline over WY1922-2018 by the \(R^2\), NSE and PBIAS of the monthly values. Figures~\ref{fig:p-c-cbd001hist} and~\ref{fig:p-ndoi-precip-accretion} show C\_CBD001HIST and DELTAACCRETIONFORNDOI, and Figures~\ref{fig:p-r60n-na4-sjr022-sv} to~\ref{fig:p-c-klr005hist} in Appendix~\ref{app:input-figures} show the other terms.
+
+\subsection{Water year type averaging}
+
+Each of these terms takes, in every month, the baseline's mean for that month and the year type of the water year.
+
+\subsubsection{R\_60N\_NA4\_SJR022\_SV and R\_RFS71A\_OMR039\_SV (return flows, San Joaquin River)}
+
+Both terms are return flows to the San Joaquin River system, and both are built from the San Joaquin Valley year types. R\_60N\_NA4\_SJR022\_SV, the return flow at the Woodbridge Irrigation District, is agricultural drainage that cycles between values near zero in winter and peaks of about 0.7 TAF in the irrigation months. R\_RFS71A\_OMR039\_SV, the westside return flow at the Byron Bethany Irrigation District, is an agricultural and municipal return flow with baseline values up to about 0.20 TAF a month.
+
+The class means follow the seasonal cycle of both return flows and keep their annual volumes within 2.7\% of the baseline (Figures~\ref{fig:p-r60n-na4-sjr022-sv} and~\ref{fig:p-r-rfs71a-omr039-sv}), but they follow single months unequally. R\_60N\_NA4\_SJR022\_SV has \(R^2 = 0.97\); its largest month is 0.67 TAF, where the baseline peaks at 0.82 TAF, so the class means trim the upper tail of the distribution. R\_RFS71A\_OMR039\_SV has \(R^2 = 0.53\), the lowest score of the three WYT terms, because the class means miss its month-to-month peaks, which come from storm runoff and irrigation scheduling. The correlation screening found no stronger predictor, and the volume is small, so the term keeps the WYT reconstruction.
+
+\subsubsection{EBTML\_LOSS (loss, EBMUD terminal reservoir loss)}
+
+The East Bay Municipal Utility District terminal reservoir loss is the operational evaporation and seepage loss of EBMUD's terminal storage, with a steady seasonal pattern between about 11 cfs in winter and 35 cfs in summer. The series is the baseline's mean by month and Sacramento Valley year type. Season and infrastructure capacity govern this loss more than the hydrology of the year does, and the baseline's pattern since 2009 is stable enough that a repeating series would match it as well. The Historical\_Unsplit series follows the baseline closely, with \(R^2 = 0.99\) (Figure~\ref{fig:p-ebtml-loss}).
+
+\subsubsection{I\_JBP006 (inflow, James Bypass)}
+
+The rim-inflow model has no arc for the James Bypass inflow, so I\_JBP006 is built from the San Joaquin Valley year types: each month takes the baseline's mean for that month and year type over WY1922-2021. The inventory counts the term under Rim Inflow, and Section~\ref{sec:mod-hydrology-rim-inflow} compares it with the baseline. Part of the differences of the Historical\_Unsplit run from the baseline run at Mendota Pool and Vernalis comes from this term (Chapter~\ref{ch:diagnosis}).
+
+\subsection{Quantile mapping}
+
+\subsubsection{TULE\_WET\_INDX (flow, Tulare Basin Wetlands Index)}
+
+The Tule Wetlands Index tracks wetland conditions in the Tulare Basin. It is quantile-mapped from the Don Pedro inflow I\_PEDRO, which has a monthly \(R^2\) of 0.78 with the index in the baseline over WY1922-2021. The map keeps the statistical relation between the inflow and the index from month to month, which a WYT average alone cannot. The map is an absorb fit: it is trained on the rim-inflow model's Historical\_Unsplit inflow against the baseline index over WY1950-2018, so it keeps the baseline's level, and its fitting period lies inside the comparison period.
+
+The Historical\_Unsplit series has \(R^2 = 0.77\), and its non-exceedance curve overlaps the baseline's over the whole range (Figure~\ref{fig:p-tule-wet-indx}). It departs from the baseline in the timing and size of single wet-season peaks: some years carry a peak that the baseline does not have, others lack one, and the largest month reaches 149 TAF against the baseline's 167 TAF.
+
+\subsection{Hybrid (QM + WYT)}
+
+The Colusa Basin Drain and Knights Landing Ridge Cut flows use the mean of the quantile-mapped volume and the water year type (WYT) average:
+
+\[V_{hybrid} = \frac{V_{QM} + V_{WYT}}{2}\]
+
+The two baseline flows are closely correlated (\(R = 0.92\) over WY1922-2021). Both reconstructions use an absorb fit with rim inflow I\_BRC003 and the Sacramento Valley year types. The hybrid limits peaks while retaining more year-to-year variation than the WYT average alone. For the delivered inputs, however, neither quantile map alone exceeds the corresponding baseline maximum.
+
+\subsubsection{C\_CBD001HIST and C\_KLR005HIST (flows, Colusa Basin Drain and Knights Landing Ridge Cut)}
+
+C\_CBD001HIST is the combined gauge flow of the Colusa Basin Drain, which returns agricultural and flood waters to the Sacramento River system, and C\_KLR005HIST is the flow of the Knights Landing Ridge Cut, a second Sacramento Valley drainage channel. Among about 200 flow locations tested, I\_BRC003 is the best predictor of C\_CBD001HIST. In the baseline over WY1922-2021, the \(R^2\) of I\_BRC003 with C\_CBD001HIST is 0.52 for monthly values and 0.70 for water-year totals, and with C\_KLR005HIST 0.68 and 0.80.
+
+\begin{figure}[htbp]
+\caption{Monthly Colusa Basin Drain flow C\_CBD001HIST (TAF), Historical\_Unsplit hybrid against the baseline, WY1922-2018}\label{fig:p-c-cbd001hist}
+\includegraphics[width=\textwidth,alt={Left panel: monthly Colusa Basin Drain flow in TAF, WY1922-2018, for the CalSim 3 baseline and the Historical_Unsplit hybrid, whose peaks stay below the baseline peaks. Right panel: non-exceedance curves of the two series.}]{figures/input-generation/miscellaneous_C_CBD001HIST.png}
+\dwrnote{Monthly time series (left) and non-exceedance curves (right); \(R^2 = 0.66\), NSE = 0.64, PBIAS = +1.1\%.}
+\end{figure}
+
+The hybrid reproduces moderate flows in the Colusa Basin Drain but understates peak flows in both channels (Figure~\ref{fig:p-c-cbd001hist} and Figure~\ref{fig:p-c-klr005hist} in Appendix~\ref{app:input-figures}). Over WY1922-2018, the maximum monthly volume in each channel rounds to 364 TAF for Historical\_Unsplit and 592 TAF for the baseline. At the low end, the Colusa Basin Drain minimum is 5.0 TAF in Historical\_Unsplit and zero in the baseline.
+
+Quantile mapping alone reproduces the baseline maximum for the Colusa Basin Drain and gives a slightly higher monthly \(R^2\) than the hybrid in both channels. For the Colusa Basin Drain, \(R^2\) is 0.68 for quantile mapping, 0.66 for the hybrid and 0.30 for the water year type average. For the Knights Landing Ridge Cut, the corresponding values are 0.78, 0.75 and 0.37. The hybrid's PBIAS is +1.1\% for the drain and -3.3\% for the ridge cut.
+
+\subsection{Direct calculation}
+
+\subsubsection{DELTAACCRETIONFORNDOI (flow, NDOI precipitation accretion)}
+
+The Net Delta Outflow Index (NDOI) accounts for precipitation over the Delta. DWR (2024a, p. 17-17) describes how CalSim 3 estimates this contribution using precipitation at Stockton Fire Station 4 and a fixed area of 682,230 acres. The model reads a monthly volume in TAF (DWR 2023a). The project reconstructs this input with the area adjustment in the calculation workbook:
+
+\[V_{precip} = \frac{P_{Stockton}}{12} \times A_{Delta} \times \frac{C_{ratio}}{1{,}000}\]
+
+Here \(P_{Stockton}\) is monthly precipitation in inches at the grid cell nearest the station. The calculation multiplies the depth in feet by the Delta service area \(A_{Delta}\) of 679,699 acres, applies the area ratio \(C_{ratio}\) and divides by 1,000 to convert acre-feet to TAF. The ratio is the service area divided by the watershed area. For Historical\_Unsplit and Product A, the watershed area is 682,230 acres through WY1955, 738,000 acres in WY1956-1980 and 682,230 acres from WY1981 onward. Product B uses 682,230 acres throughout.
+
+\begin{figure}[htbp]
+\caption{Monthly NDOI precipitation accretion DELTAACCRETIONFORNDOI (TAF), Historical\_Unsplit direct calculation against the baseline, WY1922-2018}\label{fig:p-ndoi-precip-accretion}
+\includegraphics[width=\textwidth,alt={Left panel: monthly NDOI precipitation accretion in TAF, WY1922-2018, for the CalSim 3 baseline and the Historical_Unsplit direct calculation. Right panel: non-exceedance curves of the two series.}]{figures/input-generation/miscellaneous_DELTAACCRETIONFORNDOI.png}
+\dwrnote{Monthly time series (left) and non-exceedance curves (right); \(R^2 = 0.92\), NSE = 0.91, PBIAS = -9.4\%.}
+\end{figure}
+
+The Historical\_Unsplit series (Figure~\ref{fig:p-ndoi-precip-accretion}) follows the baseline's monthly pattern, with \(R^2 = 0.92\), and its largest month of 503 TAF is close to the baseline's 501 TAF, but its volume is 9.4\% below the baseline's (PBIAS). The lower volume comes from the precipitation of the grid cell. In the historical non-detrended climate (WGEN Historical\_Unsplit) the cell nearest Stockton (37.97 N, 121.34 W) averages 13.6 in/yr, where the baseline implies 15.1 in/yr. Historical\_Climate\_LTO gives 15.0 in/yr at the same cell, and the formula applied to it reproduces the baseline's volume within 0.1\%.
+
+\subsection{Repeating time series}
+
+\subsubsection{CAP\_C\_CAA238\_CVC\_F and CAP\_C\_CAA238\_CVC\_R (capacity, Cross Valley Canal)}
+
+The forward and reverse conveyance capacities of the Cross Valley Canal reflect fixed infrastructure limits and do not follow the hydrology of the year. The baseline holds the same 12 monthly values in every water year from WY2010, and other values before. The inventory flags the two terms as repeating, and for Historical\_Unsplit, Product A and every Product B chunk the compiler writes the baseline's last water year, WY2021, in every year.
+
+\begin{codenotes}
+\codeitem{Miscellaneous module}{\texttt{mod\_other/miscellaneous/}}
+\codeitem{WYT monthly averages, with I\_JBP006}{\texttt{\_1\_wyt\_monthlyavg.py}, \texttt{reference/wyt\_avg\_terms.csv}}
+\codeitem{Tule Wetlands Index quantile map}{\texttt{\_4\_qmap.py}, \texttt{reference/qmap\_pairs.csv}}
+\codeitem{Hybrid}{\texttt{\_3\_hybrid.py}, \texttt{reference/hybrid\_terms\_miscellaneous.csv}}
+\codeitem{NDOI precipitation accretion}{\texttt{\_2\_DeltaAccretionForNDOI.py}}
+\codeitem{Repeating series written at compile}{\texttt{postprocessing/sv\_compile/single\_series\_compilation.py}, \texttt{product\_b\_compilation.py}}
+\end{codenotes}

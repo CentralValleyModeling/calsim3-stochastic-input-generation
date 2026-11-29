@@ -1,0 +1,239 @@
+\chapter{Historical\_Unsplit Inputs and CalSim 3 Run against the Baseline}\label{ch:results-historical}
+
+The Historical\_Unsplit inputs follow the same historical sequence as the DCR 2023 baseline. Comparing the two sets of inputs over WY1922-2018 tests how closely the generated SVs reproduce the baseline. Comparing the CalSim 3 runs shows how the differences in those inputs affect operations.
+
+The generated inputs reproduce monthly variation about equally well in WY1922-1971 and WY1972-2018, the primary comparison period (Section~\ref{sec:validation}). Agreement in volume differs by period. Rim inflows and CalSimHydro surface runoff depart more from the baseline in WY1922-1971, as does simulated Delta inflow. Chapter~\ref{ch:diagnosis} traces the differences in the runs to specific inputs.
+
+\section{Inputs against the baseline}\label{sec:hu-inputs}
+
+Chapters~\ref{ch:climate-inflows} to~\ref{ch:other-inputs} compare the SVs of each module with the baseline; this section scores all of them together. Over WY1922-2018 the 1,240 scored SVs have a median monthly \(R^2\) of 0.966, and 87\% of them have an \(R^2\) of 0.8 or more. The median is 0.971 over WY1922-1971 and 0.969 over WY1972-2018 (Table~\ref{tab:05-1}).
+
+\subsection{Scored SVs}
+
+The single-series compiler compares each of the 1,553 SVs that the Historical\_Unsplit delivery replaces with its baseline record, month by month. The scores leave out the 219 SVs that the inventory flags as constant or repeating and 94 others whose series is constant or zero, for which \(R^2\) is undefined, and so cover 1,240 SVs. \(R^2\) and NSE are computed on the monthly values of each period.
+
+\begin{table}[htbp]
+\caption{Monthly \(R^2\) and NSE of the scored Historical\_Unsplit SVs against the baseline, by period}\label{tab:05-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{59pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{47pt}@{}}
+\toprule
+\thead{Water years} & \thead{SVs scored} & \thead{Median \(R^2\)} & \thead{Mean \(R^2\)} & \thead{Median NSE} & \thead{SVs with \(R^2\) of 0.9 or more} & \thead{SVs with \(R^2\) of 0.8 or more} & \thead{SVs with \(R^2\) below 0.5} \\
+\midrule
+WY1922-2018 & 1,240 & 0.966 & 0.912 & 0.941 & 71\% & 87\% & 36 \\
+WY1922-1971 & 1,240 & 0.971 & 0.909 & 0.937 & 72\% & 87\% & 41 \\
+WY1972-2018 & 1,240 & 0.969 & 0.913 & 0.947 & 74\% & 88\% & 40 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{By input category}
+
+Table~\ref{tab:05-2} gives the median scores of the scored SVs in each input category. The closure terms and salinity categories have no scored SVs.
+
+\begin{table}[htbp]
+\caption{Median monthly \(R^2\) and NSE of the scored Historical\_Unsplit SVs against the baseline, by input category}\label{tab:05-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{128pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{64pt}@{}}
+\toprule
+\thead{Input category} & \thead{SVs scored} & \thead{Median \(R^2\), WY1922-2018} & \thead{Median NSE, WY1922-2018} & \thead{Median \(R^2\), WY1922-1971} & \thead{Median \(R^2\), WY1972-2018} \\
+\midrule
+CalSimHydro & 655 & 0.995 & 0.991 & 0.996 & 0.994 \\
+CalSimHydroEE & 16 & 0.760 & 0.433 & 0.682 & 0.794 \\
+Climate & 56 & 0.977 & 0.975 & 0.981 & 0.977 \\
+Delta Channel Depletion & 28 & 0.992 & 0.992 & 0.992 & 0.991 \\
+Instream Flows & 3 & 0.876 & 0.865 & 0.786 & 0.921 \\
+Other & 7 & 0.767 & 0.761 & 0.660 & 0.873 \\
+Reservoir Evaporation & 95 & 1.000 & 1.000 & 1.000 & 1.000 \\
+Reservoir Storage Curves & 7 & 0.831 & 0.802 & 0.765 & 0.826 \\
+Rim Inflow & 228 & 0.871 & 0.854 & 0.865 & 0.885 \\
+Small Watersheds & 118 & 0.770 & 0.453 & 0.809 & 0.761 \\
+Tulare Groundwater Terms & 14 & 0.670 & 0.670 & 0.647 & 0.699 \\
+Upper Watershed Modules & 13 & 0.852 & 0.847 & 0.857 & 0.854 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Rim Inflow category has 228 scored SVs, one more than the 227 that the inventory counts as generated (Section~\ref{sec:input-generation}), because the delivery also carries FOLSOM\_INFLOW, which DCR 2023 does not use. The delivery's zero series for I\_RUB002, which the inventory flags as missing, has no \(R^2\) and is not scored.
+
+The median \(R^2\) exceeds 0.99 in CalSimHydro, Delta channel depletion and reservoir evaporation. The rim inflows, which carry SAC-SMA's flows without bias correction, have a median \(R^2\) of 0.871, and the Tulare groundwater terms score lowest, at 0.670. The small watersheds correlate with the baseline better than they match its values: their median NSE is 0.453 against a median \(R^2\) of 0.770 over WY1922-2018, and their median NSE is 0.139 over WY1922-1971.
+
+Figure~\ref{fig:05-r2-wy1922-2018} shows the spread of \(R^2\) within each category over WY1922-2018, and Figure~\ref{fig:05-pctchange} the median percent difference from the baseline of each category by month. The rim inflows depart most in the months of low flow: their median SV is 29\% to 57\% above the baseline from July to September, and between 0.2\% below and 12.4\% above in the other months. Figures~\ref{fig:05-nse-wy1922-2018} to~\ref{fig:05-nse-wy1972-2018} in Appendix~\ref{app:hu-figures} give the NSE over WY1922-2018 and both scores over the two parts of the record.
+
+\begin{figure}[htbp]
+\caption{Monthly \(R^2\) of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1922-2018}\label{fig:05-r2-wy1922-2018}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly R-squared of the scored SVs in each input category, Historical_Unsplit against the baseline over WY1922-2018. The categories are grouped by module, with the SV count of each in its label. The boxes of CalSimHydro, Delta channel depletion, reservoir evaporation and climate sit near 1, and those of the small watersheds and the Tulare groundwater terms are the widest.}]{figures/results-historical-validation/inputs/r2_monthly_by_category.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Median monthly percent difference by input category and month, Historical\_Unsplit against the baseline, WY1922-2018}\label{fig:05-pctchange}
+\includegraphics[width=\textwidth,alt={Heat map of the median percent difference of the monthly value from the baseline, with the input categories as rows and the months October to September as columns. Each cell carries its value. Rim inflow is 36, 57 and 29 percent above the baseline from July to September, small watersheds 7 percent below in every month, and CalSimHydro, Delta channel depletion and reservoir evaporation within 3 percent.}]{figures/results-historical-validation/inputs/pctchange_monthly_by_category.png}
+\dwrnote{Each cell is the median, over the category's SVs that are not constant or repeating, of the SV's mean percent difference from the baseline in that month. A cell is blank where the baseline is zero.}
+\end{figure}
+
+\subsection{Water budget terms}
+
+Table~\ref{tab:05-3} gives the water budget terms, each summed over the SVs of its row that are not constant or repeating: the baseline's mean annual total over WY1922-2018 and, for each period, the difference of the Historical\_Unsplit total from the baseline's.
+
+\begin{table}[htbp]
+\caption{Mean annual volume of the water budget terms, Historical\_Unsplit inputs minus the baseline, by period}\label{tab:05-3}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{116pt}>{\raggedleft\arraybackslash}p{29pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{70pt}>{\raggedleft\arraybackslash}p{70pt}>{\raggedleft\arraybackslash}p{70pt}@{}}
+\toprule
+\thead{SVs} & \thead{Count} & \thead{Baseline, WY1922-2018 (TAF/yr)} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} & \thead{Difference, WY1972-2018} \\
+\midrule
+CalSimHydro applied water & 259 & 15,465 & +801 (+5.2\%) & +814 (+5.2\%) & +786 (+5.2\%) \\
+CalSimHydro deep percolation & 42 & 4,118 & +526 (+12.8\%) & +488 (+12.4\%) & +567 (+13.2\%) \\
+CalSimHydro surface runoff & 42 & 2,440 & -233 (-9.5\%) & -317 (-13.8\%) & -142 (-5.5\%) \\
+CalSimHydro tailwater & 153 & 3,005 & +69 (+2.3\%) & +69 (+2.3\%) & +70 (+2.3\%) \\
+CalSimHydro return flow & 4 & 351 & -3 (-0.9\%) & -3 (-0.9\%) & -3 (-0.8\%) \\
+CalSimHydroEE deep percolation & 17 & 20 & +16 (+79.0\%) & +15 (+92.6\%) & +17 (+69.7\%) \\
+DCD inputs (sum) & 28 & 3,456 & -18 (-0.5\%) & -34 (-1.0\%) & 0 (0.0\%) \\
+Small watershed inflow & 210 & 308 & -13 (-4.1\%) & -15 (-5.4\%) & -10 (-3.0\%) \\
+Tulare deep percolation & 7 & 5,646 & -32 (-0.6\%) & +32 (+0.6\%) & -100 (-1.7\%) \\
+Tulare pumping & 7 & 7,373 & +39 (+0.5\%) & -64 (-0.9\%) & +148 (+2.0\%) \\
+\bottomrule
+\end{tabular}
+\dwrnote{Differences are in TAF/yr and as a percentage of the baseline total for the same water years. The Delta Channel Depletion (DCD) row sums all 28 input series, including drainage, deep percolation and groundwater flow. Net channel depletion is diversion plus seepage minus drainage.}
+\end{table}
+
+The Historical\_Unsplit shortfall in CalSimHydro surface runoff is 13.8\% of baseline runoff in WY1922-1971 and 5.5\% in WY1972-2018. In contrast, applied water and deep percolation exceed the baseline by similar margins in the two periods. Section~\ref{sec:mod-hydrology-calsimhydro} relates the runoff difference to precipitation and the applied water and deep percolation differences to ET.
+
+Much of the excess applied water in WY1972-2018 occurs on the San Joaquin Valley floor. Water budget areas (WBAs) 60N-64 account for 545 TAF/yr of the 786 TAF/yr difference (Chapter~\ref{ch:diagnosis}). The two Tulare groundwater terms are within 1\% of the baseline in WY1922-1971. In WY1972-2018, Tulare deep percolation is below the baseline and pumping is above it.
+
+\subsection{Rim inflow anchors}
+
+The 11 rim inflow anchors, the UNIMP SVs, are the unimpaired flows of the major rim watersheds, each the sum of its rim-inflow arcs (Section~\ref{sec:mod-hydrology-rim-inflow}). For Shasta the anchor and the reservoir inflow are nearly the same series: UNIMP\_SHAS equals the Shasta inflow I\_SHSTA in the Historical\_Unsplit inputs and lies within 2 TAF/yr of it in the baseline (5,608 against 5,610 TAF/yr over WY1922-2018). Table~\ref{tab:05-4} gives each anchor's monthly \(R^2\) over WY1922-2018, the baseline's mean annual flow and the difference in mean annual flow in each period.
+
+\begin{table}[htbp]
+\caption{Rim inflow anchors, Historical\_Unsplit inputs against the baseline: monthly \(R^2\) and difference in mean annual flow by period}\label{tab:05-4}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{124pt}>{\raggedleft\arraybackslash}p{56pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{60pt}>{\raggedleft\arraybackslash}p{60pt}>{\raggedleft\arraybackslash}p{60pt}@{}}
+\toprule
+\thead{Anchor} & \thead{\(R^2\), WY1922-2018} & \thead{Baseline, WY1922-2018 (TAF/yr)} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} & \thead{Difference, WY1972-2018} \\
+\midrule
+Sacramento River above Bend Bridge (UNIMP\_SRBB) & 0.95 & 8,179 & -11.2\% & -17.5\% & -5.0\% \\
+Shasta (UNIMP\_SHAS) & 0.94 & 5,608 & -9.4\% & -14.5\% & -4.2\% \\
+Trinity (UNIMP\_TRIN) & 0.84 & 1,240 & +29.1\% & +48.9\% & +9.9\% \\
+Whiskeytown (UNIMP\_WH) & 0.85 & 284 & +8.4\% & +7.4\% & +9.3\% \\
+Feather River at Oroville (UNIMP\_OROV) & 0.96 & 4,338 & -1.4\% & -5.5\% & +2.9\% \\
+Yuba River (UNIMP\_YUBA) & 0.96 & 2,278 & +1.4\% & -3.2\% & +6.2\% \\
+American River at Folsom (UNIMP\_FOLS) & 0.96 & 2,625 & -2.4\% & -1.3\% & -3.4\% \\
+San Joaquin River at Millerton (UNIMP\_SJ) & 0.94 & 1,723 & -2.5\% & +2.4\% & -7.3\% \\
+Merced River (UNIMP\_ME) & 0.95 & 957 & +7.6\% & +14.6\% & +0.8\% \\
+Tuolumne River (UNIMP\_TU) & 0.95 & 1,854 & -2.3\% & +1.8\% & -6.3\% \\
+Stanislaus River (UNIMP\_ST) & 0.93 & 1,122 & +6.4\% & +9.5\% & +3.3\% \\
+\bottomrule
+\end{tabular}
+\dwrnote{Differences are Historical\_Unsplit minus the baseline, as a percent of the baseline's mean annual flow over the same water years.}
+\end{table}
+
+Over WY1972-2018 the anchors lie between 7.3\% below the baseline (San Joaquin River at Millerton) and 9.9\% above (Trinity), with the Sacramento River above Bend Bridge 5.0\% below and Shasta 4.2\% below. Over WY1922-1971 the northern anchors depart much further: Bend Bridge is 17.5\% below the baseline, Shasta 14.5\% below and Trinity 48.9\% above. Section~\ref{sec:mod-hydrology-rim-inflow} discusses each anchor, and Section~\ref{sec:delta-inflow-pre1972} follows the Shasta and Trinity differences into the precipitation of the two basins.
+
+\subsection{Climate and reservoir evaporation}
+
+Table~\ref{tab:05-5} gives the mean over the SVs of each climate term and of reservoir evaporation. Precipitation and reservoir evaporation are mean annual totals, and temperature and vapor pressure deficit are means of the monthly values; the temperature difference is in degrees F and the others are in percent of the baseline.
+
+\begin{table}[htbp]
+\caption{Climate and reservoir evaporation SVs, Historical\_Unsplit inputs minus the baseline, by period}\label{tab:05-5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{110pt}>{\raggedleft\arraybackslash}p{24pt}>{\raggedleft\arraybackslash}p{70pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{64pt}@{}}
+\toprule
+\thead{Term} & \thead{SVs} & \thead{Baseline mean, WY1922-2018} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} & \thead{Difference, WY1972-2018} \\
+\midrule
+Precipitation & 36 & 40.63 in/yr & -0.5\% & -1.8\% & +0.8\% \\
+Temperature & 10 & 50.49 F & -1.09 F & -1.10 F & -1.07 F \\
+Vapor pressure deficit & 10 & 9.54 kPa & 0.0\% & -1.8\% & +1.9\% \\
+Reservoir evaporation & 95 & 51.25 in/yr & +0.5\% & +0.6\% & +0.5\% \\
+\bottomrule
+\end{tabular}
+\dwrnote{Each value is the mean over the row's SVs.}
+\end{table}
+
+Two basins account for most of the temperature difference. Over WY1922-2018 the Trinity temperature SV is 3.61 F below the baseline and the Whiskeytown SV 5.86 F below; together they contribute -0.95 F to the ten-basin mean difference of -1.09 F, and the other eight basins average -0.18 F. Each part of the record shows the same pattern. The mean precipitation difference of -0.5\% also hides a wide spread among the SVs: over WY1922-2018 the mean annual precipitation of the 10 basin SVs ranges from 9.7\% below the baseline (Whiskeytown) to 83.1\% above (Trinity), and that of the 26 station SVs from 47.6\% below to 26.7\% above. Section~\ref{sec:mod-forcing-climate} discusses the basins in detail.
+
+\FloatBarrier
+\section{CalSim 3 run against the baseline}\label{sec:hu-run}
+
+CalSim 3 ran on the compiled Historical\_Unsplit SVs from October 1921. Table~\ref{tab:05-6} compares the Historical\_Unsplit run with the baseline run over the three periods.
+
+\begin{table}[htbp]
+\caption{CalSim 3 run metrics, Historical\_Unsplit run minus the baseline run, by period}\label{tab:05-6}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{126pt}>{\raggedleft\arraybackslash}p{58pt}>{\raggedleft\arraybackslash}p{82pt}>{\raggedleft\arraybackslash}p{82pt}>{\raggedleft\arraybackslash}p{82pt}@{}}
+\toprule
+\thead{Metric} & \thead{Baseline run, WY1972-2018} & \thead{Difference, WY1972-2018} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} \\
+\midrule
+Delta inflow & 23,067 & -421 (-1.8\%) & -794 (-3.7\%) & -1,146 (-5.7\%) \\
+Sacramento River at Freeport & 16,014 & +154 (+1.0\%) & -338 (-2.2\%) & -801 (-5.3\%) \\
+Cache Slough & 3,169 & -67 (-2.1\%) & -198 (-7.9\%) & -321 (-17.0\%) \\
+San Joaquin River at Vernalis & 2,983 & -403 (-13.5\%) & -172 (-6.6\%) & +45 (+2.0\%) \\
+Delta outflow (NDOI) & 16,960 & -363 (-2.1\%) & -718 (-4.7\%) & -1,052 (-7.5\%) \\
+Banks exports & 2,565 & -133 (-5.2\%) & -106 (-4.2\%) & -80 (-3.3\%) \\
+Jones exports & 2,463 & +3 (+0.1\%) & -71 (-2.9\%) & -141 (-5.7\%) \\
+CVP deliveries & 4,640 & +6 (+0.1\%) & -86 (-1.8\%) & -172 (-3.7\%) \\
+CVP deliveries north of Delta & 2,035 & +24 (+1.2\%) & -10 (-0.5\%) & -42 (-2.0\%) \\
+CVP deliveries south of Delta & 2,605 & -18 (-0.7\%) & -76 (-2.9\%) & -130 (-5.0\%) \\
+SWP deliveries & 2,477 & -136 (-5.5\%) & -114 (-4.8\%) & -94 (-4.0\%) \\
+Shasta storage & 2,931 & -136 (-4.7\%) & -197 (-6.8\%) & -255 (-9.0\%) \\
+Oroville storage & 1,930 & -55 (-2.9\%) & -76 (-4.0\%) & -95 (-5.1\%) \\
+San Luis storage & 675 & -90 (-13.3\%) & -36 (-5.6\%) & +15 (+2.4\%) \\
+San Luis CVP storage & 228 & -78 (-34.1\%) & -47 (-22.0\%) & -19 (-9.2\%) \\
+San Luis SWP storage & 447 & -12 (-2.7\%) & +11 (+2.7\%) & +33 (+8.2\%) \\
+\bottomrule
+\end{tabular}
+\dwrnote{Flows, exports and deliveries are mean annual values in TAF/yr, and storage is the mean of the end-of-September values in TAF. The percent in parentheses is of the baseline run's value over the same water years.}
+\end{table}
+
+Over WY1972-2018 the Historical\_Unsplit run departs most from the baseline run on the San Joaquin River and south of the Delta. Its mean annual Delta inflow is 1.8\% below the baseline run's, its Delta outflow 2.1\% below and its CVP deliveries 0.1\% above, while the flow at Vernalis is 13.5\% below, Banks exports and SWP deliveries are 5.2\% and 5.5\% below, and mean end-of-September San Luis CVP storage is 34.1\% below. Over WY1922-1971 the larger differences are on the Sacramento side: Delta inflow is 5.7\% below the baseline run's, the flow at Freeport 5.3\% below and Shasta storage 9.0\% below, while the flow at Vernalis is 2.0\% above and San Luis CVP storage 9.2\% below.
+
+Figures~\ref{fig:05-hu-full-delta-inflow} and~\ref{fig:05-hu-full-san-luis-cvp} show the monthly series of Delta inflow and San Luis CVP storage in the baseline run and the Historical\_Unsplit run, with the non-exceedance CDF of the monthly values. The box in each figure gives the \(R^2\), NSE and PBIAS of the Historical\_Unsplit run's monthly values against the baseline run's, and the lower panel the PBIAS over the 10 water years ending in each year, taken on water-year totals for a flow and on end-of-September values for storage. The PBIAS of the monthly values and the end-of-September difference of Table~\ref{tab:05-6} can disagree: for San Luis CVP storage over WY1922-2018 the PBIAS of all monthly values is +1.0\%, while the mean end-of-September storage is 22.0\% below the baseline run's. Figures~\ref{fig:05-hu-full-freeport} to~\ref{fig:05-hu-full-san-luis-swp} in Appendix~\ref{app:hu-figures} give the other 14 metrics.
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta inflow, Historical\_Unsplit run against the baseline run, WY1922-2018}\label{fig:05-hu-full-delta-inflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta inflow for the baseline run and the Historical_Unsplit run over WY1922-2018, with the run's R-squared of 0.98, NSE of 0.97 and PBIAS of -3.7 percent. Below it, the trailing 10-year PBIAS of water-year values runs from about -12 percent in the 1930s to within 3 percent of zero after 1994. A non-exceedance CDF of the monthly values of both runs is at right.}]{figures/results-historical-validation/historical-unsplit/full/DELTAINFLOWFORNDOI.png}
+\dwrnote{PBIAS is the sum of the run minus the baseline run, as a percent of the sum of the baseline run. A negative value means the run is below the baseline run.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Luis CVP storage, Historical\_Unsplit run against the baseline run, WY1922-2018}\label{fig:05-hu-full-san-luis-cvp}
+\includegraphics[width=\textwidth,alt={Monthly series of San Luis CVP storage for the baseline run and the Historical_Unsplit run over WY1922-2018, with the run's R-squared of 0.76, NSE of 0.74 and PBIAS of 1.0 percent. Below it, the trailing 10-year PBIAS of end-of-September values swings between -43 and 67 percent before 1950 and stays between about -10 and -45 percent after. A non-exceedance CDF of the monthly values of both runs is at right.}]{figures/results-historical-validation/historical-unsplit/full/S_SLUIS_CVP.png}
+\end{figure}
+
+Chapter~\ref{ch:diagnosis} traces the differences of Table~\ref{tab:05-6} to their inputs with four CalSim 3 swap runs, each of which sets one group of inputs back to the baseline's values. Over WY1972-2018 the SVs that CalSimHydro and CalSimHydroEE generate account for 72 TAF of the 78 TAF by which mean end-of-September San Luis CVP storage is below the baseline run's. Over WY1922-1971 the inputs outside those two models, led by the rim inflows, account for 770 TAF/yr of the 1,146 TAF/yr by which mean annual Delta inflow is below the baseline run's.
+
+\FloatBarrier
+\subsection{Drought, WY1987-1992}
+
+Over the six water years of the 1987-1992 drought (Table~\ref{tab:05-7}), the Historical\_Unsplit run carries more water into and out of the Delta than the baseline run and holds less in Shasta. Its Delta inflow is 2.8\% above the baseline run's, the flow at Freeport 4.9\% above and Delta outflow 3.0\% above, while its mean end-of-September Shasta storage is 402 TAF (16.0\%) below (Figure~\ref{fig:05-hu-drought-shasta}). Figures~\ref{fig:05-hu-drought-delta-inflow} to~\ref{fig:05-hu-drought-san-luis-swp} in Appendix~\ref{app:hu-figures} give the other 15 metrics over the drought.
+
+\begin{table}[htbp]
+\caption{CalSim 3 run metrics, Historical\_Unsplit run against the baseline run, WY1987-1992}\label{tab:05-7}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{157pt}>{\raggedleft\arraybackslash}p{60pt}>{\raggedleft\arraybackslash}p{105pt}>{\raggedleft\arraybackslash}p{84pt}@{}}
+\toprule
+\thead{Metric} & \thead{Baseline run} & \thead{Historical\_Unsplit run} & \thead{Difference} \\
+\midrule
+Delta inflow & 10,559 & 10,855 & +296 (+2.8\%) \\
+Sacramento River at Freeport & 8,943 & 9,382 & +438 (+4.9\%) \\
+Cache Slough & 213 & 261 & +48 (+22.6\%) \\
+San Joaquin River at Vernalis & 1,057 & 974 & -83 (-7.9\%) \\
+Delta outflow (NDOI) & 6,350 & 6,543 & +193 (+3.0\%) \\
+Banks exports & 1,246 & 1,260 & +14 (+1.1\%) \\
+Jones exports & 1,826 & 1,804 & -21 (-1.2\%) \\
+CVP deliveries & 3,686 & 3,598 & -88 (-2.4\%) \\
+CVP deliveries north of Delta & 1,876 & 1,838 & -39 (-2.1\%) \\
+CVP deliveries south of Delta & 1,810 & 1,761 & -50 (-2.7\%) \\
+SWP deliveries & 1,101 & 1,126 & +25 (+2.3\%) \\
+Shasta storage & 2,517 & 2,115 & -402 (-16.0\%) \\
+Oroville storage & 1,266 & 1,304 & +38 (+3.0\%) \\
+San Luis storage & 446 & 401 & -45 (-10.0\%) \\
+San Luis CVP storage & 144 & 136 & -7 (-5.1\%) \\
+San Luis SWP storage & 302 & 265 & -37 (-12.4\%) \\
+\bottomrule
+\end{tabular}
+\dwrnote{Flows, exports and deliveries are mean annual values over the six water years in TAF/yr, and storage is the mean of the six end-of-September values in TAF. The difference is the Historical\_Unsplit run minus the baseline run, with the percent of the baseline run's value in parentheses.}
+\end{table}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Shasta storage, Historical\_Unsplit run against the baseline run, WY1987-1992}\label{fig:05-hu-drought-shasta}
+\includegraphics[width=\textwidth,alt={Monthly series of Shasta storage for the baseline run and the Historical_Unsplit run over WY1987-1992, with the run's R-squared of 0.91, NSE of 0.43 and PBIAS of -11.9 percent. The run starts at the baseline run's storage and is below it in most months after, by up to about 800 TAF in late 1988. A non-exceedance CDF of the monthly values of both runs is at right.}]{figures/results-historical-validation/historical-unsplit/drought/S_SHSTA.png}
+\end{figure}
+
+\FloatBarrier
+\begin{codenotes}[section]
+\codeitem{Input scores and volumes by period}{\texttt{postprocessing/sv\_compile/single\_series\_compilation.py}, with \texttt{-\/-stats-period} for WY1922-1971 and WY1972-2018}
+\codeitem{Tables and figures of the CalSim 3 run}{\texttt{postprocessing/calsim\_runs/\_single\_postproc.py}}
+\end{codenotes}

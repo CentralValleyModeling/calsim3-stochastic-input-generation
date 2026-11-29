@@ -1,0 +1,17 @@
+\section{Storage curves}\label{app:a-reservoir-storage-curves}
+
+The Sacramento Valley water year type determines the Folsom Level 2 storage target for Historical\_Unsplit. The Don Pedro Level 4 target follows a fixed monthly schedule (Section~\ref{sec:mod-reservoir-storage-curves}). Each figure compares the generated targets with the baseline for WY1922-2018. The left panel shows the monthly targets and the right panel shows the corresponding non-exceedance curves.
+
+\begin{figure}[htbp]
+\caption{Monthly Folsom Level 2 storage target S\_FOLSMLEVEL2 (TAF), Historical\_Unsplit and the baseline, WY1922-2018}\label{fig:k-folsm-level2}
+\includegraphics[width=\textwidth,alt={Monthly time series of S_FOLSMLEVEL2 in TAF, Historical_Unsplit in red and the CalSim 3 baseline in blue over WY1922-2018, both stepping between 300 and 350, on the left. Their non-exceedance curves against probability in percent are on the right.}]{figures/input-generation/storage-curves_folsm-level2.png}
+\dwrnote{Folsom Level 2 is the minimum pool. \(R^2 = 0.67\), NSE = 0.60, PBIAS = -1.0\%. Both series alternate between 300 and 350 TAF. Most differences occur in years for which Historical\_Unsplit and the baseline assign different Sacramento Valley water year types.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly Don Pedro Level 4 storage S\_PEDROLEVEL4 (TAF), fixed 12-month schedule against the baseline, WY1922-2018}\label{fig:k-pedro-level4}
+\includegraphics[width=\textwidth,alt={Monthly time series of S_PEDROLEVEL4 in TAF, the repeating 12-month schedule against the CalSim 3 baseline over WY1922-2018, on the left. Their non-exceedance curves against probability in percent are on the right.}]{figures/input-generation/storage-curves_pedro-level4.png}
+\dwrnote{The fixed schedule ranges from 1,660 to 2,030 TAF and applies to all climate sets. For the monthly targets relative to the baseline, \(R^2 = 0.88\).}
+\end{figure}
+
+\clearpage

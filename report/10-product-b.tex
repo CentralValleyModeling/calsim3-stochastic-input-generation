@@ -1,0 +1,159 @@
+\chapter{Product B against the Baseline}\label{ch:results-product-b}
+
+Product B consists of ten 100-year chunks (\texttt{\_n01} to \texttt{\_n10}) of stochastic climate and the corresponding CalSim 3 inputs (Section~\ref{sec:calsim-runs}). Each chunk uses the date labels WY1922-2021. A synthetic year and the baseline year with the same label need not have similar hydrology. The comparisons therefore use distributions, means and extremes rather than year-by-year differences.
+
+The full DCR 2023 baseline spans WY1922-2021. A second comparison uses WY1949-2018, the complete water years within the 1948-2018 climate record that WGEN resamples. Only the baseline period changes. Both comparisons use all 1,000 Product B years.
+
+\section{Inputs against the baseline}\label{sec:pb-inputs}
+
+For each SV, the compiler calculates an annual total, annual mean or end-of-September value, depending on the variable. Table~\ref{tab:07-1} compares the mean of the ten chunk means with the WY1922-2021 baseline mean. The denominator is the absolute value of the baseline mean because 7 of the 13 closure terms have negative means. The table excludes SVs with no defined percent difference.
+
+The median gives each SV equal weight. The weighted difference divides the sum of the differences by the sum of the absolute baseline means. Larger baseline values therefore contribute more to the weighted result.
+
+\begin{table}[htbp]
+\caption{Product B inputs against the baseline by input category, mean of the ten chunks}\label{tab:07-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{130pt}>{\raggedleft\arraybackslash}p{17pt}>{\raggedleft\arraybackslash}p{119pt}>{\raggedleft\arraybackslash}p{132pt}@{}}
+\toprule
+\thead{Input category} & \thead{SVs} & \thead{Median SV difference, (chunk mean - baseline) / abs(baseline)} & \thead{Weighted difference, sum(chunk mean - baseline) / sum(abs(baseline))} \\
+\midrule
+CalSimHydro & 655 & 0.0\% & +3.9\% \\
+CalSimHydroEE & 16 & +83.9\% & +88.9\% \\
+Climate & 56 & +3.0\% & +2.8\% \\
+Closure Terms & 13 & +9.3\% & +17.8\% \\
+Day-Volume Fraction & 31 & +0.1\% & 0.0\% \\
+Delta Channel Depletion & 28 & -1.1\% & -1.2\% \\
+Instream Flows & 3 & -4.1\% & -0.7\% \\
+Other & 7 & +0.4\% & +1.3\% \\
+Reservoir Evaporation & 95 & -1.4\% & -0.7\% \\
+Reservoir Storage Curves & 7 & +2.0\% & +1.3\% \\
+Rim Inflow & 228 & +3.0\% & +4.1\% \\
+Small Watersheds & 118 & +0.1\% & -0.5\% \\
+Tulare Groundwater Terms & 14 & +0.2\% & +0.1\% \\
+Upper Watershed Modules & 13 & +0.5\% & -0.9\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The weighted rim-inflow difference ranges from 2.9\% below the baseline in n09 to 13.3\% above it in n08. Only CalSimHydroEE and closure terms have larger weighted differences than rim inflow when averaged across the chunks. The large percentage difference for CalSimHydroEE reflects a small baseline volume, about 20 TAF/yr. Historical\_Unsplit deep percolation for these external elements also exceeds the baseline, by 79\% (Chapter~\ref{ch:results-historical}).
+
+\begin{figure}[htbp]
+\caption{Weighted annual percent difference of the Product B SVs from the baseline, by input category}\label{fig:07-weighted-category}
+\includegraphics[width=\textwidth,alt={Box plots of the average annual percent difference of each SV and chunk from the CalSim 3 baseline, weighted by the absolute baseline annual average, for each input category. The categories are grouped by module, with the SV count of each in its label.}]{figures/results-product-b/input-distribution/weighted_annual_pctdiff_by_category.png}
+\dwrnote{The annual percent difference of each SV and chunk is weighted by the SV's baseline magnitude. Boxes span the interquartile range over all SVs and chunks.}
+\end{figure}
+
+Appendix~\ref{app:pb-input-figures} compares water-year values at the same exceedance probability (Figures~\ref{fig:07-exceedance-concept} to~\ref{fig:07-exceedance-small-watersheds}) and shows how the differences vary among chunks (Figures~\ref{fig:07-spread-rim-inflow} to~\ref{fig:07-spread-small-watersheds}).
+
+\section{CalSim 3 runs}\label{sec:pb-runs}
+
+Each 100-year simulation starts from the October 1921 baseline conditions (Section~\ref{sec:calsim-runs}). Reservoir storage does not carry over from one chunk to the next.
+
+\subsection{Solver feasibility}
+
+All ten runs completed September 2021 with Fixes 1, 2 and 11 in place. Fix 11 guards the Lyons Reservoir lookup against negative values. The lookup value stayed positive in every chunk. Only n02 used Fix 12, which changed the Echo Lake evaporation calculation in July 2008. Chunk n10 used baseline SVs for the first month. Appendix~\ref{app:sjr-infeasibility} describes the checks and the two solver retries in n10.
+
+\subsection{Chunk means against the baseline, WY1922-2021}
+
+Eight of the ten chunks have greater mean annual Delta inflow than the full baseline. The range of annual outcomes extends below the historical record for every export and delivery metric (Table~\ref{tab:07-2}). Minimum annual SWP deliveries are 224 TAF in Product B compared with 419 TAF in the baseline. The minima for different metrics need not occur in the same year.
+
+\begin{table}[htbp]
+\caption{Product B chunk means and annual minima compared with the WY1922-2021 baseline (TAF)}\label{tab:07-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{101pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedright\arraybackslash}p{86pt}>{\raggedright\arraybackslash}p{86pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{35pt}@{}}
+\toprule
+\thead{Metric} & \thead{Baseline mean} & \thead{Chunk means} & \thead{Chunk means against the baseline} & \thead{Baseline min.} & \thead{Chunk min.} \\
+\midrule
+Delta inflow & 21,372 & 20,720 to 26,068 & -3.0\% to +22.0\% & 7,364 & 5,775 \\
+Sacramento River at Freeport & 15,407 & 15,386 to 18,051 & -0.1\% to +17.2\% & 6,243 & 4,888 \\
+Cache Slough & 2,475 & 2,371 to 3,984 & -4.2\% to +61.0\% & -43 & -23 \\
+San Joaquin River at Vernalis & 2,607 & 2,202 to 3,112 & -15.5\% to +19.4\% & 831 & 544 \\
+Delta outflow (NDOI) & 15,310 & 14,734 to 19,472 & -3.8\% to +27.2\% & 3,932 & 3,310 \\
+Banks exports & 2,484 & 2,326 to 2,848 & -6.4\% to +14.7\% & 666 & 258 \\
+Jones exports & 2,468 & 2,444 to 2,638 & -1.0\% to +6.9\% & 1,335 & 629 \\
+CVP deliveries & 4,631 & 4,582 to 4,945 & -1.1\% to +6.8\% & 2,967 & 1,927 \\
+CVP deliveries north of Delta & 2,050 & 2,055 to 2,126 & +0.2\% to +3.7\% & 1,624 & 1,298 \\
+CVP deliveries south of Delta & 2,581 & 2,527 to 2,820 & -2.1\% to +9.2\% & 1,336 & 615 \\
+SWP deliveries & 2,393 & 2,240 to 2,765 & -6.4\% to +15.6\% & 419 & 224 \\
+Shasta storage & 2,877 & 2,654 to 3,034 & -7.8\% to +5.5\% & 550 & 550 \\
+Oroville storage & 1,896 & 1,782 to 2,110 & -6.0\% to +11.3\% & 171 & 26 \\
+San Luis storage & 639 & 500 to 657 & -21.7\% to +2.9\% & 97 & 80 \\
+San Luis CVP storage & 215 & 127 to 161 & -41.0\% to -25.3\% & 38 & 38 \\
+San Luis SWP storage & 424 & 373 to 497 & -11.9\% to +17.2\% & 42 & 42 \\
+\bottomrule
+\end{tabular}
+\dwrnote{Flows and deliveries are water-year totals. Storage is the end-of-September volume. The last column gives the lowest annual value across all ten chunks.}
+\end{table}
+
+\subsection{Chunk means against the baseline's WY1949-2018}
+
+The choice of baseline period accounts for nearly all of the difference in mean annual Delta inflow. The Product B mean is 7.3\% above the full baseline mean. Both Product B and the WY1949-2018 baseline average 22,923 TAF/yr to the nearest TAF (Table~\ref{tab:07-3}). Four chunks exceed the shorter baseline mean and six fall below it.
+
+\begin{table}[htbp]
+\caption{Mean of the ten Product B chunk means compared with two baseline periods (TAF)}\label{tab:07-3}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{84pt}>{\raggedleft\arraybackslash}p{38pt}>{\raggedleft\arraybackslash}p{46pt}>{\raggedleft\arraybackslash}p{48pt}>{\raggedleft\arraybackslash}p{46pt}>{\raggedleft\arraybackslash}p{48pt}>{\raggedright\arraybackslash}p{56pt}>{\raggedleft\arraybackslash}p{46pt}@{}}
+\toprule
+\thead{Metric} & \thead{Mean of the chunk means} & \thead{Baseline, WY1922-2021} & \thead{Difference} & \thead{Baseline, WY1949-2018} & \thead{Difference} & \thead{Chunk means against WY1949-2018} & \thead{Chunks above WY1949-2018} \\
+\midrule
+Delta inflow & 22,923 & 21,372 & +7.3\% & 22,923 & 0.0\% & -9.6\% to +13.7\% & 4 \\
+Sacramento River at Freeport & 16,484 & 15,407 & +7.0\% & 16,270 & +1.3\% & -5.4\% to +10.9\% & 5 \\
+Cache Slough & 2,988 & 2,475 & +20.7\% & 2,910 & +2.7\% & -18.5\% to +36.9\% & 4 \\
+San Joaquin River at Vernalis & 2,604 & 2,607 & -0.1\% & 2,813 & -7.4\% & -21.7\% to +10.6\% & 3 \\
+Delta outflow (NDOI) & 16,702 & 15,310 & +9.1\% & 16,695 & 0.0\% & -11.7\% to +16.6\% & 4 \\
+Banks exports & 2,533 & 2,484 & +2.0\% & 2,609 & -2.9\% & -10.8\% to +9.2\% & 3 \\
+Jones exports & 2,534 & 2,468 & +2.7\% & 2,527 & +0.3\% & -3.3\% to +4.4\% & 5 \\
+CVP deliveries & 4,740 & 4,631 & +2.4\% & 4,729 & +0.2\% & -3.1\% to +4.6\% & 5 \\
+CVP deliveries north of Delta & 2,086 & 2,050 & +1.7\% & 2,072 & +0.6\% & -0.8\% to +2.6\% & 6 \\
+CVP deliveries south of Delta & 2,654 & 2,581 & +2.8\% & 2,657 & -0.1\% & -4.9\% to +6.1\% & 5 \\
+SWP deliveries & 2,443 & 2,393 & +2.1\% & 2,524 & -3.2\% & -11.2\% to +9.6\% & 3 \\
+Shasta storage & 2,879 & 2,877 & +0.1\% & 2,998 & -4.0\% & -11.5\% to +1.2\% & 1 \\
+Oroville storage & 1,922 & 1,896 & +1.4\% & 1,978 & -2.8\% & -9.9\% to +6.7\% & 3 \\
+San Luis storage & 578 & 639 & -9.4\% & 670 & -13.7\% & -25.3\% to -1.9\% & 0 \\
+San Luis CVP storage & 143 & 215 & -33.2\% & 225 & -36.2\% & -43.6\% to -28.6\% & 0 \\
+San Luis SWP storage & 435 & 424 & +2.6\% & 445 & -2.3\% & -16.1\% to +11.6\% & 4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The close agreement in Delta inflow does not extend to all operations. Against WY1949-2018, mean annual SWP deliveries are 3.2\% lower and CVP deliveries are 0.2\% higher. Mean end-of-September San Luis CVP storage is below the baseline in every chunk. The shortfall ranges from 28.6\% to 43.6\%. Chapter~\ref{ch:diagnosis} relates the corresponding Historical\_Unsplit shortfall to the seasonal timing of CVP south-of-Delta demand.
+
+Figures~\ref{fig:07-range-wy1922-2021} to~\ref{fig:07-heatmap-wy1949-2018} in Appendix~\ref{app:pb-run-figures} compare individual chunk means with both baseline periods.
+
+\subsection{Worst rolling means}
+
+The analysis compares the lowest 2-, 5- and 10-year rolling means in each chunk with the corresponding baseline minima. The counts cover 13 metrics. They exclude Cache Slough and the CVP delivery and San Luis storage totals because the counts already include the components of both totals.
+
+The lowest 10-year mean falls below the WY1922-2021 baseline minimum in 43 of 130 comparisons, including all 13 metrics in n02. Against WY1949-2018 the count rises to 108. The shorter baseline provides only 61 overlapping 10-year windows, compared with 91 in each chunk. The difference in record length gives each chunk more opportunities to produce a low minimum.
+
+Figure~\ref{fig:07-worst-delta-inflow} compares each chunk's lowest 2-year and 5-year Delta inflow sequences with those of the full baseline. Figures~\ref{fig:07-worst-freeport} to~\ref{fig:07-worst-san-luis} in Appendix~\ref{app:pb-run-figures} show 11 additional metrics. The figures include Cache Slough and project totals, so the plotted metrics differ from those used for the counts.
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Delta inflow}\label{fig:07-worst-delta-inflow}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Delta inflow over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/DELTAINFLOWFORNDOI_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Delta inflow over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/DELTAINFLOWFORNDOI_worst_5yr.png}
+\end{figure}
+
+\subsection{Annual distributions and series}
+
+Figures~\ref{fig:07-cdf-delta-inflow} and~\ref{fig:07-cdf-san-luis-cvp} compare distributions of annual Delta inflow and end-of-September San Luis CVP storage. Figure~\ref{fig:07-series-delta-inflow} places the ten Delta inflow series after the baseline and shows the 10-year rolling mean for Product A over WY1922-2018.
+
+Appendix~\ref{app:pb-run-figures} presents the other 11 cumulative distribution functions (Figures~\ref{fig:07-cdf-freeport} to~\ref{fig:07-cdf-san-luis}), box plots for all 13 metrics (Figures~\ref{fig:07-box-delta-inflow} to~\ref{fig:07-box-san-luis-cvp}) and the remaining 12 annual series (Figures~\ref{fig:07-series-freeport} to~\ref{fig:07-series-san-luis-cvp}).
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Delta inflow, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-delta-inflow}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of Delta inflow for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/DELTAINFLOWFORNDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of San Luis CVP storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-san-luis-cvp}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the end-of-September values of San Luis CVP storage for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/S_SLUIS_CVP.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of Delta inflow, the baseline followed by the ten Product B chunks}\label{fig:07-series-delta-inflow}
+\includegraphics[width=\textwidth,alt={Annual values of Delta inflow for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/DELTAINFLOWFORNDOI.png}
+\end{figure}
+
+\begin{codenotes}[section]
+\codeitem{Product B inputs}{\texttt{postprocessing/sv\_compile/product\_b\_compilation.py}}
+\codeitem{CalSim 3 run comparisons}{\texttt{postprocessing/calsim\_runs/\_productB\_postproc.py}; use \texttt{-\/-benchmark-period 1949 2018} for the shorter baseline}
+\end{codenotes}

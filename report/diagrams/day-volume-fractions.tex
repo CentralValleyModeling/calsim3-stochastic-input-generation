@@ -1,0 +1,32 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{diagram-style}
+\begin{document}
+\begin{tikzpicture}[node distance=6mm and 5mm,
+    box/.append style={text width=64mm},
+    key/.append style={text width=64mm},
+    year/.style={draw=dwrteal, line width=0.4pt, rounded corners=1pt, fill=white,
+      font=\dsmall, minimum width=11mm, minimum height=6mm}]
+  \node[key] (syn) {Synthetic water year (Product B)};
+  \node[box, below=of syn] (idx) {Calculate adopted flow index};
+  \node[box, below=of idx] (match) {Find nearest historical year by adopted flow index};
+  \node[inner sep=0pt, minimum height=6mm, below=16mm of match] (dots) {\dots};
+  \node[year, left=of dots] (y70) {1970};
+  \node[year, left=of y70] (y55) {1955};
+  \node[year, right=of dots] (y90) {1990};
+  \node[year, right=of y90] (y21) {2021};
+  \begin{scope}[on background layer]
+    \node[band, fit=(y55)(y21), inner ysep=3mm, yshift=1.6mm, minimum width=71mm] (pool) {};
+  \end{scope}
+  \node[bandlabel, anchor=north west] at (pool.north west) {Historical observation pool, 1955 to 2021};
+  \node[box, below=8mm of pool] (best) {Best-matching historical year};
+  \node[box, below=of best] (borrow) {Borrow its day volume fraction pattern\\(28 to 31 days per month)};
+  \node[key, below=of borrow] (out) {Synthetic day volume fractions\\(fractions sum to 1.0 in each month)};
+
+  \draw[flow] (syn) -- (idx);
+  \draw[flow] (idx) -- (match);
+  \draw[flow] (match) -- (pool);
+  \draw[flow] (pool) -- (best);
+  \draw[flow] (best) -- (borrow);
+  \draw[flow] (borrow) -- (out);
+\end{tikzpicture}
+\end{document}

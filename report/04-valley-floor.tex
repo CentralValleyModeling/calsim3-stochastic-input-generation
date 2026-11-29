@@ -1,0 +1,16 @@
+\chapter{Valley Floor and Delta Hydrology}\label{ch:valley-floor}
+
+CalSim 3 distinguishes the rim watersheds, the valley floor watersheds and the Delta islands. On the valley floor, agricultural and urban water use affects the timing and volume of runoff. The project holds land use at baseline conditions and computes the hydrologic inputs separately for each climate set.
+
+A water budget area (WBA) defines the area over which precipitation and evapotranspiration data apply. Within a WBA, a demand unit groups water users with similar land uses, water supplies and access to water under contracts or water rights (DWR 2022, Chapters 2 and 3). Preprocessing generally assumes that demands are met in full. A shortage simulated later by CalSim 3 does not change the preprocessed field water balance (DWR 2022, p. 6-2).
+
+CalSimHydro and CalSimHydroEE use precipitation and estimates of reference and crop ET derived from WGEN (Section~\ref{sec:reference-et}). CalSimHydro supplies applied water demand by demand unit and surface runoff and field-scale deep percolation by WBA (Section~\ref{sec:mod-hydrology-calsimhydro}). CalSimHydroEE supplies deep percolation outside the WBA domain. Small Watersheds supplies lateral inflow at the groundwater grid boundary (Sections~\ref{sec:mod-hydrology-calsimhydro-ee} and~\ref{sec:mod-hydrology-small-watersheds}). The Delta Channel Depletion model estimates the effects of Delta island water use on channel flows (Section~\ref{sec:mod-hydrology-delta-channel-depletion}).
+
+The Tulare groundwater terms use monthly baseline averages by water year type in place of a model simulation (Section~\ref{sec:mod-hydrology-tulare-gw}). Appendix~\ref{app:input-figures} presents additional figures for these terms. The comparisons in this chapter cover Historical\_Unsplit and the DCR 2023 baseline over WY1922-2018.
+
+\input{m-reference-et}
+\input{m-hydrology-calsimhydro}
+\input{m-hydrology-calsimhydro-ee}
+\input{m-hydrology-small-watersheds}
+\input{m-hydrology-delta-channel-depletion}
+\input{m-hydrology-tulare-gw}

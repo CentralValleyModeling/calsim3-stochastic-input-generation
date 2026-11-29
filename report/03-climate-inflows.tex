@@ -1,0 +1,12 @@
+\chapter{Climate, Rim Inflows and Water Year Types}\label{ch:climate-inflows}
+
+The mountain and foothill watersheds surrounding the Central Valley are the rim watersheds. CalSim 3 assumes that land use changes in these watersheds have had little effect on natural outflow. The model reads unimpaired runoff as preprocessed time series. Where CalSim 3 simulates upper watershed operations, runoff enters the upper watershed stream network. Elsewhere, runoff enters the valley floor network directly (DWR 2022, p. 5-1).
+
+For each climate set, WGEN supplies precipitation at reservoirs and basin climate data for water supply forecasts (Section~\ref{sec:mod-forcing-climate}). The same gridded climate drives the SAC-SMA rainfall-runoff model (Section~\ref{sec:mod-forcing-inflows}). Monthly flows from SAC-SMA provide the basis for the rim-inflow SVs (Section~\ref{sec:mod-hydrology-rim-inflow}) and the water year classifications (Section~\ref{sec:mod-hydrology-water-year-types}). Figure~\ref{fig:03-pipeline} shows which other modules use these inputs.
+
+The comparisons with the DCR 2023 baseline cover Historical\_Unsplit inputs for WY1922-2018. Appendix~\ref{app:input-figures} presents additional basin climate figures.
+
+\input{m-forcing-climate}
+\input{m-forcing-inflows}
+\input{m-hydrology-rim-inflow}
+\input{m-hydrology-water-year-types}

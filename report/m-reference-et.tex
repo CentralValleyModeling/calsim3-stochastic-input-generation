@@ -1,0 +1,23 @@
+\section{Reference and crop ET}\label{sec:reference-et}
+
+CalSimHydro reads two evapotranspiration (ET) inputs: the monthly reference ETo of each water budget area (\texttt{CS3\_RefETo.dss}) and the crop ET of each area and land use type (\texttt{CS3\_ET.dss}). Version 1.1 builds both from the climate of each set with the one factor method that DWR adopted for CalSim 3 and uses for the baseline of DCR 2025 and later, documented in a DWR Modeling Support Office user manual (Hasan n.d.) and its memo. The DCR 2023 baseline, which this report compares against, did not use this method, so the ET of every set differs from the baseline's in method as well as in climate. Sections~\ref{sec:mod-hydrology-calsimhydro} and~\ref{sec:mod-hydrology-calsimhydro-ee} measure that difference and its effect on applied water and deep percolation. The next version moves to the DCR 2025 baseline, whose ET comes from the same method.
+
+The method starts from Hargreaves-Samani reference ETo, computed for each grid cell from its daily maximum and minimum temperature. Twelve monthly factors per cell (F1) correct it toward Spatial CIMIS, which accounts for the radiation, humidity and wind that Hargreaves-Samani leaves out. The corrected ETo is averaged over each water budget area with area weights, and CUP+ turns it into crop ET for each land use type, using the area's daily precipitation.
+
+The F1 factors are fitted once, on the historical non-detrended climate (WGEN Historical\_Unsplit), as the ratio of the Spatial CIMIS mean to the Hargreaves-Samani mean for each cell and month over 2004-2018. Every set takes the same factors: they have to come from years that Spatial CIMIS measured, and a fit on Product A's detrended temperatures would fold the detrending into the correction. The manual's PRISM steps (1 to 4) are not used.
+
+For each climate set, the project applies the correction factors to Hargreaves-Samani ETo and averages the corrected values by area. The cubic spline from the CUP+ workbook distributes monthly ETo over the days of the month. The project runs PyCUP, the Python implementation of CUP+, for 43 areas: the 42 water budget areas in the CalSimHydro precipitation input and one additional area, WBA\_DETAW. The 42 areas use the same daily precipitation as CalSimHydro (Section~\ref{sec:mod-hydrology-calsimhydro}). WBA\_DETAW uses the area-weighted mean of its own grid cells.
+
+The DCR 2023 baseline file \texttt{CS3\_ET.dss} supplies the records that CUP+ does not generate. These include 84 bare soil (SL) and urban (UR) climatology records for the 42 areas, with urban ET zero from December through February. The file also supplies two RI terms in 11 decade blocks each (22 records).
+
+Product B is cut into ten chunks of 100 water years, and CalSimHydro reads each chunk as January 1920 to December 2021. The ETo and its area averages are computed in one pass over the whole 1,008-year sequence; the daily spline, the precipitation and CUP+ then run chunk by chunk. The spline follows WGEN's own calendar, which numbers the years 1 to 1,008 and puts a leap day in every fourth year, and lays out a chunk's days the same way as its precipitation.
+
+The project computes ETo daily and sums the daily values by month, samples the CIMIS rasters at the cell centers and ends the calibration in 2018, the last year of the climate record. As in the workbook, the spline does not preserve monthly totals. The sum of the daily values exceeds the monthly input in winter and falls below it at the summer peak. For the historical non-detrended climate (WGEN Historical\_Unsplit) over 1920-2018, the absolute difference averages 2.0 percent across months and the 43 CUP+ areas. Annual sums agree within 0.3 percent. The PyCUP implementation resides with the source data outside the repository.
+
+\begin{codenotes}
+\codeitem{Climate module}{\texttt{mod\_forcing/climate/}}
+\codeitem{F1 factors}{\texttt{\_3\_refet\_f1\_factors.py} (steps 0 and 5-8)}
+\codeitem{ET inputs of a set}{\texttt{\_4\_refet\_product\_et.py} (steps 10-14)}
+\codeitem{The method, in sections named after the manual's}{\texttt{refet\_cimis\_adj.py}}
+\codeitem{PyCUP}{\texttt{BASE/PyCUP}}
+\end{codenotes}

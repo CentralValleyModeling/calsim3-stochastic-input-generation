@@ -1,0 +1,27 @@
+% Shared style for the report's flow diagrams (standalone TikZ pictures).
+\usepackage{fontspec}
+\setmainfont{Verdana Pro}[BoldFont={Verdana Pro SemiBold}]
+\usepackage{unicode-math}
+\setmathfont{Cambria Math}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds,calc}
+\definecolor{dwrteal}{HTML}{006685}
+\definecolor{dwrtint}{HTML}{EAF2F5}
+\definecolor{dwrgray}{HTML}{4D4D4D}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+% Variables in text: italic letter, upright subscript.
+\newcommand\var[2][]{\textit{#2}\textsubscript{#1}}
+\newcommand\dtext{\fontsize{8.5}{10.5}\selectfont}
+\newcommand\dsmall{\fontsize{7.5}{9}\selectfont}
+\tikzset{
+  every picture/.style={font=\dtext, >={Stealth[length=2.2mm,width=1.8mm]}},
+  box/.style={draw=dwrteal, line width=0.6pt, rounded corners=2pt, fill=white,
+    align=center, inner xsep=5pt, inner ysep=4pt, minimum height=9mm},
+  key/.style={box, fill=dwrteal, text=white},
+  ask/.style={diamond, aspect=2.2, draw=dwrteal, line width=0.6pt, fill=white,
+    align=center, inner sep=0.5pt},
+  flow/.style={->, line width=0.6pt, draw=dwrgray},
+  lbl/.style={font=\dsmall, fill=white, inner sep=1.5pt, text=dwrgray},
+  band/.style={draw=dwrteal!45, fill=dwrtint, rounded corners=3pt, inner sep=7pt},
+  bandlabel/.style={font=\dsmall\bfseries, text=dwrteal, inner sep=2pt},
+}

@@ -1,0 +1,37 @@
+\section{Closure terms}\label{app:a-other-closure-terms}
+
+Closure terms adjust stream inflows to reconcile the water budget of a river reach with measured flow at a control gauge (Section~\ref{sec:mod-other-closure-terms}). The maps from the CalSim 3 Hydrology Report (DWR 2024a) show drainage areas and control gauges in the Sacramento and San Joaquin valleys.
+
+For Product B, the weight assigned to a historical month in the closure term calculation is the fraction of the synthetic month's days that WGEN draws from that historical month and year. The charts summarize the 1,000-year simulation by month and by 4-year window.
+
+\begin{figure}[htbp]
+\caption{Sacramento Valley closure term drainage areas and control gauges}\label{fig:o-sac-valley-map}
+\includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio,alt={Map of the Sacramento Valley closure term drainage areas from Shasta to Freeport, each shaded and labeled, with control gauge locations and numbered diversion and weir points.}]{figures/input-generation/s3-inputs_closure-terms-location-map.png}
+\dwrnote{Source: DWR (2024a, Figure 16-4, p. 16-6). The correlation analysis paired each closure term with upstream unimpaired flow as follows: Shasta for Bend Bridge, Butte City and Wilkins Slough; Oroville for Oroville; Yuba for Smartville and Wheatland; Folsom for Fair Oaks; Shasta and Oroville for Freeport; Oroville and Yuba for Nicolaus and Verona.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{San Joaquin Valley closure term drainage areas and control gauges}\label{fig:o-sj-valley-map}
+\includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio,alt={Map of the San Joaquin Valley closure term drainage areas above the Stanislaus, Tuolumne, Merced and San Joaquin River control gauges, each shaded and labeled.}]{figures/input-generation/s3-inputs_closure-terms-sj-location-map.png}
+\dwrnote{Source: DWR (2024a, Figure 16-5, p. 16-7). The correlation analysis paired Pedro with Tuolumne River flow and Melon with Stanislaus River flow. It also paired the Pardee closure term with Pardee inflow. The map does not show Pardee.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Share of days in each WGEN month drawn from the dominant historical month, 1,000-year simulation}\label{fig:o-wgen-sampling}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Pie chart of the 12,000 synthetic months of the 1,000-year WGEN simulation, split into five ranges of the share drawn from the dominant month, from 100 percent down to less than 40 percent.}]{figures/input-generation/s3-inputs_closure-terms-wgen-sampling.png}
+\dwrnote{The dominant historical month supplies the largest share of days in a WGEN month. In 46.5\% of WGEN months, all days come from one historical month and year. In 5.7\% of WGEN months, the dominant month supplies less than 40\% of the days.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Number of historical months that contribute to each WGEN month, 1,000-year simulation}\label{fig:o-wgen-sources}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Bar chart of the percent of WGEN months against the number of distinct historical month and year pairs they draw from, one to ten.}]{figures/input-generation/s3-inputs_closure-terms-wgen-source-analysis.png}
+\dwrnote{WGEN draws about 46.5\% of synthetic months from one historical month and year, another 45\% from 2 to 4 distinct months and about 8\% from 5 or more.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Coverage of the dominant historical 4-year window across the WGEN blocks}\label{fig:o-coverage}
+\includegraphics[width=\textwidth,alt={Horizontal box plot with jittered points of the coverage ratio of the dominant 4-year window for all blocks, on an axis from 0.5 to 1.0.}]{figures/input-generation/s3-inputs_closure-terms-4yr-coverage.png}
+\dwrnote{For each WGEN block, coverage is the fraction of days drawn from the historical 4-year window that supplies the most days.}
+\end{figure}
+
+\clearpage

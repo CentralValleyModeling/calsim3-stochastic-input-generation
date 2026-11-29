@@ -1,0 +1,122 @@
+\section{Instream flows}\label{sec:mod-other-instream-flows}
+
+CalSim 3 operates its reservoirs to meet minimum instream flow requirements below their dams. Three of these requirements depend on the hydrology of the year and are generated for each set: the San Joaquin River restoration releases below Friant Dam, REST\_REQ\_NP and REST\_REQ\_P, and the Feather River minimum flow below Oroville, MINFLOWFEATHER. Each follows the rule of its source agreement, written as an algorithm on unimpaired runoff: the runoff into Millerton Lake for the restoration releases and the Oroville unimpaired runoff for the Feather River. Run on the baseline's own runoff, the algorithms reproduce the baseline requirements closely. Run on the Historical\_Unsplit runoff of the rim-inflow model, they give a monthly \(R^2\) against the baseline over WY1922-2018 of 0.88 for REST\_REQ\_NP, 0.83 for the April values of REST\_REQ\_P and 0.72 for MINFLOWFEATHER. The Historical\_Unsplit requirements depart from the baseline's in the water years whose runoff falls on the other side of a threshold of the rule.
+
+\subsection{San Joaquin River restoration flows}
+
+\subsubsection{Methodology}
+
+Annual unimpaired runoff into Millerton Lake determines the San Joaquin River restoration release requirements: it places each year in one of six restoration year types, each with its release schedule, and wetter year types generally require larger releases. The 2006 San Joaquin River Restoration Settlement established this framework, and the 2017 Restoration Flows Guidelines, Version 2.0, document it (SJRRP 2017). The reconstruction follows the Excel workbook behind the CalSim 3 input series, which holds the release schedules of the six year types, from Critical-Low to Wet, and of the transitions between them. CalSim 3 represents the requirements with two inputs: REST\_REQ\_NP, the non-pulse requirement, and REST\_REQ\_P, the requirement of the April pulse period.
+
+The unimpaired runoff into Millerton Lake, UNIMP\_SJ, is the only hydrologic input of the reconstruction, which turns its water-year total into monthly requirements in two stages. First, the runoff total sets an annual release allocation by restoration year type (Table~\ref{tab:l-1}).
+
+\begin{table}[htbp]
+\caption{Restoration year types and annual release allocations by water-year runoff into Millerton Lake}\label{tab:l-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{81pt}>{\raggedright\arraybackslash}p{70pt}>{\raggedright\arraybackslash}p{151pt}@{}}
+\toprule
+\thead{Water year runoff (TAF)} & \thead{Restoration year type} & \thead{Annual release allocation (TAF)} \\
+\midrule
+below 400 & Critical-Low & 116.9 \\
+400 to 670 & Critical-High & 187.8 \\
+670 to 930 & Dry & 272.3 to 330.3, interpolated \\
+930 to 1,450 & Normal-Dry & 330.3 to 400.3, interpolated \\
+1,450 to 2,500 & Normal-Wet & 400.3 to 547.4, interpolated \\
+2,500 and above & Wet & 673.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The allocation is discontinuous at the 400 TAF, 670 TAF and 2.5 MAF thresholds, so a small runoff difference near one of them can shift the schedule between year types.
+
+Second, the annual allocation is turned into a release schedule. The workbook defines twelve reference schedules, which match the Friant Dam default restoration flow schedules. Each has a fixed annual total (Table~\ref{tab:l-2}) and a release rate for each of twelve blocks of the year (Mar 1-15, Mar 16-31, Apr 1-15, Apr 16-30, May-Jun, Jul-Aug, Sep, Oct, Nov 1-6, Nov 7-10, Nov 11-Dec 31, Jan-Feb).
+
+\begin{table}[htbp]
+\caption{Reference restoration release schedules and their annual totals}\label{tab:l-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{119pt}>{\raggedleft\arraybackslash}p{52pt}@{}}
+\toprule
+\thead{Reference schedule (driest to wettest)} & \thead{Schedule annual total (TAF)} \\
+\midrule
+Critical-Low & 116.9 \\
+Critical-High & 187.8 \\
+Critical-High to Dry 1 & 196.7 \\
+Critical-High to Dry 2 & 218.1 \\
+Critical-High to Dry 3 & 238.8 \\
+Critical-High to Dry 4 & 266.9 \\
+Critical-High to Dry 5 & 294.9 \\
+Dry & 301.3 \\
+Normal-Dry & 365.3 \\
+Normal-Wet & 473.9 \\
+Normal-Wet (+) & 563.0 \\
+Wet & 673.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For a given year, the two reference schedules whose annual totals bracket the year's allocation are selected, and each block rate is interpolated linearly by the allocation's position between them. The allocation steps from 187.8 to 272.3 TAF at the 670 TAF threshold, so no allocation falls between these values and the first three transitional schedules are never selected; Table~\ref{tab:l-2} lists them to document the full set of the source workbook.
+
+The schedule applies over a restoration year from March through February, keyed to the runoff total of the water year in which it starts. The monthly CalSim 3 inputs weight the block release rates by their number of days in each month and round them to whole cfs. In April the pulse rate applies over the final 16 days and the non-pulse series receives the remaining volume, a convention of the source workbook. The first five months of a delivered series, October 1921 to February 1922, belong to a restoration year that starts before the series, so they take the baseline values.
+
+\subsubsection{Comparison with the baseline}
+
+Two comparisons separate the effect of the workbook logic from that of the runoff. The first runs the reconstruction on the baseline's UNIMP\_SJ, the runoff behind the baseline requirements, so any remaining difference comes from the algorithm alone. Over WY1922-2021 the reconstructed monthly non-pulse series and April pulse values both have NSE = 0.99 against the baseline.
+
+The second runs the reconstruction on the Historical\_Unsplit UNIMP\_SJ of the rim-inflow model (Section~\ref{sec:mod-hydrology-rim-inflow}) and compares the result with the same baseline series over WY1922-2018. The Historical\_Unsplit runoff falls in a different restoration year type from the baseline's runoff in 27 of the 97 water years, the drier type in 14 and the wetter in 13. The monthly non-pulse series has \(R^2 = 0.88\) and PBIAS = -0.8\% (Figure~\ref{fig:l-rest-req-np}). The April pulse values, with \(R^2 = 0.83\) and PBIAS = -5.2\% (Figure~\ref{fig:l-rest-req-p} in Appendix~\ref{app:input-figures}), are the more sensitive to a change of year type, since the April 16-30 pulse rate is 350 cfs in the Normal-Dry schedule and 4,000 cfs in the Normal-Wet schedule.
+
+\begin{figure}[htbp]
+\caption{Monthly non-pulse restoration requirement REST\_REQ\_NP (TAF), Historical\_Unsplit against the baseline, WY1922-2018}\label{fig:l-rest-req-np}
+\includegraphics[width=\textwidth,alt={Left panel: monthly non-pulse restoration requirement in TAF, WY1922-2018, for the CalSim 3 baseline and Historical_Unsplit. Right panel: non-exceedance curves of the two series.}]{figures/input-generation/instream-flows_REST_REQ_NP.png}
+\dwrnote{Monthly values; \(R^2 = 0.88\), NSE = 0.86, PBIAS = -0.8\%.}
+\end{figure}
+
+\subsection{Feather River minimum flows}
+
+\subsubsection{Methodology}
+
+The Feather River minimum instream flow requirement, MINFLOWFEATHER, implements the 1983 agreement between DWR and the Department of Fish and Game. The agreement specifies four conditions, whose criteria set minimum required flows from 750 to 2,500 cfs depending on indicators of water availability. The reconstruction implements Conditions 1 through 3 (750 to 1,700 cfs). It turns the agreement's reference table (Figure~\ref{fig:l-feather-mif-table} in Appendix~\ref{app:input-figures}) into threshold logic with the Oroville unimpaired runoff UNIMP\_OROV as its predictor.
+
+\paragraph{Threshold logic}
+
+The minimum flow schedule runs from April through the following March (Figure~\ref{fig:l-feather-mif-flowchart}). For the schedule that begins in April, the annual runoff test uses the water year ending that September. The two-year test averages runoff for that water year and the preceding water year.
+
+\begin{itemize}
+\item Condition 3 (driest) applies if annual runoff is below 1,246.0 TAF or the two-year mean is below 3,170.6 TAF. Minimum flows are 900 cfs from October through February and 750 cfs from March through September.
+\item If neither test indicates a deficiency, April-July runoff determines the schedule. Below 1,068.1 TAF, Condition 2 (dry) requires 1,200 cfs from October through February and 1,000 cfs from March through September.
+\item At or above the April-July threshold, with no deficiency, Condition 1 (wet) requires 1,700 cfs from October through March and 1,000 cfs from April through September.
+\end{itemize}
+
+All three climate sets use baseline UNIMP\_OROV for WY1921 to determine the schedule for October 1921 through March 1922 and to calculate the first two-year mean. The generated runoff series begin in WY1922.
+
+\begin{figure}[htbp]
+\caption{Oroville runoff tests used to select the Feather River minimum flow schedule in version 1.1}\label{fig:l-feather-mif-flowchart}
+\includegraphics[width=\textwidth,height=0.6\textheight,keepaspectratio,alt={Runoff below either the annual or two-year threshold selects Condition 3. Otherwise, April to July runoff below the seasonal threshold selects Condition 2 and runoff at or above it selects Condition 1. The text gives the minimum flows for each condition.}]{diagrams/feather-mif.pdf}
+\dwrnote{The water year ends in September of the year the schedule begins. Without runoff for the preceding water year, the calculation skips the two-year test. Each test uses the unrounded threshold. The boxes give minimum flows in cfs.}
+\end{figure}
+
+\paragraph{Threshold optimization}
+
+The agreement refers to Lake Oroville storage. The reconstruction uses unimpaired runoff at Oroville because the minimum flow schedule must be available before CalSim 3 simulates reservoir storage. The reconstruction workbook uses 55\% of a fixed reference volume of 1,942 TAF for the April-July threshold.
+
+The annual and two-year thresholds use factors of 0.28492 and 0.72503, respectively, fitted to reproduce the baseline schedule. The calculation for the delivered series applies both factors to a fixed value of 4,373.1 TAF. The workbook instead applies the factors to the WY1921-2021 mean annual baseline runoff of 4,322.3 TAF, giving thresholds of 1,231.5 and 3,133.8 TAF. The two sets of thresholds can assign different schedules to the same runoff record.
+
+\paragraph{Condition 4 decision}
+
+The reconstruction leaves out Condition 4 of the 1983 agreement. The baseline MINFLOWFEATHER never exceeds 1,700 cfs, well below the 2,500 cfs that Condition 4 requires, and a condition that the baseline record never triggers could switch on spuriously in synthetic sequences. Conditions 1 to 3 cover the range of the baseline record.
+
+\subsubsection{Comparison with the baseline}
+
+As for the San Joaquin River restoration flows, two comparisons separate the effect of the threshold logic from that of the runoff. Run on the baseline's UNIMP\_OROV with the workbook's thresholds, the reconstruction matches the workbook in all 1,200 months of WY1922-2021 and the baseline MINFLOWFEATHER in 1,092 of them (\(R^2 = 0.86\)); Figure~\ref{fig:l-feather-mif-validation} in Appendix~\ref{app:input-figures}, from the reconstruction workbook, shows this comparison. With the thresholds of the delivered series, the same runoff gives \(R^2 = 0.84\) against the baseline over WY1922-2018.
+
+Run on the Historical\_Unsplit UNIMP\_OROV, the reconstruction (Figure~\ref{fig:l-minflowfeather}) has \(R^2 = 0.72\) and PBIAS = -0.7\% against the baseline over WY1922-2018. The Historical\_Unsplit runoff leads to a different schedule from the baseline's runoff in 14 of the 97 schedule years 1922-2018: it puts 16 years on the dry schedule (Condition 2), where the baseline's runoff puts 8, and 23 years on the driest schedule (Condition 3), where the baseline's runoff puts 27.
+
+\begin{figure}[htbp]
+\caption{Monthly Feather River minimum flow MINFLOWFEATHER (cfs), Historical\_Unsplit against the baseline, WY1922-2018}\label{fig:l-minflowfeather}
+\includegraphics[width=\textwidth,alt={Left panel: monthly Feather River minimum flow requirement in cfs, WY1922-2018, for the CalSim 3 baseline and Historical_Unsplit, stepping between 750 and 1,700. Right panel: non-exceedance curves of the two series.}]{figures/input-generation/instream-flows_MINFLOWFEATHER.png}
+\dwrnote{Monthly values; \(R^2 = 0.72\), NSE = 0.70, PBIAS = -0.7\%.}
+\end{figure}
+
+\begin{codenotes}
+\codeitem{Instream flow module}{\texttt{mod\_other/instream\_flows/}}
+\codeitem{San Joaquin restoration requirements}{\texttt{\_2\_sjr\_rest\_req.py}; \texttt{-\/-product validation} runs it on the baseline's runoff}
+\codeitem{Feather River minimum flow}{\texttt{\_1\_min\_flow\_feather.py}; \texttt{-\/-product validation} runs it on the baseline's runoff with the workbook's thresholds}
+\codeitem{Feather River reconstruction workbook}{\texttt{GENERATED/mod\_other/instream\_flows/term\_development/MINFLOWFEATHER/}}
+\end{codenotes}

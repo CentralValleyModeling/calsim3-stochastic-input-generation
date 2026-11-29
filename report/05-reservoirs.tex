@@ -1,0 +1,10 @@
+\chapter{Reservoir Inputs}\label{ch:reservoirs}
+
+CalSim 3 distinguishes preprocessed evaporation rates and storage levels from the volumes of water stored, released or lost to evaporation during a run (DWR 2022, Table 18-3). The project generates monthly evaporation rates from temperature for 95 reservoirs. CalSim 3 multiplies the rate by the reservoir surface area to calculate evaporation volume.
+
+Storage curves specify monthly operating levels, such as minimum pool and the top of conservation storage. They are distinct from the lookup tables that specify monthly flood control requirements (DWR 2022, p. 18-23). For Mammoth Pool, Oroville, Shasta, Trinity, Folsom and Don Pedro, the project generates seven storage level series: one from rim inflows, one from daily precipitation, four from water year types and one from a fixed schedule.
+
+The comparisons with the DCR 2023 baseline cover Historical\_Unsplit inputs over WY1922-2018. Appendix~\ref{app:input-figures} presents additional storage curve figures.
+
+\input{m-reservoir-evaporation}
+\input{m-reservoir-storage-curves}

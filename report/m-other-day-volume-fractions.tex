@@ -1,0 +1,67 @@
+\section{Day volume fractions}\label{sec:mod-other-day-volume-fractions}
+
+CalSim 3 computes water balances and reservoir operations monthly. Some regulatory, hydropower and water quality analyses also require the daily distribution of flow. Day volume fractions distribute the monthly volume among days without changing the monthly total. Each of 31 SVs gives the fraction for one day of the month. The fractions sum to 1.
+
+Historical\_Unsplit and Product A retain the baseline fractions. Product B assigns each synthetic water year the daily pattern of a baseline water year with similar annual inflow. The procedure follows the convention the baseline uses to reconstruct daily flows before 1955.
+
+\subsection{Methodology}
+
+The DCR 2023 WRESL code describes how the baseline uses daily observations of Sacramento River flow at Freeport. For WY1955-2003, the fractions represent each day's share of the observed monthly flow. For WY1921-1954, the baseline uses the fractions from a year in WY1955-2003 with similar annual unimpaired Delta inflow. The year that supplies the fractions is the donor year.
+
+\subsubsection{Identification of donor years and selection of a flow index}
+
+The WRESL comments do not specify how to calculate annual unimpaired Delta inflow for donor selection. The following analysis identifies the donors from the baseline fractions and tests how often alternative flow indices select the same years.
+
+Step 1 compares the daily fractions for each year before 1955 with those for each candidate donor in WY1955-2003. A root mean squared error (RMSE) on the order of millionths identifies a match. For example, the fractions for WY1922 match those for WY1975. All 27 years in WY1922-1948 have identifiable donors. In 11 cases, February differs in length and the match covers the other eleven months. No candidate matches WY1949-1954 exactly. The baseline may use a different method or source record for those years.
+
+Step 2 checks whether the baseline repeats earlier patterns after 2003. No year in WY2004-2021 exactly matches a year in WY1955-2003. The analysis treats the later years as a continuation of the observed record and includes them in the Product B donor pool.
+
+Step 3 tests alternative measures of annual unimpaired Delta inflow, the matching criterion in the WRESL note (DWR 2023a) and the WaterFix Biological Assessment (DWR and Reclamation 2016). For each year in WY1922-1948, each index selects the year in WY1955-2003 with the closest annual flow. The following counts indicate how often the selected year matches the donor identified in Step 1:
+
+\begin{itemize}
+\item Four river Sacramento index (Folsom, Oroville, Sacramento River at Bend Bridge, Yuba): 7 of 27.
+\item Eight river index (the four Sacramento rivers and the Stanislaus, Tuolumne, Merced and San Joaquin): 16 of 27.
+\item Eight river index and selected local inflows: up to 17 of 27.
+\item Eight river index plus six local inflows selected by bootstrapping: 20 of 27.
+\end{itemize}
+
+Although Freeport lies upstream of the San Joaquin River confluence, including San Joaquin Valley inflows more than doubles the number of matches. With the eight rivers held fixed, the bootstrap analysis identified the combination of local inflows that reproduced the most donors: I\_LJC022, I\_CLV026, I\_SFM005, I\_MOK079, I\_CMCHE and I\_PTH070. The adopted index sums the eight unimpaired river flows and these six inflows over the water year. Seven donor years remain unmatched.
+
+\subsubsection{Application to Product B}
+
+The module calculates the annual index from Product B rim inflows for each synthetic year and from baseline inflows for each donor in WY1955-2021. The donor with the closest index supplies the daily fractions for the entire synthetic year (Figure~\ref{fig:n-day-volume-fractions}). If the two Februaries differ in length, the module interpolates the donor's cumulative fraction over the days of the synthetic February. The resulting daily fractions still sum to 1.
+
+The compiled Historical\_Unsplit inputs match the baseline for all 31 daily fractions over WY1922-2018.
+
+\begin{figure}[htbp]
+\caption{Day volume fractions of one Product B water year}\label{fig:n-day-volume-fractions}
+\includegraphics[alt={The adopted flow index of the synthetic water year picks the historical year, 1955 to 2021, with the nearest index, and that year's day volume fraction pattern is borrowed.}]{diagrams/day-volume-fractions.pdf}
+\dwrnote{Each synthetic year is matched to the baseline water year with the nearest adopted flow index and borrows that year's daily pattern.}
+\end{figure}
+
+\subsection{Validation}
+
+Agreement with the baseline donor assignments measures how closely the index reproduces the selection procedure. A separate comparison tests whether years with similar inflow have similar daily flow patterns at Freeport.
+
+\subsubsection{Hydrologic signal in the daily pattern}
+
+Neither water year type nor February unimpaired inflow clearly distinguishes the daily flow patterns at Freeport over WY1955-2021 (Figure~\ref{fig:n-dvf-february}). The mean daily fractions by water year type overlap. Individual years with high and low February inflows show similar patterns, with no consistent difference in the timing of peak flow. The fractions describe regulated flow at Freeport, whereas the eight river index measures unimpaired flow.
+
+\begin{figure}[htbp]
+\caption{February day volume fractions by water year type and by February eight river inflow, water years 1955-2021}\label{fig:n-dvf-february}
+\includegraphics[width=\textwidth,alt={Left panel: average February day volume fraction by day of month for each water year type. Right panel: one line per water year, colored by February eight river inflow.}]{figures/input-generation/s3-inputs_dvf-february-patterns.png}
+\dwrnote{Left: average pattern by water year type. Right: individual water years colored by February eight river inflow.}
+\end{figure}
+
+The other months show the same weak association (Figures~\ref{fig:n-dvf-jan} to~\ref{fig:n-dvf-dec} in Appendix~\ref{app:input-figures}). Product B retains the annual flow criterion for consistency with the baseline procedure.
+
+\subsubsection{Product B fractions}
+
+In all 12,000 months of the ten Product B chunks, the daily fractions sum to 1 within \(5 \times 10^{-8}\). No volume falls on a day beyond the end of the month. Of the 1,000 Februaries, 250 have 29 days. Interpolation was necessary in 386 cases because the donor and synthetic Februaries differed in length.
+
+\begin{codenotes}
+\codeitem{Day volume fraction module}{\texttt{mod\_other/day\_volume\_fractions/}}
+\codeitem{Donor years of the baseline and the index test}{\texttt{\_1\_vol\_fractions\_analysis.py}}
+\codeitem{Product B fractions}{\texttt{\_2\_generate\_product\_b.py}}
+\codeitem{Inflows of the adopted index}{\texttt{reference/reference\_inflows.csv}}
+\end{codenotes}

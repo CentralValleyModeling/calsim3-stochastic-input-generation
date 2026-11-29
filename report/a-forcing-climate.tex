@@ -1,0 +1,29 @@
+\section{Basin and point climate}\label{app:a-forcing-climate}
+
+The Upper Headwater Hydrology (UHH) inputs are basin averages for 10 headwater basins. The figures supplement Section~\ref{sec:mod-forcing-climate} by comparing Historical\_Unsplit and CalSim 3 baseline input state variables (SVs) for WY1922-2018. The comparison covers mean annual vapor pressure deficit (VPD) and mean monthly precipitation, temperature and VPD.
+
+\begin{figure}[htbp]
+\caption{Mean annual vapor pressure deficit (kPa) for the 10 UHH basins, CalSim 3 baseline and Historical\_Unsplit, WY1922-2018}\label{fig:b-annual-vpd}
+\includegraphics[width=\textwidth,alt={Paired bars of annual average vapor pressure deficit in kPa for the 10 UHH basins, the CalSim 3 baseline in light blue and Historical_Unsplit in red. Each pair of bars has the same height.}]{figures/input-generation/climate-uhh_annual-vpd.png}
+\dwrnote{The annual means agree because the climate module fits each basin's quantile map to baseline VPD over the comparison period.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Mean monthly precipitation (inches) for the 10 UHH basins, CalSim 3 baseline and Historical\_Unsplit, WY1922-2018}\label{fig:b-monthly-precip}
+\includegraphics[width=\textwidth,alt={Box plots of monthly precipitation in inches for each calendar month from January to December, a box for the CalSim 3 baseline in light blue beside a Historical_Unsplit box in red. Both sets peak from December to February and fall near zero in July and August.}]{figures/input-generation/climate-uhh_monthly-precip.png}
+\dwrnote{Each box plot shows the distribution of the 10 basin means for a given calendar month over WY1922-2018. Blue denotes the CalSim 3 baseline and red denotes Historical\_Unsplit.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Mean monthly temperature (deg F) for the 10 UHH basins, CalSim 3 baseline and Historical\_Unsplit, WY1922-2018}\label{fig:b-monthly-temperature}
+\includegraphics[width=\textwidth,alt={Box plots of monthly temperature in degrees Fahrenheit for each calendar month from January to December, a box for the CalSim 3 baseline in light blue beside a Historical_Unsplit box in red.}]{figures/input-generation/climate-uhh_monthly-temperature.png}
+\dwrnote{The box plots follow the convention in Figure~\ref{fig:b-monthly-precip}. The upper outliers represent Whiskeytown, the warmest basin in both the baseline and Historical\_Unsplit.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Mean monthly vapor pressure deficit (kPa) for the 10 UHH basins, CalSim 3 baseline and Historical\_Unsplit, WY1922-2018}\label{fig:b-monthly-vpd}
+\includegraphics[width=\textwidth,alt={Box plots of monthly vapor pressure deficit in kPa for each calendar month from January to December, a box for the CalSim 3 baseline in light blue beside a Historical_Unsplit box in red.}]{figures/input-generation/climate-uhh_monthly-vpd.png}
+\dwrnote{The box plots follow the convention in Figure~\ref{fig:b-monthly-precip}. The distributions agree because the VPD quantile maps were fitted over the comparison period.}
+\end{figure}
+
+\clearpage

@@ -1,0 +1,77 @@
+% A draft skips the tagging and takes about 20 s a pass: build_report.py --draft defines \reportdraft,
+% and a build under a job name other than "report", as an editor such as Oleafly or Overleaf runs it,
+% is a draft too. Releases come from build_report.py.
+\edef\reportjob{\jobname}\edef\reportjobrelease{\detokenize{report}}
+\ifx\reportjob\reportjobrelease\else\providecommand\reportdraft{}\fi
+\ifdefined\reportdraft
+  \DocumentMetadata{lang=en-US, pdfversion=2.0}
+\else
+  \DocumentMetadata{lang=en-US, pdfversion=2.0, pdfstandard=ua-2, tagging=on,
+    tagging-setup={math/setup=mathml-SE, table/header-rows={1}}}
+\fi
+\documentclass{dwrreport}
+\graphicspath{{./}{build/}}
+% Image lookup: figures/<path>.png comes from its RGB copy build/figures/<path>.png (build_report.py)
+% when the copy is at least as new, since LuaTeX copies an RGB PNG as it is but must recompress an
+% RGBA one; other images come from ./ or build/ (the diagram PDFs).
+\directlua{
+  local function isfile(path) return lfs.attributes(path, 'mode') == 'file' end
+  local function findimage(name)
+    local rel = name
+    if rel:sub(1, 2) == './' then rel = rel:sub(3) end
+    if rel:sub(1, 8) == 'figures/' then
+      local copy = 'build/' .. rel
+      local tcopy, tsrc = lfs.attributes(copy, 'modification'), lfs.attributes(rel, 'modification')
+      if tcopy and tsrc and tcopy >= tsrc then return copy end
+    end
+    if isfile(name) then return name end
+    if isfile('build/' .. rel) then return 'build/' .. rel end
+    return kpse.find_file(name, 'graphic/figure') or name
+  end
+  luatexbase.add_to_callback('find_image_file', findimage, 'report.findimage')
+}
+
+\title{CalSim 3 Stochastic Hydroclimate Inputs, Version 1.1}
+\reportstatus{Draft}
+\reportdate{December 2026}
+\unit{SWP Long-Range Planning Office}
+\sealimage{dwr-seal.jpg}
+\hypersetup{pdftitle={CalSim 3 Stochastic Hydroclimate Inputs, Version 1.1},
+  pdfauthor={California Department of Water Resources}}
+
+\begin{document}
+\frontmatter
+\makecover
+\begin{insidetitle}
+\begin{preparers}
+\preparergroup{Prepared by}
+\preparer{Wyatt Arnold, Climate Action Coordinator and Special Projects, SWP Long-Range Planning Office}
+\preparer{Melika Mani, Water Resources Engineer, Division of Planning}
+\preparer{Mehrdad Bastani, Water Resources Engineer, Division of Planning}
+\preparergroup{Under the direction of}
+\preparer{Andrew Schwartz, Manager, SWP Long-Range Planning Office}
+\end{preparers}
+\end{insidetitle}
+\input{00-executive-summary}
+\dwrcontents
+\input{build/changelog}% written from ../CHANGELOG.md by build_report.py
+\mainmatter
+\input{01-introduction}
+\input{02-methods}
+\input{03-climate-inflows}
+\input{04-valley-floor}
+\input{05-reservoirs}
+\input{06-other-inputs}
+\input{07-historical-unsplit}
+\input{08-run-differences}
+\input{09-product-a}
+\input{10-product-b}
+\input{11-findings}
+\input{12-references}
+\appendix
+\input{A-input-figures}
+\input{B-historical-unsplit-figures}
+\input{C-product-b-input-figures}
+\input{D-product-b-run-figures}
+\input{E-sjr-infeasibility}
+\end{document}

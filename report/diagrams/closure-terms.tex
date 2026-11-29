@@ -1,0 +1,29 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{diagram-style}
+\begin{document}
+\begin{tikzpicture}[node distance=7mm and 7mm,
+    box/.append style={text width=36mm},
+    key/.append style={text width=36mm}]
+  \node[box] (dates) {Extract the sampled historical dates};
+  \node[key, left=of dates] (month) {Synthetic WGEN month\\(May, year 2036)};
+  \node[box, right=of dates] (pct) {Share of days from each historical month};
+  \node[box, below=12mm of dates] (h2) {May 1957\\6 of 31 days (19\%)\\closure term \textminus2.57 TAF};
+  \node[box, left=of h2] (h1) {May 1972\\21 of 31 days (68\%)\\closure term 5.44 TAF};
+  \node[box, right=of h2] (h3) {June 1952\\4 of 31 days (13\%)\\closure term 18.55 TAF};
+  \node[box, below=12mm of h2, text width=74mm] (wavg)
+    {Weighted average\\0.68\,\texttimes\,5.44 + 0.19\,\texttimes\,(\textminus2.57) + 0.13\,\texttimes\,18.55\\= 5.58 TAF};
+  \node[key, below=of wavg, text width=74mm] (out) {Synthetic closure term for May, year 2036};
+
+  \draw[flow] (month) -- (dates);
+  \draw[flow] (dates) -- (pct);
+  \coordinate (split) at ($(pct.south)+(0,-5mm)$);
+  \draw[line width=0.6pt, draw=dwrgray] (pct.south) -- (split);
+  \draw[flow] (split) -| (h1.north);
+  \draw[flow] (split) -| (h2.north);
+  \draw[flow] (split) -- (h3.north);
+  \draw[flow] (h1.south) |- ($(wavg.north)+(-8mm,5mm)$) -- ++(0,-5mm);
+  \draw[flow] (h2) -- (wavg);
+  \draw[flow] (h3.south) |- ($(wavg.north)+(8mm,5mm)$) -- ++(0,-5mm);
+  \draw[flow] (wavg) -- (out);
+\end{tikzpicture}
+\end{document}

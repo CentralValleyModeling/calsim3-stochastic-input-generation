@@ -1,0 +1,213 @@
+\chapter{Product A against Historical\_Unsplit}\label{ch:product-a}
+
+Product A retains the precipitation of the historical non-detrended climate (WGEN Historical\_Unsplit) but detrends the temperature. The early years are warmer in Product A. Comparing the CalSim 3 inputs and runs for Product A and Historical\_Unsplit isolates the effect of temperature detrending. A comparison of Product A with the CalSim 3 baseline also includes the differences between Historical\_Unsplit and the baseline described in Chapter~\ref{ch:results-historical}.
+
+Detrending has the greatest effect on temperature over WY1922-1971. During that period, both rim inflows and simulated Delta inflow are higher in Product A than in Historical\_Unsplit from October to March and lower from April to September. The seasonal differences largely offset one another. Mean annual unimpaired flow of the eight rivers is 299 TAF/yr (1.4\%) below Historical\_Unsplit, and mean annual Delta inflow is nearly the same in the two runs.
+
+The magnitude and direction of the flow differences depend on how the models calculate evapotranspiration (ET). In the rim watersheds, SAC-SMA uses the daily temperature range to estimate radiation in the Priestley-Taylor calculation of potential ET. On the valley floor, PyCUP and CalSimHydro use Hargreaves-Samani reference ET adjusted to Spatial CIMIS. Both the mean temperature and the daily temperature range affect the Hargreaves-Samani estimate.
+
+Unless the comparison specifies the baseline, differences are Product A minus Historical\_Unsplit. Percent differences are relative to the Historical\_Unsplit value for the same water years. Flows and input volumes are mean annual values unless a season is specified. Storage is the mean end-of-September volume.
+
+\section{Inputs}
+
+\subsection{Temperature}
+
+Table~\ref{tab:09-temperature} compares daily temperatures in Product A and Historical\_Unsplit for two groups of grid cells. For the 4,410 rim watershed cells, the comparison uses the WGEN temperatures in the climate stores read by SAC-SMA. For the 1,145 valley floor cells, the temperatures come directly from the WGEN files. The valley floor cells supply the ET calculations for the 43 CUP+ areas. Each cell has equal weight within its group.
+
+\begin{table}[htbp]
+\caption{Daily temperature of the grid cells, Product A minus Historical\_Unsplit, by period}\label{tab:09-temperature}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{130pt}>{\raggedright\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{76pt}@{}}
+\toprule
+\thead{Grid cells} & \thead{Temperature} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} & \thead{Difference, WY1972-2018} \\
+\midrule
+Rim watersheds (4,410 cells) & Daily minimum & +1.39 F & +2.18 F & +0.55 F \\
+Rim watersheds (4,410 cells) & Daily maximum & +0.25 F & +0.34 F & +0.16 F \\
+Rim watersheds (4,410 cells) & Daily mean & +0.82 F & +1.26 F & +0.35 F \\
+Rim watersheds (4,410 cells) & Diurnal range & -1.13 F (-4.3\%) & -1.83 F (-6.8\%) & -0.39 F (-1.5\%) \\
+Valley floor (1,145 cells) & Daily minimum & +1.04 F & +1.68 F & +0.36 F \\
+Valley floor (1,145 cells) & Daily maximum & +0.04 F & +0.04 F & +0.04 F \\
+Valley floor (1,145 cells) & Daily mean & +0.54 F & +0.86 F & +0.20 F \\
+Valley floor (1,145 cells) & Diurnal range & -1.01 F (-3.7\%) & -1.65 F (-5.9\%) & -0.32 F (-1.2\%) \\
+\bottomrule
+\end{tabular}
+\dwrnote{Means over the days of each period and over the cells. The diurnal range is the daily maximum minus the daily minimum, and its percent is of the Historical\_Unsplit range.}
+\end{table}
+
+Detrending raises the daily minimum temperature more than the maximum, narrowing the diurnal range. Over WY1922-1971, the daily minimum in the rim watersheds averages 2.18 F above Historical\_Unsplit and the daily maximum averages 0.34 F above. On the valley floor, the corresponding differences are 1.68 F for the minimum and 0.04 F for the maximum. In both regions the difference in minimum temperature is smaller over WY1972-2018.
+
+The CalSim 3 temperature state variables (SVs) represent mean temperatures in ten upper watershed basins. Averaged over the basins, Product A temperatures exceed Historical\_Unsplit temperatures by 1.61 F over WY1922-1971 and 0.48 F over WY1972-2018. The climate module maps basin temperatures to vapor pressure deficit. Mean vapor pressure deficit is higher in Product A in both periods, with the larger difference in WY1922-1971 (Table~\ref{tab:05-8}).
+
+\subsection{Reference ET and the valley floor inputs}
+
+Table~\ref{tab:05-8} compares Product A with Historical\_Unsplit for selected water budget terms, climate variables and reservoir evaporation. Tables~\ref{tab:05-3} and~\ref{tab:05-5} compare the corresponding Historical\_Unsplit inputs with the baseline.
+
+\begin{table}[htbp]
+\caption{Input terms, Product A minus Historical\_Unsplit, by period}\label{tab:05-8}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{190pt}>{\raggedleft\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{76pt}@{}}
+\toprule
+\thead{SVs} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} & \thead{Difference, WY1972-2018} \\
+\midrule
+CalSimHydro applied water (259 SVs) & -237 (-1.5\%) & -374 (-2.3\%) & -91 (-0.6\%) \\
+CalSimHydro deep percolation (42 SVs) & -41 (-0.9\%) & -64 (-1.5\%) & -17 (-0.3\%) \\
+CalSimHydro surface runoff (42 SVs) & -1 (0.0\%) & -2 (-0.1\%) & 0 (0.0\%) \\
+CalSimHydro tailwater (153 SVs) & -18 (-0.6\%) & -29 (-0.9\%) & -7 (-0.2\%) \\
+Delta channel depletion (28 SVs) & -21 (-0.6\%) & -24 (-0.7\%) & -18 (-0.5\%) \\
+Tulare deep percolation (7 SVs) & -35 (-0.6\%) & -46 (-0.8\%) & -23 (-0.4\%) \\
+Tulare pumping (7 SVs) & +40 (+0.5\%) & +57 (+0.8\%) & +22 (+0.3\%) \\
+Temperature (10 SVs) & +1.06 F & +1.61 F & +0.48 F \\
+Vapor pressure deficit (10 SVs) & +7.5\% & +11.7\% & +3.2\% \\
+Reservoir evaporation (95 SVs) & -0.9\% & -1.6\% & -0.3\% \\
+\bottomrule
+\end{tabular}
+\dwrnote{The first seven rows give the difference in mean annual volume, summed over the SVs of the row, in TAF/yr and as a percent of the Historical\_Unsplit sum. The last three give the difference of the mean over the SVs of the row.}
+\end{table}
+
+On the valley floor, reference ET is lower in Product A than in Historical\_Unsplit because the narrower diurnal range more than offsets the higher mean temperature. Hargreaves-Samani reference ET increases with mean temperature and with the square root of the diurnal range (Section~\ref{sec:mod-reservoir-evaporation}). The product of the temperature terms, \((T_{mean} + 17.8) \cdot (T_{max} - T_{min})^{0.5}\) with temperatures in C, averages 1.9\% less in Product A than in Historical\_Unsplit over the valley floor cells and days of WY1922-1971.
+
+The climate module adjusts reference ET (ETo) to Spatial CIMIS and averages the corrected values by area (Section~\ref{sec:reference-et}). Over WY1922-1971, annual ETo averaged over the 43 CUP+ areas is 53.73 in/yr in Product A and 54.98 in/yr in Historical\_Unsplit, a difference of 2.26\%.
+
+Product A ETo is lower than Historical\_Unsplit ETo in every CUP+ area over WY1922-1971. The differences range from less than 0.1\% to 4.1\%. Averaged over the areas, Product A ETo is 0.53\% below Historical\_Unsplit for WY1972-2018 and 1.43\% below for WY1922-2018 as a whole.
+
+Over WY1922-1971, crop ET in Product A averages 2.39\% below Historical\_Unsplit across the 2,471 area and land use records computed by CUP+. With the same precipitation and lower crop ET, CalSimHydro computes 374 TAF/yr less applied water and 64 TAF/yr less deep percolation for Product A. Mean annual surface runoff is nearly the same in both sets.
+
+The Hargreaves-Samani method also applies to reservoir evaporation. Over WY1922-1971, the mean evaporation rate for the 95 reservoirs is 1.6\% lower in Product A than in Historical\_Unsplit. In each period, Delta channel depletion and the Tulare groundwater terms differ by less than 1\% between the two sets. Total small watershed inflow differs by less than 0.01 TAF/yr.
+
+\subsection{Rim inflows}
+
+Table~\ref{tab:05-9} compares mean annual unimpaired flow in Product A and Historical\_Unsplit at the 11 rim-inflow anchors listed in Table~\ref{tab:05-4}. The eight-river total includes the Sacramento River above Bend Bridge and the Feather, Yuba, American, Stanislaus, Tuolumne, Merced and San Joaquin Rivers.
+
+\begin{table}[htbp]
+\caption{Rim inflow anchors, Product A minus Historical\_Unsplit, by period}\label{tab:05-9}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{210pt}>{\raggedleft\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{76pt}@{}}
+\toprule
+\thead{Anchor} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} & \thead{Difference, WY1972-2018} \\
+\midrule
+Sacramento River above Bend Bridge (UNIMP\_SRBB) & -44 (-0.6\%) & -57 (-0.9\%) & -30 (-0.4\%) \\
+Shasta (UNIMP\_SHAS) & -33 (-0.7\%) & -43 (-0.9\%) & -22 (-0.4\%) \\
+Trinity (UNIMP\_TRIN) & -1 (-0.1\%) & 0 (0.0\%) & -2 (-0.2\%) \\
+Whiskeytown (UNIMP\_WH) & 0 (-0.2\%) & 0 (0.0\%) & -1 (-0.3\%) \\
+Feather River at Oroville (UNIMP\_OROV) & -57 (-1.3\%) & -82 (-2.0\%) & -31 (-0.7\%) \\
+Yuba River (UNIMP\_YUBA) & -8 (-0.4\%) & -13 (-0.6\%) & -2 (-0.1\%) \\
+American River at Folsom (UNIMP\_FOLS) & -23 (-0.9\%) & -32 (-1.3\%) & -12 (-0.5\%) \\
+San Joaquin River at Millerton (UNIMP\_SJ) & -22 (-1.3\%) & -29 (-1.7\%) & -15 (-0.9\%) \\
+Merced River (UNIMP\_ME) & -15 (-1.4\%) & -20 (-1.9\%) & -9 (-0.9\%) \\
+Tuolumne River (UNIMP\_TU) & -28 (-1.6\%) & -40 (-2.2\%) & -16 (-0.9\%) \\
+Stanislaus River (UNIMP\_ST) & -18 (-1.5\%) & -24 (-2.1\%) & -11 (-0.9\%) \\
+Eight rivers & -215 (-1.0\%) & -299 (-1.4\%) & -126 (-0.5\%) \\
+\bottomrule
+\end{tabular}
+\dwrnote{Difference in mean annual flow in TAF/yr and as a percent of the Historical\_Unsplit flow.}
+\end{table}
+
+At each anchor, mean annual flow in Product A is at or below Historical\_Unsplit in all periods. Over WY1922-1971, the largest percentage differences are on the Tuolumne, Stanislaus and Feather Rivers. The Tuolumne River is 2.2\% below Historical\_Unsplit, whereas annual flows on the Trinity River and at Whiskeytown are the same in both sets. Over WY1972-2018, mean annual flow is within 1\% of Historical\_Unsplit at every anchor, ranging from 0.1\% below on the Yuba River to 0.9\% below.
+
+At every anchor in both WY1922-1971 and WY1972-2018, Product A has more unimpaired flow than Historical\_Unsplit from October to March and less from April to September (Table~\ref{tab:09-anchor-seasons}). On the American River at Folsom, for example, Product A has 214 TAF more flow from October to March and 247 TAF less from April to September on average over WY1922-1971. For the water year as a whole, flow at Folsom averages 32 TAF below Historical\_Unsplit.
+
+Over WY1922-1971, the eight rivers together carry 1,008 TAF more in Product A than in Historical\_Unsplit from October to March and 1,306 TAF less from April to September. The seasonal differences are smaller over WY1972-2018, but the April to September shortfall still exceeds the October to March surplus.
+
+\begin{table}[htbp]
+\caption{Rim inflow anchors by half of the water year, Product A minus Historical\_Unsplit}\label{tab:09-anchor-seasons}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{140pt}>{\raggedleft\arraybackslash}p{72pt}>{\raggedleft\arraybackslash}p{72pt}>{\raggedleft\arraybackslash}p{72pt}>{\raggedleft\arraybackslash}p{72pt}@{}}
+\toprule
+\thead{Anchor} & \thead{October to March, WY1922-1971} & \thead{April to September, WY1922-1971} & \thead{October to March, WY1972-2018} & \thead{April to September, WY1972-2018} \\
+\midrule
+Sacramento River above Bend Bridge & +120 (+2.9\%) & -178 (-7.4\%) & +51 (+1.0\%) & -80 (-3.0\%) \\
+Shasta & +85 (+3.1\%) & -128 (-6.7\%) & +33 (+1.0\%) & -56 (-2.7\%) \\
+Trinity & +57 (+6.1\%) & -57 (-6.9\%) & +8 (+1.0\%) & -11 (-1.7\%) \\
+Whiskeytown & +3 (+1.6\%) & -3 (-5.3\%) & +1 (+0.2\%) & -2 (-2.1\%) \\
+Feather River at Oroville & +257 (+11.6\%) & -339 (-18.5\%) & +114 (+4.3\%) & -146 (-7.9\%) \\
+Yuba River & +168 (+15.3\%) & -182 (-16.6\%) & +56 (+4.2\%) & -59 (-5.4\%) \\
+American River at Folsom & +214 (+18.4\%) & -247 (-17.9\%) & +76 (+5.3\%) & -89 (-7.7\%) \\
+San Joaquin River at Millerton & +43 (+9.6\%) & -73 (-5.9\%) & +22 (+4.5\%) & -37 (-3.2\%) \\
+Merced River & +45 (+12.8\%) & -65 (-9.3\%) & +21 (+5.6\%) & -30 (-4.8\%) \\
+Tuolumne River & +83 (+15.5\%) & -123 (-9.6\%) & +41 (+6.4\%) & -57 (-4.9\%) \\
+Stanislaus River & +77 (+20.9\%) & -101 (-12.3\%) & +40 (+8.7\%) & -50 (-6.8\%) \\
+Eight rivers & +1,008 (+9.8\%) & -1,306 (-12.1\%) & +422 (+3.3\%) & -548 (-5.2\%) \\
+\bottomrule
+\end{tabular}
+\dwrnote{Difference in the mean flow of the six months in TAF and as a percent of the Historical\_Unsplit flow of the same months.}
+\end{table}
+
+\FloatBarrier
+\section{CalSim 3 run}
+
+Table~\ref{tab:05-10} compares the Product A and Historical\_Unsplit runs over four periods. The first column of differences compares the Product A run with the baseline run over WY1972-2018.
+
+\begin{table}[htbp]
+\caption{Product A CalSim 3 run against the baseline and the Historical\_Unsplit run, by period}\label{tab:05-10}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{104pt}>{\raggedleft\arraybackslash}p{56pt}>{\raggedleft\arraybackslash}p{66pt}>{\raggedleft\arraybackslash}p{66pt}>{\raggedleft\arraybackslash}p{66pt}>{\raggedleft\arraybackslash}p{66pt}@{}}
+\toprule
+\thead{Metric} & \thead{Difference from the baseline run, WY1972-2018} & \thead{Difference, WY1972-2018} & \thead{Difference, WY1922-2018} & \thead{Difference, WY1922-1971} & \thead{Difference, WY1987-1992} \\
+\midrule
+Delta inflow & -2.1\% & -58 (-0.3\%) & -34 (-0.2\%) & -11 (-0.1\%) & -25 (-0.2\%) \\
+Sacramento River at Freeport & 0.0\% & -151 (-0.9\%) & -174 (-1.2\%) & -196 (-1.4\%) & -22 (-0.2\%) \\
+Cache Slough & +1.3\% & +108 (+3.5\%) & +152 (+6.6\%) & +194 (+12.4\%) & +7 (+2.5\%) \\
+San Joaquin River at Vernalis & -13.8\% & -8 (-0.3\%) & -3 (-0.1\%) & +2 (+0.1\%) & -9 (-0.9\%) \\
+Delta outflow (NDOI) & -2.2\% & -4 (0.0\%) & +58 (+0.4\%) & +116 (+0.9\%) & +74 (+1.1\%) \\
+Banks exports & -6.7\% & -38 (-1.5\%) & -64 (-2.7\%) & -89 (-3.8\%) & -80 (-6.3\%) \\
+Jones exports & -0.5\% & -14 (-0.6\%) & -24 (-1.0\%) & -33 (-1.4\%) & -20 (-1.1\%) \\
+CVP deliveries & -0.8\% & -42 (-0.9\%) & -59 (-1.3\%) & -74 (-1.7\%) & -76 (-2.1\%) \\
+CVP deliveries north of Delta & +0.4\% & -16 (-0.8\%) & -28 (-1.4\%) & -39 (-1.9\%) & -45 (-2.5\%) \\
+CVP deliveries south of Delta & -1.7\% & -26 (-1.0\%) & -31 (-1.2\%) & -36 (-1.5\%) & -31 (-1.7\%) \\
+SWP deliveries & -7.2\% & -42 (-1.8\%) & -69 (-3.0\%) & -95 (-4.2\%) & -98 (-8.7\%) \\
+Shasta storage & -6.5\% & -53 (-1.9\%) & -76 (-2.8\%) & -98 (-3.8\%) & -208 (-9.8\%) \\
+Oroville storage & -4.9\% & -39 (-2.1\%) & -79 (-4.3\%) & -116 (-6.5\%) & +8 (+0.6\%) \\
+San Luis storage & -15.9\% & -18 (-3.0\%) & -41 (-6.7\%) & -62 (-10.0\%) & +23 (+5.6\%) \\
+San Luis CVP storage & -36.9\% & -7 (-4.3\%) & -11 (-6.8\%) & -16 (-8.6\%) & +3 (+2.4\%) \\
+San Luis SWP storage & -5.2\% & -11 (-2.6\%) & -29 (-6.7\%) & -46 (-10.6\%) & +19 (+7.3\%) \\
+\bottomrule
+\end{tabular}
+\dwrnote{Flows, exports and deliveries are mean annual values in TAF/yr, and storage is the mean of the end-of-September values in TAF. The first column of differences is the Product A run minus the baseline run, as a percent of the baseline run. The other four are the Product A run minus the Historical\_Unsplit run, in TAF/yr or TAF, with the percent of the Historical\_Unsplit run over the same water years in parentheses.}
+\end{table}
+
+Over WY1922-1971, mean annual Delta inflow is 11 TAF/yr (0.1\%) lower in the Product A run than in the Historical\_Unsplit run. Sacramento River flow at Freeport is 196 TAF/yr (1.4\%) lower, but flow at Cache Slough is 194 TAF/yr higher. The additional flow at Cache Slough, which receives inflow from the Yolo Bypass, occurs from January to March.
+
+The seasonal distribution of Delta inflow differs more than the annual volume. Over WY1922-1971, Delta inflow in the Product A run averages 420 TAF (3.8\%) above Historical\_Unsplit from October to March and 430 TAF (5.4\%) below from April to September.
+
+Although mean annual Delta inflow is nearly the same in the two runs over WY1922-1971, the Product A run exports less water at both Banks and Jones. Combined exports are 122 TAF/yr below Historical\_Unsplit, and Delta outflow is 116 TAF/yr (0.9\%) above. State Water Project (SWP) deliveries are 4.2\% below Historical\_Unsplit and Central Valley Project (CVP) deliveries are 1.7\% below.
+
+Mean end-of-September storage in the Product A run is also lower than in the Historical\_Unsplit run over WY1922-1971. Storage is 3.8\% lower at Shasta and 6.5\% lower at Oroville. The CVP share of storage at San Luis is 8.6\% lower.
+
+Over WY1972-2018, storage, exports and deliveries are again lower in the Product A run than in the Historical\_Unsplit run. The differences in volume are a third to somewhat over half as large as in WY1922-1971. Mean annual deliveries are 42 TAF/yr lower for each project. Delta inflow is 58 TAF/yr below Historical\_Unsplit and Delta outflow is 4 TAF/yr below.
+
+During the WY1987-1992 drought, mean end-of-September storage in the Product A run is 208 TAF (9.8\%) below Historical\_Unsplit at Shasta but above Historical\_Unsplit at Oroville and San Luis. Mean annual SWP deliveries are 98 TAF/yr (8.7\%) below Historical\_Unsplit.
+
+Over WY1972-2018, the Product A and Historical\_Unsplit runs show similar departures from the baseline run (Table~\ref{tab:05-6}). In the Product A run, mean annual Delta inflow is 2.1\% below the baseline and mean annual San Joaquin River flow at Vernalis is 13.8\% below. Mean end-of-September San Luis CVP storage is 36.9\% below the baseline.
+
+Figures~\ref{fig:05-pa-full-delta-inflow} to~\ref{fig:05-pa-full-oroville} compare monthly Delta inflow and outflow, Banks exports and storage at Shasta and Oroville for the Product A, Historical\_Unsplit and baseline runs over WY1922-2018. Each figure gives the coefficient of determination (\(R^2\)), Nash-Sutcliffe efficiency (NSE) and percent bias (PBIAS) for each of the two runs relative to the baseline. The lower plot shows PBIAS for the 10 water years ending in each year, calculated from water-year totals for flows and exports and end-of-September values for storage.
+
+The trailing PBIAS curves for Product A and Historical\_Unsplit nearly coincide for Delta inflow and outflow over WY1922-2018. For Banks exports and storage at Shasta and Oroville, PBIAS is lower in the Product A run for most of the period. The curves for the two runs converge after about 2000.
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta inflow, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-delta-inflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta inflow for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/DELTAINFLOWFORNDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta outflow, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-delta-outflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta outflow for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Banks exports, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-banks}
+\includegraphics[width=\textwidth,alt={Monthly series of Banks exports for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Shasta storage, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-shasta}
+\includegraphics[width=\textwidth,alt={Monthly series of Shasta storage for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of end-of-September values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/S_SHSTA.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Oroville storage, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-oroville}
+\includegraphics[width=\textwidth,alt={Monthly series of Oroville storage for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of end-of-September values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/S_OROVL.png}
+\end{figure}
+
+\FloatBarrier
+\begin{codenotes}[section]
+\codeitem{Input terms and rim-inflow anchors by period}{\texttt{postprocessing/sv\_compile/single\_series\_compilation.py}, option \texttt{-\/-stats-period}; one statistics file per set and period}
+\codeitem{Tables and figures of the CalSim 3 runs; the figures of both runs}{\texttt{postprocessing/calsim\_runs/\_single\_postproc.py}}
+\codeitem{Reference ETo per water budget area and crop ET}{\texttt{mod\_forcing/climate/\_4\_refet\_product\_et.py} (steps 11 and 14)}
+\codeitem{WGEN files of the grid cells}{\texttt{utils/wgen.py}}
+\codeitem{Climate stores that SAC-SMA reads, and their check against WGEN}{\texttt{mod\_forcing/inflows/\_1\_build\_forcing.py}}
+\end{codenotes}
