@@ -61,7 +61,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from utils import dss_io
-from utils.paths import get_base_dir, get_generated_dir
+from utils.paths import BASELINE_LABEL, get_base_dir, get_generated_dir
 from utils.wgen_calendar import water_year
 REF_DIR = Path(__file__).resolve().parent / "reference"
 DSS_PATH = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
@@ -535,7 +535,7 @@ for ax_idx, (var_col, chunk_dict, title) in enumerate([
         row = hist_raw[(hist_raw['Year'] == y) & (hist_raw['Month'] == m)]
         hist_vals.append(row[var_col].iloc[0] if not row.empty else np.nan)
     ax.plot(range(len(hist_vals)), hist_vals, color='#1f77b4', lw=1.2,
-            ls='-', label='CalSim Historical', zorder=6, alpha=0.9)
+            ls='-', label=BASELINE_LABEL, zorder=6, alpha=0.9)
 
     fail_idx = wy_months.index((FAIL_YEAR, FAIL_MONTH))
     ax.axvline(fail_idx, color='black', ls=':', lw=0.7, alpha=0.5)

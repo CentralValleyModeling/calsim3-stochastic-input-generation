@@ -35,7 +35,7 @@ utils.wgen_calendar; numpy, matplotlib, seaborn
 Usage
 -----
     from utils.validation_plots import Series, plot_ts_cdf
-    plot_ts_cdf([Series("Historical", dates, hist), Series("Product A", dates, prod)],
+    plot_ts_cdf([Series("CalSim 3 baseline", dates, hist), Series("Product A", dates, prod)],
                 title="C_OROVL (TAF)", compute_metrics_from=0, out_path="figs/c_orovl.png")
 """
 

@@ -62,12 +62,12 @@ RUN_DIR = Path(__file__).resolve().parent
 REPO_ROOT = RUN_DIR.parents[1]
 
 _sys.path.insert(0, str(REPO_ROOT))
-from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, get_generated_dir
+from utils.paths import BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, get_generated_dir
 from utils.validation_plots import Series, plot_ts_cdf
 
 RUNS_DIR = get_generated_dir() / "postprocessing" / "calsim_runs"
 
-BASELINE_NAME = "Historical"
+BASELINE_NAME = BASELINE_LABEL
 
 FIXED_COLS = {"Date", "Scenario", "OctSeptYear", "MarFebYear", "Year", "Month", "JanDecYear"}
 

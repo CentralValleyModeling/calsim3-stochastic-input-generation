@@ -34,7 +34,8 @@ Sections printed, per chunk: (1) rim inflows over the failure water year;
 historical record; (4) percentile among all chunks' Junes and against the historical
 maximum; (5) the failure water year and the one before; (6) compiled SVs against n02.
 Then (7) the rim inflows of the four failures side by side, with the quantile-map ceiling
-shared by I_MLRTN and I_MCLRE, and (8) the report table.
+shared by I_MLRTN and I_MCLRE, (8) the report table and (9) the figure of the n06
+Millerton inflow around its failure.
 
 Inputs
 ------
@@ -46,10 +47,11 @@ Inputs
 Outputs
 -------
 - Tables on stdout
+- <generated>/postprocessing/calsim_runs/infeasibilities/fig2_mlrtn_traces_wy1944.png
 
 Dependencies
 ------------
-utils.dss_io, utils.paths, utils.wgen_calendar; numpy, pandas, pydsstools
+utils.dss_io, utils.paths, utils.wgen_calendar; numpy, pandas, matplotlib, pydsstools
 
 Usage
 -----
@@ -64,10 +66,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from utils import dss_io
-from utils.paths import get_base_dir
+from utils.paths import BASELINE_LABEL, get_base_dir, get_generated_dir
 from utils.wgen_calendar import water_year
 REF_DIR = Path(__file__).resolve().parent / "reference"
 DSS_PATH = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
+OUT_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "infeasibilities"
 
 
 def read_reference(name):
@@ -459,6 +462,56 @@ for line in md_lines:
 
 # Also note QM ceiling observations
 print()
+# ============================================================================
+# %% Section 9: Figure of the n06 Millerton inflow, WY1944-1945
+# ============================================================================
+print("\n" + "=" * 80)
+print("SECTION 9: FIGURE -- n06 MILLERTON INFLOW, WY1944-1945")
+print("=" * 80)
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+plt.rcParams.update({'font.size': 8})
+FIG_CHUNK, FIG_YEAR = 6, 1944
+fig_months = ([(FIG_YEAR - 1, m) for m in (10, 11, 12)] + [(FIG_YEAR, m) for m in range(1, 13)]
+              + [(FIG_YEAR + 1, m) for m in range(1, 10)])
+fig_x = range(len(fig_months))
+
+
+def month_values(df, col):
+    """Values of ``col`` in ``df`` (Year, Month columns) over fig_months; NaN where missing."""
+    s = df.set_index(['Year', 'Month'])[col]
+    return [s.get(ym, np.nan) for ym in fig_months]
+
+
+fig, ax = plt.subplots(figsize=(6.5, 2.6))
+for i in range(1, 11):
+    vals = month_values(read_rim('I_MLRTN', i), 'qmap_postAdj')
+    if i == FIG_CHUNK:
+        ax.plot(fig_x, vals, color='#d62728', alpha=0.9, lw=1.2, label=f'n{i:02d}', zorder=5)
+    else:
+        ax.plot(fig_x, vals, color='#999999', alpha=0.3, lw=0.6,
+                label='Other chunks' if i == 1 else None, zorder=2)
+ax.plot(fig_x, month_values(hist, 'I_MLRTN'), color='#1f77b4', lw=1.2, alpha=0.9,
+        label=BASELINE_LABEL, zorder=6)
+ax.axvline(fig_months.index((FIG_YEAR, FAIL_MONTH)), color='black', ls=':', lw=0.7, alpha=0.5)
+ax.set_xlim(0, len(fig_months) - 1)
+ax.set_xticks(range(0, len(fig_months), 2))
+ax.set_xticklabels([f"{y}-{m:02d}" for y, m in fig_months[::2]], rotation=45, ha='right')
+ax.set_xlabel('Month')
+ax.set_ylabel('TAF/month')
+ax.set_title(f'Millerton Inflow (I_MLRTN) -- WY {FIG_YEAR}-{FIG_YEAR + 1} '
+             f'(n{FIG_CHUNK:02d} Failure at {MO_NAMES[FAIL_MONTH - 1]} {FIG_YEAR})', fontweight='bold')
+ax.legend(loc='upper right', ncol=2, handlelength=1.5, handletextpad=0.4, columnspacing=0.8)
+plt.tight_layout()
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+fig_path = OUT_DIR / 'fig2_mlrtn_traces_wy1944.png'
+fig.savefig(fig_path, dpi=300, bbox_inches='tight')
+print(f"Saved {fig_path}")
+plt.close()
+
 print("I_MLRTN and I_MCLRE are identical across all four chunks -- all hit the QM")
 print("ceiling. I_PEDRO differs slightly, confirming these are distinct realizations")
 print("that independently saturate the same bound.")

@@ -99,7 +99,7 @@ class Product:
 
     @property
     def label(self) -> str:
-        """The name on the maps: Product A (non-det), Product A or Product B."""
+        """The name on the maps: Historical_Unsplit, Product A or Product B."""
         return CLIMATE_SETS[self.key]["label"]
 
     @property

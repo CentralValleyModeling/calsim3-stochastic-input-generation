@@ -56,7 +56,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.csv_io import write_delivery_csv
-from utils.paths import DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
+from utils.paths import BASELINE_LABEL, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
 from utils import dss_io
 from utils.validation_plots import Series, plot_ts_cdf
 from utils.wgen_calendar import LABEL_WY, N_CHUNKS, water_year, write_chunk_csvs
@@ -281,11 +281,11 @@ def _plot_actual_vs_reconstructed(
     out_path: Path,
     recon_label: str = "Reconstructed",
 ) -> None:
-    """:func:`utils.validation_plots.plot_ts_cdf` of the CalSim 3 baseline ("Historical") and a
+    """:func:`utils.validation_plots.plot_ts_cdf` of the CalSim 3 baseline and a
     reconstructed series, with the metrics against the baseline."""
     plot_ts_cdf(
         series=[
-            Series("Historical", dates, actual.to_numpy(dtype=float),
+            Series(BASELINE_LABEL, dates, actual.to_numpy(dtype=float),
                    linewidth=0.8),
             Series(recon_label, dates,
                    reconstructed.to_numpy(dtype=float)),

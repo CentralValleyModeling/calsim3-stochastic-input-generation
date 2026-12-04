@@ -94,7 +94,7 @@ from collections import OrderedDict
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
 from utils.wgen_calendar import CHUNK_MONTHS, LABEL_MONTHS, LABEL_WY, N_CHUNKS, water_year
-from utils.paths import (get_base_dir, get_generated_dir, get_module_generated_dir, get_inventory_dir,
+from utils.paths import (BASELINE_LABEL, get_base_dir, get_generated_dir, get_module_generated_dir, get_inventory_dir,
                          get_rim_inflow_outputs, remove_tree, require_pinned_run)
 
 warnings.filterwarnings("ignore", message="Mean of empty slice")
@@ -1113,7 +1113,7 @@ def _generate_comparison_figures(cmp_df, fig_dir, ref_label, active_tags,
         fig, axes = plt.subplots(1, 2, figsize=(8.6, 3.8))
         ax0, ax1 = axes
         ax0.plot(ex_grid, hist_curve, color="#4d4d4d", lw=1.6,
-                 label="Historical reference")
+                 label=BASELINE_LABEL)
         ax0.plot(ex_grid, pb_curve, color="#1f77b4", lw=1.8,
                  label="Product B")
         ax0.scatter([target_ex], [pb_target], color="#1f77b4", s=24, zorder=5)

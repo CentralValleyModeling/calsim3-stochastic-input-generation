@@ -84,7 +84,7 @@ REPO_ROOT = RUN_DIR.parents[1]
 import sys as _sys
 
 _sys.path.insert(0, str(REPO_ROOT))
-from utils.paths import DELIVERY_WY, get_generated_dir
+from utils.paths import BASELINE_LABEL, DELIVERY_WY, get_generated_dir
 
 PICKLE_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "product_b" / "pickle_files"
 OUT_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "product_b" / "output"
@@ -988,7 +988,7 @@ def _ensure_range_pct_diffs(row: pd.Series) -> Tuple[float, float]:
 def plot_100yr_block_mean_range_vs_historical(
     compact_summary: pd.DataFrame,
     out_dir: str | Path,
-    benchmark_name: str = "Historical",
+    benchmark_name: str = BASELINE_LABEL,
 ) -> Dict[str, str]:
     """Draw, per metric of RANGE_FIGURE_GROUPS, the range of the block means' percent
     differences from the benchmark mean: orange when the range reaches below zero, blue
@@ -1312,7 +1312,7 @@ def filter_heatmap_metrics(
 def plot_heatmap(
     heatmap_long: pd.DataFrame,
     out_dir: str | Path,
-    benchmark_name: str = "Historical",
+    benchmark_name: str = BASELINE_LABEL,
 ) -> Dict[str, str]:
     """Write one heat map PNG per stat under ``<out_dir>/figures/heatmap/`` and return the
     paths by stat."""
@@ -1508,7 +1508,7 @@ def plot_summary_boxplots(
     annual_long: pd.DataFrame,
     fields: Dict[str, str],
     out_dir: str | Path,
-    benchmark_name: str = "Historical",
+    benchmark_name: str = BASELINE_LABEL,
     unit: str = "TAF",
 ) -> Dict[str, str]:
     """Draw per metric a box plot of the water-year values of the benchmark and of each block
@@ -1724,7 +1724,7 @@ def plot_worst_window_sequences(
     annual_long: pd.DataFrame,
     fields: Dict[str, str],
     out_dir: str | Path,
-    benchmark_name: str = "Historical",
+    benchmark_name: str = BASELINE_LABEL,
     units: Dict[str, str] | None = None,
     sequence_window_years: Sequence[int] = DEFAULT_SEQUENCE_WINDOWS,
     sequence_frame_years: int = DEFAULT_SEQUENCE_FRAME_YEARS,
@@ -1926,7 +1926,7 @@ def plot_1000yr_timeseries(
     annual_long: pd.DataFrame,
     fields: Dict[str, str],
     out_dir: str | Path,
-    benchmark_name: str = "Historical",
+    benchmark_name: str = BASELINE_LABEL,
     unit: str = "TAF",
     product_a_annual: pd.DataFrame | None = None,
     product_a_label: str = "Product A",
@@ -2547,7 +2547,7 @@ def main() -> None:
         default=str(PICKLE_DIR),
         help="Directory containing values.pkl / diffs.pkl / units.pkl / fields.pkl",
     )
-    parser.add_argument("--benchmark-name", default="Historical", help="Benchmark scenario name in values.pkl")
+    parser.add_argument("--benchmark-name", default=BASELINE_LABEL, help="Benchmark scenario name in values.pkl")
     parser.add_argument(
         "--out-dir",
         default=None,

@@ -62,7 +62,7 @@ import pandas as pd
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.csv_io import write_delivery_csv
-from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+from utils.paths import (BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
                          get_module_generated_dir, get_rim_inflow_outputs)
 from utils.wgen_calendar import N_CHUNKS, water_year, write_chunk_csvs
 from utils import dss_io
@@ -544,7 +544,7 @@ def plot_single_validation(
         out_path = figures_dir / f"{bpart}.png"
         fig = plot_ts_cdf(
             series=[
-                Series("Historical", recon.index, actual.to_numpy(dtype=float)),
+                Series(BASELINE_LABEL, recon.index, actual.to_numpy(dtype=float)),
                 Series(label, recon.index, recon.to_numpy(dtype=float)),
             ],
             title=title,

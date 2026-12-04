@@ -12,6 +12,7 @@ Kept:
 
 - Rim inflows (qmap_postAdj) of the twelve SJR rim SVs (n1_n4_n5_n6.py): every June of every
   chunk; the failure water year of n01, n04, n05 and n06, and for five SVs the year before;
+  WY1944-1945 of I_MLRTN in every chunk, for the n06 figure;
   April 1962 of every chunk and WY1962 of n09 (n09.py); every July of the Table 1 SVs, May to
   July of the six inflow SVs, and WY1922-1923 of I_MOK079 and I_PARDE (n3_n7.py).
 - Compiled SV rows: April 1962 of the inflow and constraint SVs in every chunk, and of every
@@ -98,6 +99,7 @@ HIGH_FAILURES = [(1, 1980), (4, 2006), (5, 1968), (6, 1944)]
 HIGH_INFLOW = ['I_MLRTN', 'I_MLRTN_IMP', 'I_MCLRE', 'I_PEDRO', 'I_MOK079', 'I_PARDE',
                'I_NHGAN', 'I_BCK040', 'I_DED044', 'I_SJR258', 'I_SJR265', 'I_BUR005']
 HIGH_CONTEXT = ['I_MLRTN', 'I_MLRTN_IMP', 'I_MCLRE', 'I_PEDRO', 'I_MOK079']
+HIGH_FIGURE_SV, HIGH_FIGURE_WY = 'I_MLRTN', (1944, 1945)  # Section 9 figure, every chunk
 HIGH_SV = ['UNIMP_SJ', 'UNIMP_SJ_UHH', 'S_PEDRO_SV', 'S_PEDROLEVEL4', 'E_PEDRO_SV',
            'CT_PEDRO_SV', 'CT_MERCED_SV', 'SEEP_SJR_EAST', 'SEEP_SJR_WEST', 'SEEP_MOK',
            'DRN_SJR_EAST', 'DRN_SJR_WEST', 'DRN_MOK', 'IRR_SJR_EAST', 'IRR_SJR_WEST', 'IRR_MOK',
@@ -156,6 +158,8 @@ def rim_mask(d, var, chunk):
                 keep |= wy == fail_wy
                 if var in HIGH_CONTEXT:
                     keep |= wy == fail_wy - 1
+    if var == HIGH_FIGURE_SV:
+        keep |= np.isin(wy, HIGH_FIGURE_WY)
     if var in N09_INFLOW:
         keep |= (year == 1962) & (month == 4)
         if chunk == 9:

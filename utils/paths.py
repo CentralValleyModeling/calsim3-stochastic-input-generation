@@ -167,17 +167,19 @@ def get_inflow_pin() -> str:
 #: their outputs go to, ``slug`` the lowercase subfolder of a module's intermediates and
 #: figures, ``label`` the name on figures, ``wgen`` their folder under ``BASE/WGEN`` (and the
 #: subfolder of the rim-inflow model's outputs), ``prefix`` the prefix of its files.
-#: Historical_Unsplit is the record without the temperature detrending, so figures call it
-#: Product A (non-det); Products A and B are WGEN scenario 1 (see ``BASE/WGEN/README.md``).
-#: utils.wgen reads them.
+#: Historical_Unsplit is the record without the temperature detrending; Products A and B are
+#: WGEN scenario 1 (see ``BASE/WGEN/README.md``). utils.wgen reads them.
 CLIMATE_SETS = {
-    "historical": {"name": "Historical_Unsplit", "slug": "historical_unsplit", "label": "Product A (non-det)",
+    "historical": {"name": "Historical_Unsplit", "slug": "historical_unsplit", "label": "Historical_Unsplit",
                    "wgen": Path("Historical_Unsplit"), "prefix": "data"},
     "A": {"name": "Product_A", "slug": "product_a", "label": "Product A",
           "wgen": Path("Product_A") / "1", "prefix": "meteo"},
     "B": {"name": "Product_B", "slug": "product_b", "label": "Product B",
           "wgen": Path("Product_B") / "1", "prefix": "meteo"},
 }
+
+#: The name of the CalSim 3 baseline (DCR 2023) on figures and in the run caches.
+BASELINE_LABEL = "CalSim 3 baseline"
 
 #: The water years a compiled DSS of Historical_Unsplit or Product A takes from the generated
 #: SVs; the CalSim 3 baseline starts in October 1921. utils.csv_io.write_delivery_csv clips to it.

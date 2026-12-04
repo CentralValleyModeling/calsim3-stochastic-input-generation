@@ -56,7 +56,7 @@ import pandas as pd
 
 from utils import dss_io
 from utils.dss_io import clean_text, norm_token
-from utils.paths import DELIVERY_WY, CLIMATE_SETS
+from utils.paths import BASELINE_LABEL, DELIVERY_WY, CLIMATE_SETS
 from utils.wgen_calendar import N_CHUNKS, water_year
 
 
@@ -548,7 +548,7 @@ def plot_wyt_hist_validation(
         out_path = figures_dir / f"{spec.b_part}.png"
         plot_ts_cdf(
             series=[
-                Series("Historical", sub_dates, actual),
+                Series(BASELINE_LABEL, sub_dates, actual),
                 Series("Reconstructed", sub_dates, recon),
             ],
             title=spec.b_part,
@@ -633,7 +633,7 @@ def plot_actual_vs_recon_validation(
         out_path = figures_dir / f"{spec.b_part}.png"
         plot_ts_cdf(
             series=[
-                Series("Historical", hist_sub_dates, actual),
+                Series(BASELINE_LABEL, hist_sub_dates, actual),
                 Series(label, recon_dates, recon),
             ],
             title=spec.b_part,

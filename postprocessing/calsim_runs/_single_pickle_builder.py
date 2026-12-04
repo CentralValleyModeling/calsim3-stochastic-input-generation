@@ -45,7 +45,7 @@ REPO_ROOT = RUN_DIR.parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from utils.dss_pickle_builder import Scenario, build_pickles_from_metrics_csv
-from utils.paths import DELIVERY, CLIMATE_SETS, get_base_dir, get_generated_dir
+from utils.paths import BASELINE_LABEL, DELIVERY, CLIMATE_SETS, get_base_dir, get_generated_dir
 
 
 BASELINE_DSS = (
@@ -70,7 +70,7 @@ def main() -> None:
     )
     parser.add_argument("--product", nargs="+", choices=list(DELIVERY), default=list(DELIVERY),
                         help="Sets whose caches to build (default: historical A)")
-    parser.add_argument("--baseline-name", default="Historical",
+    parser.add_argument("--baseline-name", default=BASELINE_LABEL,
                         help="Scenario name of the baseline")
     parser.add_argument("--baseline-dss", default=str(BASELINE_DSS),
                         help="DV DSS of the CalSim 3 baseline")

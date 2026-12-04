@@ -65,7 +65,7 @@ import matplotlib.pyplot as plt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from utils import dss_io
-from utils.paths import get_base_dir, get_generated_dir
+from utils.paths import BASELINE_LABEL, get_base_dir, get_generated_dir
 from utils.wgen_calendar import water_year
 
 REF_DIR = Path(__file__).resolve().parent / "reference"
@@ -796,12 +796,12 @@ for ax, (vk, title, ylabel) in zip(axes, panels):
             ax.plot(rel, val, color='lightgrey', linewidth=0.8, alpha=0.7,
                     label=('n01-n08' if key == first_grey else None))
 
-    # Historical in blue
+    # CalSim 3 baseline in blue
     if 'hist' in traces:
         rel, val = traces['hist'][vk]
         if rel is not None and len(rel) > 0:
             ax.plot(rel, val, color='steelblue', linewidth=1.8,
-                    label='Historical')
+                    label=BASELINE_LABEL)
 
     # n09 in red
     if 'n09' in traces:

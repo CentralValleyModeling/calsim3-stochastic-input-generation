@@ -42,7 +42,7 @@ REPO_ROOT = RUN_DIR.parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(RUN_DIR))
 
-from utils.paths import get_generated_dir
+from utils.paths import BASELINE_LABEL, get_generated_dir
 from _single_postproc import Period, run_post_processing_package
 
 
@@ -85,7 +85,7 @@ def main() -> None:
     )
     parser.add_argument("--pickle-dir", default=str(PICKLE_DIR),
                         help="Directory containing values.pkl, diffs.pkl, units.pkl, fields.pkl.")
-    parser.add_argument("--baseline-name", default="Historical",
+    parser.add_argument("--baseline-name", default=BASELINE_LABEL,
                         help="Baseline scenario name, must exist in values.pkl.")
     parser.add_argument("--out-dir", default=str(OUT_DIR),
                         help="Directory to write annual_WY_summary.xlsx and figures/.")

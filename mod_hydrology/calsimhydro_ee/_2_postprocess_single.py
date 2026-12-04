@@ -57,7 +57,7 @@ import matplotlib.pyplot as plt
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import csv_io, dss_io
-from utils.paths import (DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
+from utils.paths import (BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir,
                          get_module_generated_dir, get_inventory_dir)
 from utils.wgen_calendar import water_year
 
@@ -187,7 +187,7 @@ def main():
     check_no_lost_svs(dss_data_by_file[0], dss_data_by_file[1], name)
 
     # Long format, one column per run (in dss_paths order), merged on Date, PartB and PartC
-    scenario_labels = ['Historical', name]
+    scenario_labels = [BASELINE_LABEL, name]
 
     long_dfs = []
     for df, label in zip(dss_data_by_file, scenario_labels):

@@ -38,8 +38,8 @@ Usage
     python -m utils.dss_pickle_builder --metrics-csv <metrics.csv> --baseline Historical --out-dir <folder> --scenario Historical <baseline.dss> --scenario "Product A" <run.dss>
 
     from utils.dss_pickle_builder import Scenario, build_pickles_from_metrics_csv
-    build_pickles_from_metrics_csv([Scenario("Historical", base), Scenario("Product A", run)],
-                                   baseline_name="Historical", out_dir=out,
+    build_pickles_from_metrics_csv([Scenario("CalSim 3 baseline", base), Scenario("Product A", run)],
+                                   baseline_name="CalSim 3 baseline", out_dir=out,
                                    metrics_csv_path=metrics_csv)
 """
 
