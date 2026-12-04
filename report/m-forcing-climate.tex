@@ -1,0 +1,39 @@
+\section{Basin and point climate}\label{sec:mod-forcing-climate}
+
+The climate module (\texttt{mod\_forcing/climate/}) builds 56 inputs: monthly precipitation at 26 reservoir locations, and 30 basin averages (precipitation, temperature and vapor pressure deficit for 10 upper watershed basins) that the forecast module uses to project water-year availability. It also builds the reference ET and crop ET of CalSimHydro (Section~\ref{sec:reference-et}).
+
+\subsection{Point precipitation and basin averages}
+
+Each of the 26 point precipitation series comes from the WGEN grid cell nearest the reservoir coordinate. The module applies no bias correction to WGEN precipitation, so Product A values inherit any precipitation artifacts relative to the CalSim baseline record.
+
+The 10 basin averages (precipitation, temperature, VPD) cover the headwater inflow watersheds of the major CVP and SWP reservoirs: Shasta, Trinity, Whiskeytown, Oroville, Yuba and Folsom on the Sacramento side, and New Melones, Don Pedro, McClure and Millerton on the San Joaquin side. They are the Upper Headwater Hydrology (UHH) inputs to CalSim 3's hydroforecast DLL, which develops the water-year outlooks behind operational decisions. \texttt{reference/uhh\_locations.csv} defines the UHH locations.
+
+\subsection{Vapor pressure deficit reconstruction}
+
+The weather generator produces neither the relative humidity nor the dew point temperature that a calculation of vapor pressure deficit (VPD) normally requires. At basin scale, temperature and VPD correlate at R \textgreater{} 0.97 in all 10 basins: warmer air holds more water vapor, which raises the vapor pressure deficit at a given absolute humidity. The module therefore quantile-maps VPD from basin-averaged temperature (Section~\ref{sec:quantile-mapping}). Each basin's map is fitted once, on Historical\_Unsplit temperature against the CalSim 3 VPD over WY 1922-2018, and applied to every set.
+
+\subsection{Comparison with the baseline}
+
+\texttt{\_2\_uhh\_basin\_averages.py\ -\/-validate-outputs\ -\/-product\ historical} compares the basin averages of the historical non-detrended climate (WGEN Historical\_Unsplit) with the CalSim 3 baseline SVs (\texttt{reference/calsim\_climate\_sv.xlsx}) over WY 1922-2018, taking annual values by water year. The script weights each grid cell by its area inside the basin (\texttt{reference/GridInfo/}).
+
+Annual precipitation comes within 3.2\% of CalSim 3 at seven of the ten basins (Figure~\ref{fig:b-annual-precip}). Historical\_Unsplit is 8.8\% drier than CalSim 3 at Shasta and 9.7\% drier at Whiskeytown, and 83\% wetter at Trinity, where the baseline series is low (Section~\ref{sec:trinity-precip}). Annual mean temperature agrees within 0.7 F except at Trinity, 3.6 F cooler than CalSim 3, and at Whiskeytown, 5.9 F cooler (54.9 F against 60.7 F; Figure~\ref{fig:b-annual-temperature}).
+
+The baseline's Whiskeytown series is warmer than every one of the basin's 27 grid cells: their WY 1922-2018 means in the historical non-detrended climate (WGEN Historical\_Unsplit) range from 50.8 to 60.3 F, and the warmest is the cell nearest Whiskeytown Dam. The baseline's Trinity series, at 52.5 F, lies close to the 52.8 F of the valley cell nearest Weaverville, while the area-weighted mean of the basin's 71 cells is 48.9 F. Table~\ref{tab:05-5} gives the means of all climate SVs by period.
+
+The VPD comparison is in-sample. The maps are fit on these same water years, so the mapped series holds the CalSim 3 values of each calendar month in the order of the temperatures, and its annual and monthly means match CalSim 3 by construction. Product A's VPD differs from Historical\_Unsplit's through its temperature alone. Figures~\ref{fig:b-annual-vpd} to~\ref{fig:b-monthly-vpd} in Appendix~\ref{app:input-figures} give the annual VPD and the monthly means of all three variables.
+
+\begin{figure}[htbp]
+\caption{Annual averages of the 10 UHH basins, CalSim 3 against Historical\_Unsplit, WY 1922-2018: precipitation (inches)}\label{fig:b-annual-precip}
+\includegraphics[width=\textwidth,alt={Paired bars of annual average precipitation in inches for the 10 UHH basins, the CalSim 3 baseline in light blue and Historical_Unsplit in red. The pairs are close at most basins, and at Trinity the Historical_Unsplit bar stands far above the baseline bar.}]{figures/input-generation/climate-uhh_annual-precip.png}
+\dwrnote{Trinity (TR) stands out because the baseline's Trinity series is low.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual averages of the 10 UHH basins, CalSim 3 against Historical\_Unsplit, WY 1922-2018: temperature (deg F)}\label{fig:b-annual-temperature}
+\includegraphics[width=\textwidth,alt={Paired bars of annual average temperature in degrees Fahrenheit for the 10 UHH basins, the CalSim 3 baseline in light blue and Historical_Unsplit in red.}]{figures/input-generation/climate-uhh_annual-temperature.png}
+\dwrnote{CalSim 3 is warmer by 5.9 F at Whiskeytown (WH) and 3.6 F at Trinity (TR).}
+\end{figure}
+
+\subsection{Trinity precipitation in the baseline}\label{sec:trinity-precip}
+
+Trinity has the largest precipitation discrepancy of the ten basins. The CalSim 3 baseline's Trinity precipitation SV is about 40\% below PRISM and below the gridded Livneh climate data, split and unsplit, while at the other nine basins the sources agree with the baseline within 6\% (issue \#78; \texttt{precip\_5way\_comparison.py}). The cause of the low baseline series is open.

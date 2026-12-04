@@ -21,7 +21,7 @@ Constraints named by the WRIMS infeasibility analysis:
 Hypothesis: REST_RCH_NP forces a Millerton release that the SJR East seepage and
 connectivity cannot carry under n09's hydrology. The guards on meetsjrr (Fixes 4 and 5,
 including the June 1933 unboundedness of D_SJR205_SJR201) are in
-wresl_modifications/SJR_Rest_Req_Cycle1.wresl and docs/source/calsim-run/sjr_infeasibility_report.md.
+wresl_modifications/SJR_Rest_Req_Cycle1.wresl and the report's Appendix E.
 
 Sections printed: (1) n09 rim inflows over WY1962; (2) April 1962 rim inflows of every
 chunk and the historical SVs; (3) the constraint SVs at April 1962 in every chunk;

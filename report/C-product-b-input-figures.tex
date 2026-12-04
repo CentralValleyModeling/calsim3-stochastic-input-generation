@@ -1,0 +1,89 @@
+\appendixchapter{Product B Input Figures}\label{app:pb-input-figures}
+
+These figures compare the inputs of the ten Product B chunks with the CalSim 3 baseline SVs, input
+category by input category. Section~\ref{sec:pb-inputs} discusses the comparison, and
+\texttt{postprocessing/sv\_compile/product\_b\_compilation.py} draws the figures.
+
+\section{Water-year exceedance by input category}
+
+Figure~\ref{fig:07-exceedance-concept} illustrates the comparison. In each of
+Figures~\ref{fig:07-exceedance-rim-unimpaired} to~\ref{fig:07-exceedance-small-watersheds} the top
+panel gives the percent difference of each chunk from the baseline at each exceedance level and the
+bottom panel how far each water year's rank moves.
+
+\begin{figure}[htbp]
+\caption{Water-year exceedance comparison against the baseline, illustrated}\label{fig:07-exceedance-concept}
+\includegraphics[width=\textwidth,alt={Two illustrative panels. At left, water-year values of a historical reference and of Product B against exceedance probability, with the percent difference at one exceedance level marked; at right, that percent difference across all exceedance probabilities.}]{figures/results-product-b/input-distribution/wy_exceedance_rank_shift_concept.png}
+\dwrnote{The rank shift places each Product B water year on the baseline exceedance curve and measures its displacement from the matching baseline percentile.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Water-year exceedance of the Product B chunks against the baseline: rim inflow (unimpaired)}\label{fig:07-exceedance-rim-unimpaired}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Percent difference of each chunk's water-year values from the CalSim 3 baseline's at exceedance probabilities from 99 to 1 percent, one panel for each of the nine UNIMP anchors (UNIMP_FOLS, UNIMP_ME, UNIMP_OROV, UNIMP_SJ, UNIMP_SRBB, UNIMP_ST, UNIMP_TRIN, UNIMP_TU and UNIMP_YUBA), with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/RimUNIMP_pct_diff.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Rank shift in percentage points of each chunk's water years on the CalSim 3 baseline exceedance curve at exceedance probabilities from 99 to 1 percent, one panel for each of the nine UNIMP anchors (UNIMP_FOLS, UNIMP_ME, UNIMP_OROV, UNIMP_SJ, UNIMP_SRBB, UNIMP_ST, UNIMP_TRIN, UNIMP_TU and UNIMP_YUBA), with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/RimUNIMP_rank_shift.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Water-year exceedance of the Product B chunks against the baseline: rim inflow (total)}\label{fig:07-exceedance-rim-total}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Percent difference of each chunk's water-year values from the CalSim 3 baseline's at exceedance probabilities from 99 to 1 percent, in one panel for the total rim inflow, with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/RimTotal_pct_diff.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Rank shift in percentage points of each chunk's water years on the CalSim 3 baseline exceedance curve at exceedance probabilities from 99 to 1 percent, in one panel for the total rim inflow, with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/RimTotal_rank_shift.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Water-year exceedance of the Product B chunks against the baseline: CalSimHydro}\label{fig:07-exceedance-calsimhydro}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Percent difference of each chunk's water-year values from the CalSim 3 baseline's at exceedance probabilities from 99 to 1 percent, one panel for each term (applied water, deep percolation, return flow, surface runoff, tailwater, urban demand and wastewater), with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/CalSimHydro_pct_diff.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Rank shift in percentage points of each chunk's water years on the CalSim 3 baseline exceedance curve at exceedance probabilities from 99 to 1 percent, one panel for each term (applied water, deep percolation, return flow, surface runoff, tailwater, urban demand and wastewater), with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/CalSimHydro_rank_shift.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Water-year exceedance of the Product B chunks against the baseline: Delta channel depletion}\label{fig:07-exceedance-dcd}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Percent difference of each chunk's water-year values from the CalSim 3 baseline's at exceedance probabilities from 99 to 1 percent, one panel for each term (DP-FLOW, DRN, GW-FLOW, IRR and SEEP), with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/DCD_pct_diff.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Rank shift in percentage points of each chunk's water years on the CalSim 3 baseline exceedance curve at exceedance probabilities from 99 to 1 percent, one panel for each term (DP-FLOW, DRN, GW-FLOW, IRR and SEEP), with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/DCD_rank_shift.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Water-year exceedance of the Product B chunks against the baseline: reservoir evaporation}\label{fig:07-exceedance-reservoir-evaporation}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Percent difference of each chunk's water-year values from the CalSim 3 baseline's at exceedance probabilities from 99 to 1 percent, in one panel for the evaporation rate, with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/ResEvap_pct_diff.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Rank shift in percentage points of each chunk's water years on the CalSim 3 baseline exceedance curve at exceedance probabilities from 99 to 1 percent, in one panel for the evaporation rate, with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/ResEvap_rank_shift.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Water-year exceedance of the Product B chunks against the baseline: small watersheds}\label{fig:07-exceedance-small-watersheds}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Percent difference of each chunk's water-year values from the CalSim 3 baseline's at exceedance probabilities from 99 to 1 percent, in one panel for BUGW-INFLOW, with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/SWS_pct_diff.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Rank shift in percentage points of each chunk's water years on the CalSim 3 baseline exceedance curve at exceedance probabilities from 99 to 1 percent, in one panel for BUGW-INFLOW, with the chunks n01 to n10 as thin colored lines and their median in black.}]{figures/results-product-b/input-distribution/summary_term_exceedance/SWS_rank_shift.png}
+\end{figure}
+
+\clearpage
+
+\section{Chunk-to-chunk spread}
+
+Figures~\ref{fig:07-spread-rim-inflow} to~\ref{fig:07-spread-small-watersheds} give, per category,
+the percent and absolute difference of each SV's chunk mean from the baseline, chunk by chunk.
+
+\begin{figure}[htbp]
+\caption{Chunk-to-chunk spread of the SV differences from the baseline: rim inflow}\label{fig:07-spread-rim-inflow}
+\includegraphics[width=\textwidth,alt={Box plots over the rim inflow SVs of the mean annual percent difference from the CalSim 3 baseline at top and the mean annual absolute difference at bottom, one box for each chunk n01 to n10.}]{figures/results-product-b/input-distribution/chunk_spread_by_category/Rim_Inflow.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Chunk-to-chunk spread of the SV differences from the baseline: CalSimHydro}\label{fig:07-spread-calsimhydro}
+\includegraphics[width=\textwidth,alt={Box plots over the CalSimHydro SVs of the mean annual percent difference from the CalSim 3 baseline at top and the mean annual absolute difference at bottom, one box for each chunk n01 to n10.}]{figures/results-product-b/input-distribution/chunk_spread_by_category/CalSimHydro.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Chunk-to-chunk spread of the SV differences from the baseline: reservoir evaporation}\label{fig:07-spread-reservoir-evaporation}
+\includegraphics[width=\textwidth,alt={Box plots over the reservoir evaporation SVs of the mean annual percent difference from the CalSim 3 baseline at top and the mean annual absolute difference at bottom, one box for each chunk n01 to n10.}]{figures/results-product-b/input-distribution/chunk_spread_by_category/Reservoir_Evaporation.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Chunk-to-chunk spread of the SV differences from the baseline: small watersheds}\label{fig:07-spread-small-watersheds}
+\includegraphics[width=\textwidth,alt={Box plots over the small watersheds SVs of the mean annual percent difference from the CalSim 3 baseline at top and the mean annual absolute difference at bottom, one box for each chunk n01 to n10.}]{figures/results-product-b/input-distribution/chunk_spread_by_category/Small_Watersheds.png}
+\end{figure}
+
+\clearpage

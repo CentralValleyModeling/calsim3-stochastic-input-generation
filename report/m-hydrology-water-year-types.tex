@@ -1,0 +1,51 @@
+\section{Water year types}\label{sec:mod-hydrology-water-year-types}
+
+The water year type module (\texttt{mod\_hydrology/water\_year\_types/}) computes the water year types (WYTs) from the rim inflows of \texttt{mod\_hydrology/rim\_inflow/}. Several downstream modules read them, among them Delta Channel Depletion, Reservoir Storage Curves, Tulare Groundwater Terms, Upper Watershed, and Other/Miscellaneous variables.
+
+\subsection{Methodology}
+
+The module calculates two independent indices from the rim inflows.
+
+The Sacramento Valley 40-30-30 Index aggregates unimpaired flows from four rim watersheds (SRBB, OROV, YUBA, FOLS). The index is recursive, each year's value depending on the prior year's:
+
+\[\text{SacIndex}_i = 0.4 \cdot \text{AprJul}_i + 0.3 \cdot \text{OctMar}_i + 0.3 \cdot \min(\text{SacIndex}_{i-1},\, 10.0)\]
+
+The San Joaquin Valley 60-20-20 Index aggregates unimpaired flows from four SJ tributaries (ST, TU, ME, SJ) with a heavier weight on the April-July snowmelt period:
+
+\[\text{SJIndex}_i = 0.6 \cdot \text{AprJul}_i + 0.2 \cdot \text{OctMar}_i + 0.2 \cdot \min(\text{SJIndex}_{i-1},\, 4.5)\]
+
+Fixed thresholds (MAF) assign each index value to one of five WYT classes (Wet (W), Above Normal (AN), Below Normal (BN), Dry (D), Critical (C)):
+
+\begin{table}[htbp]
+\caption{Index thresholds (MAF) of the water year type classes}\label{tab:i-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{59pt}>{\centering\arraybackslash}p{47pt}>{\centering\arraybackslash}p{27pt}>{\centering\arraybackslash}p{35pt}>{\centering\arraybackslash}p{76pt}@{}}
+\toprule
+\thead{Index} & \thead{Critical} & \thead{Dry} & \thead{Below Normal} & \thead{Above Normal / Wet} \\
+\midrule
+Sacramento & \textless{} 5.4 & \textless{} 6.5 & \textless{} 7.8 & \textless{} 9.2 / \textgreater= 9.2 \\
+San Joaquin & \textless{} 2.1 & \textless{} 2.5 & \textless{} 3.1 & \textless{} 3.8 / \textgreater= 3.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The recursion starts from CDEC's index for the water year before the first one computed. Historical\_Unsplit and Product A cover every water year of the rim-inflow model run, WY1916-2018, and start from CDEC's WY1915 values. Each of the 10 Product B chunks is labelled from WY1922 and, like its CalSim 3 run, starts from the baseline's WY1921 state, so the recursion of every chunk starts from CDEC's WY1921 values (Sac 9.20, SJ 3.23). \texttt{\_1\_calc\_WYTs.py} takes \texttt{-\/-product\ historical\textbar{}A\textbar{}B}, and \texttt{\_2\_compare\_wyts.py\ -\/-product\ historical\textbar{}A} draws the validation figures (Figures~\ref{fig:i-index-series} and~\ref{fig:i-index-cdf}).
+
+\subsection{Comparison with the baseline}
+
+\texttt{\_2\_compare\_wyts.py\ -\/-product\ historical} compares the Historical\_Unsplit indices and year types with CDEC's over WY 1922-2018.
+
+The Sacramento index averages 7.52 MAF against CDEC's 7.89 MAF. Most of the shortfall falls before 1950: the index runs 0.97 MAF below CDEC on average over WY 1922-1949 and 0.13 MAF below over WY 1950-2018. SAC-SMA's volume deficit at Bend Bridge and Shasta also falls before 1972 (Table~\ref{tab:05-4}), and at Shasta mostly before 1950 (Section~\ref{sec:delta-inflow-pre1972}). The year type matches CDEC in 77 of 97 years, 14 of the 28 years before 1950 and 63 of the 69 after. Historical\_Unsplit is the drier class in 19 of the 20 mismatches, and 18 of them are one class apart.
+
+The San Joaquin index averages 3.11 MAF against CDEC's 3.19 MAF, 0.19 MAF higher than CDEC over WY 1922-1949 and 0.19 MAF lower over WY 1950-2018. Its year type matches in 78 of 97 years. Each of the 19 mismatches is one class apart, 14 drier and 5 wetter.
+
+\begin{figure}[htbp]
+\caption{Sacramento and San Joaquin indices, Historical\_Unsplit against CDEC: index time series, WY 1922-2018}\label{fig:i-index-series}
+\includegraphics[width=\textwidth,alt={Two time series panels of the water year type index in MAF by water year, the Sacramento 40-30-30 index on top and the San Joaquin 60-20-20 index below. Each panel draws Historical_Unsplit in orange and CDEC in blue, with dashed lines at the class thresholds.}]{figures/input-generation/water-year-types_index-comparison.png}
+\dwrnote{Sacramento 40-30-30 index (top) and San Joaquin 60-20-20 index (bottom), Historical\_Unsplit in orange and CDEC in blue. Dashed lines mark the class thresholds.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Sacramento and San Joaquin indices of CDEC, Historical\_Unsplit and Product B: cumulative distribution}\label{fig:i-index-cdf}
+\includegraphics[width=\textwidth,alt={Two panels of cumulative probability against the index in MAF, the Sacramento index on the left and the San Joaquin index on the right. Each panel draws CDEC in blue, Historical_Unsplit in orange and the 10 Product B chunks as thin gray lines, with dashed lines at the class thresholds.}]{figures/input-generation/water-year-types_index-cdf.png}
+\dwrnote{Sacramento index (left) and San Joaquin index (right): CDEC over WY 1922-2021 (blue), Historical\_Unsplit over WY 1922-2018 (orange) and the 10 Product B chunks (gray). The chunk means of the Sacramento index range from 7.73 to 8.91 MAF against CDEC's 7.86 MAF, and those of the San Joaquin index from 2.83 to 3.27 MAF against 3.18 MAF.}
+\end{figure}

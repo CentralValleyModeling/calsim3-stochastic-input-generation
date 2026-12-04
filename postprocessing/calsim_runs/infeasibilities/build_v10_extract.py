@@ -2,8 +2,8 @@
 v1.0 Extract for the Infeasibility Diagnostics
 ==============================================
 Writes to reference/ the part of the v1.0 Product B archive that n09.py, n1_n4_n5_n6.py and
-n3_n7.py read, so the diagnostics behind docs/source/calsim-run/sjr_infeasibility_report.md
-run without the archive; it only reads the archive. The SV lists and windows below are the
+n3_n7.py read, so the diagnostics behind Appendix E of the report
+(report/E-sjr-infeasibility.tex) run without the archive; it only reads the archive. The SV lists and windows below are the
 diagnostics' own. Rows keep the order of their source and values are written at full
 precision, so the diagnostics' ``float_precision="round_trip"`` reads give the floats the
 archive files parse to.

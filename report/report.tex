@@ -1,0 +1,49 @@
+\DocumentMetadata{lang=en-US, pdfversion=2.0, pdfstandard=ua-2, tagging=on,
+  tagging-setup={math/setup=mathml-SE, table/header-rows={1}}}
+\documentclass{dwrreport}
+\graphicspath{{./}{build/}}
+
+\title{CalSim 3 Stochastic Hydroclimate Inputs, Version 1.1}
+\reportstatus{Draft}
+\reportdate{December 2026}
+\unit{SWP Long-Range Planning Office}
+\sealimage{dwr-seal.jpg}
+\hypersetup{pdftitle={CalSim 3 Stochastic Hydroclimate Inputs, Version 1.1},
+  pdfauthor={California Department of Water Resources}}
+
+\begin{document}
+\frontmatter
+\makecover
+\begin{insidetitle}
+\begin{preparers}
+\preparergroup{Prepared by}
+\preparer{Wyatt Arnold, Climate Action Coordinator and Special Projects, SWP Long-Range Planning Office}
+\preparer{Melika Mani, Water Resources Engineer, Division of Planning}
+\preparer{Mehrdad Bastani, Water Resources Engineer, Division of Planning}
+\preparergroup{Executive sponsor}
+\preparer{Andrew Schwartz, Manager, SWP Long-Range Planning Office}
+\end{preparers}
+\end{insidetitle}
+\input{00-executive-summary}
+\dwrcontents
+\input{build/changelog}% written from ../CHANGELOG.md by build_report.py
+\mainmatter
+\input{01-introduction}
+\input{02-methods}
+\input{03-climate-inflows}
+\input{04-valley-floor}
+\input{05-reservoirs}
+\input{06-other-inputs}
+\input{07-historical-unsplit}
+\input{08-run-differences}
+\input{09-product-a}
+\input{10-product-b}
+\input{11-findings}
+\input{12-references}
+\appendix
+\input{A-input-figures}
+\input{B-historical-unsplit-figures}
+\input{C-product-b-input-figures}
+\input{D-product-b-run-figures}
+\input{E-sjr-infeasibility}
+\end{document}

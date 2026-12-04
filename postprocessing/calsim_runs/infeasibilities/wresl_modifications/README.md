@@ -1,8 +1,8 @@
 # WRESL Modifications for Product B Infeasibilities
 
 Modified CalSim 3 WRESL files for the Product B chunks that stop on an infeasible or undefined
-step under inputs outside the historical range. See `docs/source/calsim-run/sjr_infeasibility_report.md`
-for the analysis.
+step under inputs outside the historical range. Appendix E of the report (`report/E-sjr-infeasibility.tex`)
+gives the analysis.
 
 Source study: `9.3.1_danube_hist`
 

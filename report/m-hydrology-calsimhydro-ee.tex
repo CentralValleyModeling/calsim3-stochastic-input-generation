@@ -1,0 +1,23 @@
+\section{CalSimHydroEE}\label{sec:mod-hydrology-calsimhydro-ee}
+
+The External Elements (EE) module (\texttt{mod\_hydrology/calsimhydro\_ee/}) generates deep percolation outputs for boundary areas outside the main CalSimHydro domain. These provide groundwater recharge boundary conditions for the integrated groundwater-surface water modeling framework.
+
+\begin{figure}[htbp]
+\caption{Deep percolation of the 17 External Element SVs minus the CalSim 3 baseline, WY 1922-2018}\label{fig:e-dp-difference}
+\includegraphics[width=\textwidth,alt={Two bar charts over the 17 DP_EA SVs, the difference in mean annual deep percolation from the baseline in TAF per year on top and in percent below. Bars for the Historical_Unsplit run are zero or above, largest at DP_EA_06 and DP_EA_02, while dots for the run on CalSim 3 historical climate sit near zero.}]{figures/input-generation/calsimhydro-ee_annual-difference-by-sv.png}
+\dwrnote{Difference in mean annual deep percolation in TAF/yr (top) and percent (bottom). Bars give the Historical\_Unsplit run, dots the run on CalSim 3 historical climate.}
+\end{figure}
+
+\subsection{Methodology}
+
+The External Elements module uses precipitation averaged over the grid cells of each area (\texttt{\_1\_compile\_precip\_EE.py}) and the evapotranspiration inputs of CalSimHydro (Section~\ref{sec:reference-et}). The EE model generates 17 deep percolation variables, one for each external element recharge zone. The repository's copy of the EE model scripts points their paths at the project's folder structure.
+
+\subsection{Comparison with the baseline}
+
+\texttt{\_2\_postprocess\_single.py\ -\/-product\ historical\ -\/-skip-validate} compares the 17 deep percolation SVs of the Historical\_Unsplit run with the CalSim 3 baseline SVs over WY 1922-2018. Beside them it sets the run of the same model on CalSim 3's historical climate, which reproduces the baseline within 3.4\% in total: 20.8 TAF/yr against 20.1 TAF/yr.
+
+The Historical\_Unsplit run gives 36.0 TAF/yr of deep percolation, 79\% above the baseline (Figure~\ref{fig:e-dp-difference}). Every SV with a baseline volume rises, by 52\% to 432\%, with a median of 81\% over those 16 SVs (DP\_EA\_50 is zero in both). DP\_EA\_06, DP\_EA\_02, DP\_EA\_73 and DP\_EA\_03 carry 11.1 of the 15.9 TAF/yr increase. The largest percentages fall on the smallest volumes: DP\_EA\_NBAY rises from 0.22 to 1.20 TAF/yr (+432\%) and DP\_EA\_90 from 0.06 to 0.30 TAF/yr (+382\%).
+
+Precipitation does not account for the rise. Over the 144 element series of \texttt{MonthlyPrecipEE.dss}, the Historical\_Unsplit run averages 17.4 in/yr against 17.7 in/yr in the historical-climate run, and the median element is 1.5\% drier. The ET input carries the rise. All 142 elements carry native vegetation, whose ET in the Historical\_Unsplit \texttt{CS3\_ET.dss} averages 7.0 in from October to April against 10.3 in for the historical-climate run, while May-September stays near 28.9 in in both. Rerun with the historical-climate run's \texttt{CS3\_ET.dss}, the Historical\_Unsplit model gives 21.0 TAF/yr of deep percolation, and rerun with the historical-climate precipitation it gives 35.5 TAF/yr, so the ET input accounts for 15.0 of the 15.2 TAF/yr rise. In the root-zone budget of the elements (\texttt{IDC\_BUDGET\_EE.DSS}), October-April ET falls from 308 to 230 TAF/yr and May-September ET rises from 247 to 313 TAF/yr, and deep percolation, almost all of it in October-April, rises by 15.2 TAF/yr while precipitation falls by 20 TAF/yr and runoff by 23 TAF/yr.
+
+DWR's 2025 PyCUP historical run (\texttt{BASE/PyCUP/assets}) gives WBA 02 native vegetation 8.7 in of ET from October to April and 0.6 in in September, close to the 8.5 in and 0.5 in of v1.1 on Historical\_Unsplit, while CalSim 3's \texttt{CS3\_ET.dss} (\texttt{BASE/CalSim3/CSHydro\_Existing}), which the historical-climate run reads, gives 11.9 in and 1.8 in. The difference lies between the CUP+ of v1.1 and the ET behind CalSim 3's file, and it reaches every set. The same native-vegetation ET adds 245 TAF/yr to CalSimHydro's deep percolation (Section~\ref{sec:mod-hydrology-calsimhydro}).

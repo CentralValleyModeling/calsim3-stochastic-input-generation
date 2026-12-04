@@ -1,0 +1,321 @@
+\appendixchapter{Product B CalSim 3 Run Figures}\label{app:pb-run-figures}
+
+These figures compare the CalSim 3 runs of the ten Product B chunks with the CalSim 3 baseline run
+over WY1922-2021, and the chunk means also over WY1949-2018. Section~\ref{sec:pb-runs} discusses
+them, and \texttt{postprocessing/calsim\_runs/\_productB\_postproc.py} draws them.
+
+\section{Chunk means}
+
+Figures~\ref{fig:07-range-wy1922-2021} to~\ref{fig:07-heatmap-wy1949-2018} give the range of the
+ten chunk means of each metric and the difference of each chunk's mean, in percent of the
+baseline's mean over WY1922-2021 and over WY1949-2018.
+
+\begin{figure}[htbp]
+\caption{Range of the Product B chunk means against the baseline's WY1922-2021 mean}\label{fig:07-range-wy1922-2021}
+\includegraphics[width=\textwidth,alt={Horizontal ranges from the lowest to the highest of the ten chunk means of each metric, as percent difference from the CalSim 3 baseline's WY1922-2021 mean, with each range labelled. The metrics are grouped into Delta flows, deliveries and storage. Ranges wholly above zero are drawn in blue.}]{figures/results-product-b/calsim-run/range/range_100yr_block_means_vs_historical.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Mean annual percent difference of each Product B chunk from the baseline's WY1922-2021 mean}\label{fig:07-heatmap-wy1922-2021}
+\includegraphics[width=\textwidth,alt={Heat map of the percent difference of each chunk's mean annual value from the CalSim 3 baseline's WY1922-2021 mean, with 15 metrics as rows and the chunks n01 to n10 as columns. Each cell carries its value.}]{figures/results-product-b/calsim-run/range/heatmap_mean_annual.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Range of the Product B chunk means against the baseline's WY1949-2018 mean}\label{fig:07-range-wy1949-2018}
+\includegraphics[width=\textwidth,alt={Horizontal ranges from the lowest to the highest of the ten chunk means of each metric, as percent difference from the CalSim 3 baseline's WY1949-2018 mean, with each range labelled. The metrics are grouped into Delta flows, deliveries and storage.}]{figures/results-product-b/calsim-run/benchmark-wy1949-2018/range_100yr_block_means_vs_historical.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Mean annual percent difference of each Product B chunk from the baseline's WY1949-2018 mean}\label{fig:07-heatmap-wy1949-2018}
+\includegraphics[width=\textwidth,alt={Heat map of the percent difference of each chunk's mean annual value from the CalSim 3 baseline's WY1949-2018 mean, with 15 metrics as rows and the chunks n01 to n10 as columns. Each cell carries its value.}]{figures/results-product-b/calsim-run/benchmark-wy1949-2018/heatmap_mean_annual.png}
+\end{figure}
+
+\clearpage
+
+\section{Annual non-exceedance}
+
+Figures~\ref{fig:07-cdf-freeport} to~\ref{fig:07-cdf-san-luis} give the annual non-exceedance CDFs
+of the ten chunks and the baseline for 11 metrics, and Figures~\ref{fig:07-cdf-delta-inflow}
+and~\ref{fig:07-cdf-san-luis-cvp} those of Delta inflow and San Luis CVP storage.
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Sacramento River at Freeport, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-freeport}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of Sacramento River at Freeport for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/C_SAC048.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Cache Slough, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-cache-slough}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of Cache Slough for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/C_CSL004A.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of San Joaquin River at Vernalis, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-vernalis}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of San Joaquin River at Vernalis for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/C_SJR070.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Delta outflow, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-delta-outflow}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of Delta outflow for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Banks exports, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-banks}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of Banks exports for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Jones exports, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-jones}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of Jones exports for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/C_DMC000.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of CVP deliveries, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-cvp}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of CVP deliveries for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/DEL_CVP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of SWP deliveries, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-swp}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the annual values of SWP deliveries for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/DEL_SWP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Shasta storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-shasta}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the end-of-September values of Shasta storage for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/S_SHSTA.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of Oroville storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-oroville}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the end-of-September values of Oroville storage for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/S_OROVL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual non-exceedance CDF of San Luis storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-cdf-san-luis}
+\includegraphics[width=\textwidth,alt={Non-exceedance CDFs of the end-of-September values of San Luis storage for the CalSim 3 baseline as a thick black line and for the chunks n01 to n10 as colored lines.}]{figures/results-product-b/calsim-run/annual_cdf/S_SLUIS_TOTAL.png}
+\end{figure}
+
+\clearpage
+
+\section{Annual distributions}
+
+Figures~\ref{fig:07-box-delta-inflow} to~\ref{fig:07-box-san-luis-cvp} show the annual values of
+each chunk and the baseline as box plots.
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Delta inflow, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-delta-inflow}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of Delta inflow for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/DELTAINFLOWFORNDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Sacramento River at Freeport, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-freeport}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of Sacramento River at Freeport for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/C_SAC048.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Cache Slough, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-cache-slough}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of Cache Slough for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/C_CSL004A.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of San Joaquin River at Vernalis, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-vernalis}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of San Joaquin River at Vernalis for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/C_SJR070.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Delta outflow, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-delta-outflow}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of Delta outflow for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Banks exports, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-banks}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of Banks exports for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Jones exports, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-jones}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of Jones exports for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/C_DMC000.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of CVP deliveries, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-cvp}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of CVP deliveries for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/DEL_CVP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of SWP deliveries, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-swp}
+\includegraphics[width=\textwidth,alt={Box plots of the annual values of SWP deliveries for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/DEL_SWP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Shasta storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-shasta}
+\includegraphics[width=\textwidth,alt={Box plots of the end-of-September values of Shasta storage for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/S_SHSTA.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of Oroville storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-oroville}
+\includegraphics[width=\textwidth,alt={Box plots of the end-of-September values of Oroville storage for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/S_OROVL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of San Luis storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-san-luis}
+\includegraphics[width=\textwidth,alt={Box plots of the end-of-September values of San Luis storage for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/S_SLUIS_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Distribution of the annual values of San Luis CVP storage, Product B chunks against the baseline, WY1922-2021}\label{fig:07-box-san-luis-cvp}
+\includegraphics[width=\textwidth,alt={Box plots of the end-of-September values of San Luis CVP storage for the CalSim 3 baseline and for each chunk n01 to n10, with each mean marked by a diamond and the baseline mean by a dashed line.}]{figures/results-product-b/calsim-run/block_boxplots/S_SLUIS_CVP.png}
+\end{figure}
+
+\clearpage
+
+\section{Annual series}
+
+Figures~\ref{fig:07-series-freeport} to~\ref{fig:07-series-san-luis-cvp} set the ten chunks end to
+end after the baseline, with the Product A run's 10-year rolling mean over WY1922-2018, as
+Figure~\ref{fig:07-series-delta-inflow} does for Delta inflow.
+
+\begin{figure}[htbp]
+\caption{Annual series of Sacramento River at Freeport, the baseline followed by the ten Product B chunks}\label{fig:07-series-freeport}
+\includegraphics[width=\textwidth,alt={Annual values of Sacramento River at Freeport for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/C_SAC048.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of Cache Slough, the baseline followed by the ten Product B chunks}\label{fig:07-series-cache-slough}
+\includegraphics[width=\textwidth,alt={Annual values of Cache Slough for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/C_CSL004A.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of San Joaquin River at Vernalis, the baseline followed by the ten Product B chunks}\label{fig:07-series-vernalis}
+\includegraphics[width=\textwidth,alt={Annual values of San Joaquin River at Vernalis for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/C_SJR070.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of Delta outflow, the baseline followed by the ten Product B chunks}\label{fig:07-series-delta-outflow}
+\includegraphics[width=\textwidth,alt={Annual values of Delta outflow for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of Banks exports, the baseline followed by the ten Product B chunks}\label{fig:07-series-banks}
+\includegraphics[width=\textwidth,alt={Annual values of Banks exports for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of Jones exports, the baseline followed by the ten Product B chunks}\label{fig:07-series-jones}
+\includegraphics[width=\textwidth,alt={Annual values of Jones exports for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/C_DMC000.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of CVP deliveries, the baseline followed by the ten Product B chunks}\label{fig:07-series-cvp}
+\includegraphics[width=\textwidth,alt={Annual values of CVP deliveries for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/DEL_CVP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of SWP deliveries, the baseline followed by the ten Product B chunks}\label{fig:07-series-swp}
+\includegraphics[width=\textwidth,alt={Annual values of SWP deliveries for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/DEL_SWP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of Shasta storage, the baseline followed by the ten Product B chunks}\label{fig:07-series-shasta}
+\includegraphics[width=\textwidth,alt={End-of-September values of Shasta storage for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/S_SHSTA.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of Oroville storage, the baseline followed by the ten Product B chunks}\label{fig:07-series-oroville}
+\includegraphics[width=\textwidth,alt={End-of-September values of Oroville storage for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/S_OROVL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of San Luis storage, the baseline followed by the ten Product B chunks}\label{fig:07-series-san-luis}
+\includegraphics[width=\textwidth,alt={End-of-September values of San Luis storage for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/S_SLUIS_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual series of San Luis CVP storage, the baseline followed by the ten Product B chunks}\label{fig:07-series-san-luis-cvp}
+\includegraphics[width=\textwidth,alt={End-of-September values of San Luis CVP storage for the CalSim 3 baseline over WY1922-2021 followed by the 1,000 water years of the chunks n01 to n10, with 10-year rolling means of the baseline, the Product A run and Product B. Dotted and dashed lines mark the baseline and Product B means.}]{figures/results-product-b/calsim-run/timeseries_1000yr/S_SLUIS_CVP.png}
+\end{figure}
+
+\clearpage
+
+\section{Worst 2-year and 5-year windows}
+
+Figures~\ref{fig:07-worst-freeport} to~\ref{fig:07-worst-san-luis} plot the worst 2-year (top) and
+5-year (bottom) windows of each chunk over the baseline's, as Figure~\ref{fig:07-worst-delta-inflow}
+does for Delta inflow.
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Sacramento River at Freeport}\label{fig:07-worst-freeport}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Sacramento River at Freeport over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/C_SAC048_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Sacramento River at Freeport over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/C_SAC048_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Cache Slough}\label{fig:07-worst-cache-slough}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Cache Slough over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/C_CSL004A_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Cache Slough over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/C_CSL004A_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: San Joaquin River at Vernalis}\label{fig:07-worst-vernalis}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of San Joaquin River at Vernalis over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/C_SJR070_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of San Joaquin River at Vernalis over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/C_SJR070_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Delta outflow}\label{fig:07-worst-delta-outflow}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Delta outflow over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/NDOI_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Delta outflow over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/NDOI_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Banks exports}\label{fig:07-worst-banks}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Banks exports over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/C_CAA003_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Banks exports over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/C_CAA003_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Jones exports}\label{fig:07-worst-jones}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Jones exports over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/C_DMC000_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of Jones exports over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/C_DMC000_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: CVP deliveries}\label{fig:07-worst-cvp}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of CVP deliveries over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/DEL_CVP_TOTAL_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of CVP deliveries over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/DEL_CVP_TOTAL_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: SWP deliveries}\label{fig:07-worst-swp}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of SWP deliveries over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/DEL_SWP_TOTAL_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={Annual values of SWP deliveries over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/DEL_SWP_TOTAL_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Shasta storage}\label{fig:07-worst-shasta}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={End-of-September values of Shasta storage over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/S_SHSTA_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={End-of-September values of Shasta storage over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/S_SHSTA_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: Oroville storage}\label{fig:07-worst-oroville}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={End-of-September values of Oroville storage over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/S_OROVL_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={End-of-September values of Oroville storage over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/S_OROVL_worst_5yr.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Worst 2-year and 5-year windows of the Product B chunks against the baseline: San Luis storage}\label{fig:07-worst-san-luis}
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={End-of-September values of San Luis storage over six years around each series' worst 2-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/2yr/S_SLUIS_TOTAL_worst_2yr.png}
+\par\medskip
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio,alt={End-of-September values of San Luis storage over fifteen years around each series' worst 5-year window, shaded, for the CalSim 3 baseline in black, the driest chunk in red and the other chunks in grey. The legend gives the water years and mean of the baseline's window and the driest chunk's.}]{figures/results-product-b/calsim-run/worst_window_sequences/5yr/S_SLUIS_TOTAL_worst_5yr.png}
+\end{figure}
+
+\clearpage

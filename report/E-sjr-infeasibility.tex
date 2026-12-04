@@ -1,0 +1,537 @@
+\appendixchapter{San Joaquin River Infeasibilities in the Product B Runs}\label{app:sjr-infeasibility}
+
+This appendix covers the CalSim 3 runs of Product B on the v1.0 inputs and, in its last section, on the
+v1.1 inputs (\hyperref[ch:changelog]{Changelog}). The modified WRESL files are in
+\texttt{postprocessing/calsim\_runs/infeasibilities/wresl\_modifications/}. The tables and Figures~\ref{fig:r-mok-parde-wy1922} and~\ref{fig:r-mlrtn-min-april}
+come from \texttt{n3\_n7.py}, \texttt{n1\_n4\_n5\_n6.py} and \texttt{n09.py} in the same folder, which read the v1.0 data
+in its \texttt{reference/} folder; \texttt{build\_v10\_extract.py} writes that folder from the v1.0 archive.
+
+\section{Overview}
+
+Eight of the ten v1.0 Product B chunks fail during the SJR cycle (SJRBASE), in four failure modes:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  Low-flow failures (n03, n07; Jul 1922): near-zero inflows across all SJR tributaries drive the Mokelumne allocation formula negative and make seepage constraints unsatisfiable.
+\item
+  High-flow failures (n01, n04, n05, n06; June): Millerton inflows of 1,904-2,054 TAF (1.6-1.8x historical max) overflow a hardcoded 10,000 cfs bookkeeping cap in the Mendota Pool DMC balance.
+\item
+  Low-storage Friant failure (n09, seven fixes): (a) Apr 1962, c14: hard restoration equality infeasible with depleted storage (Fix 4+5); (b) Jun 1933, c14: unboundedness from zero over-delivery penalty misreported as infeasible (Fix 5); (c) Apr 1962, c19: same hard equalities in \texttt{SJR\_Rest\_Req\_Cycle2.wresl} (Fix 6); (d) Apr 1962, c24: standalone \texttt{boundC\_MLRTNmain} equality in \texttt{SJR\_Rest\_Full.wresl} (Fix 7); (e) May 1962, all cycles: divide-by-zero in evaporation scaling when Millerton area = 0 (Fix 8); (f,g) proactive guards on \texttt{SJR\_Rest\_Req\_Cycle3.wresl} and \texttt{SJR\_Rest\_Req\_Cycle4.wresl} hard equalities (Fix 9, 10).
+\item
+  Initial-timestep failure (n10; Oct 1921): the run fails at the first simulation timestep. The root cause is not yet identified. Restoring the baseline (historical) SV values for October 1921 from \texttt{\_\_calsim\_sv\_default\_\_.dss} resolves it.
+\end{enumerate}
+
+``Min operational pool'' is the minimum storage level (about 130 TAF) below which Millerton Lake cannot physically release water through its outlets.
+
+\section{Low-flow failures}
+
+At the failure timestamps in n03 and n07, inflows are at or near zero for all major SJR tributaries simultaneously. Table~\ref{tab:r-1} gives the key inflows at Jul 1922 (all values TAF):
+
+\begin{table}[htbp]
+\caption{SJR tributary inflows in July 1922, chunk n03 against the historical record (TAF)}\label{tab:r-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{113pt}>{\raggedleft\arraybackslash}p{32pt}>{\raggedleft\arraybackslash}p{38pt}>{\raggedright\arraybackslash}p{86pt}>{\raggedleft\arraybackslash}p{58pt}@{}}
+\toprule
+\thead{Variable} & \thead{n03 (Jul 1922)} & \thead{Hist. Jul 1922} & \thead{Hist. Jul Min} & \thead{Stochastic Pctile} \\
+\midrule
+I\_MOK079 (Mokelumne) & 0.000 & 4.940 & 0.000 (WY 1924) & 0.0\% \\
+I\_PARDE (Pardee) & 0.000 & 0.030 & 0.000 (WY 1924) & 0.0\% \\
+I\_PEDRO (Don Pedro) & 0.000 & 32.510 & 0.000 (WY 1934) & 0.0\% \\
+I\_NHGAN (New Hogan) & 0.000 & 0.370 & 0.000 (WY 1924) & 0.0\% \\
+I\_MCLRE (McClure) & 2.590 & 86.300 & 2.690 (WY 1931) & 0.4\% \\
+I\_MLRTN (Millerton) & 15.229 & 267.100 & 17.890 (WY 1924) & 0.0\% \\
+I\_BCK040 (Bear Creek) & 0.000 & 0.130 & 0.000 (WY 1925) & 0.0\% \\
+I\_DED044 (Deadman) & 0.000 & 0.010 & 0.000 (WY 1924) & 0.0\% \\
+\bottomrule
+\end{tabular}
+\dwrnote{Stochastic Pctile: rank within the July distribution of all 10 chunks.}
+\end{table}
+
+The stochastic May-Jul total (about 41-46 TAF/month) is about half the driest historical year (88 TAF/month, WY 2015) and 1/22 of the historical WY 1922 value. The historical record holds no simultaneous drought of this depth across all SJR tributaries (Table~\ref{tab:r-2}, all values TAF/month):
+
+\begin{table}[htbp]
+\caption{May-July mean SJR tributary inflow in WY 1922, chunks n03 and n07 against the historical record}\label{tab:r-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{108pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{38pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{59pt}@{}}
+\toprule
+\thead{Variable} & \thead{n03 WY 1922} & \thead{n07 WY 1922} & \thead{Hist. WY 1922} & \thead{Hist. Min (WY 2015)} & \thead{Stochastic Pctile (n03/n07)} \\
+\midrule
+I\_MOK079 (Mokelumne) & 0.000 & 0.000 & 14.333 & 0.000 & 0.0\% / 0.0\% \\
+I\_PARDE (Pardee) & 0.000 & 0.000 & 0.263 & 0.037 & 0.0\% / 0.0\% \\
+I\_PEDRO (Don Pedro) & 3.836 & 3.582 & 141.563 & 9.370 & 0.5\% / 0.3\% \\
+I\_NHGAN (New Hogan) & 0.042 & 0.079 & 3.733 & 0.500 & 0.2\% / 0.8\% \\
+I\_MCLRE (McClure) & 16.580 & 15.195 & 301.067 & 22.803 & 0.5\% / 0.3\% \\
+I\_MLRTN (Millerton) & 25.900 & 22.364 & 571.080 & 55.300 & 0.7\% / 0.5\% \\
+Total & 46.4 & 41.2 & 1032.0 & 88.0 & - \\
+\bottomrule
+\end{tabular}
+\dwrnote{Stochastic Pctile: rank across all per-WY averages for all 10 chunks.}
+\end{table}
+
+Figure~\ref{fig:r-mok-parde-wy1922} shows the Mokelumne and Pardee inflow traces around WY 1922.
+
+\begin{figure}[htbp]
+\caption{Mokelumne and Pardee inflow traces around WY 1922, Product B chunks against the CalSim 3 baseline}\label{fig:r-mok-parde-wy1922}
+\includegraphics[width=\textwidth,alt={Two stacked panels of monthly inflow in TAF per month, October 1921 to September 1923, for Mokelumne I_MOK079 and Pardee I_PARDE, with chunks n03 and n07 in red, the CalSim 3 baseline in blue and the other chunks in gray.}]{figures/calsim-run/fig1_mok_parde_traces_wy1922.png}
+\dwrnote{Failing chunks n03 and n07 (red) show zero inflows for I\_MOK079 and I\_PARDE through most of WY 1922. Blue line is the CalSim 3 baseline.}
+\end{figure}
+
+Two WRESL constraint groups become infeasible under these extreme low flows.
+
+The first is the Mokelumne annual allocation formula. In \texttt{Run/SanJoaquin/LowerMokelumne/Mok\_WS.wresl} (about line 228), the July dry-year adjustment computes remaining riparian allocation for Jul-Sep:
+
+\begin{footnotesize}\begin{verbatim}
+define AnnAlloc60n_NA5adjusted{
+    ...
+    case July{
+         condition month == JUL .AND. AnnAlloc60n_NA5 <= 17
+         value (16.1-20.6*Cumdist_60N_NA5dv(-1)-20.6*dist_60N_NA5_OctFebdv(-1))
+               /(1-Cumdist_60N_NA5dv(-1)-dist_60N_NA5_OctFebdv(-1))}
+\end{verbatim}\end{footnotesize}
+
+\texttt{Cumdist} and \texttt{dist\_OctFeb} are fixed demand distribution fractions from applied-water patterns. The formula fires in July during dry years (\texttt{AnnAlloc60n\_NA5\ \textless{}=\ 17}, that is, Oct-Jun Pardee FNF \textless{} 250 TAF). The causal chain:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  Extended zero Pardee inflows lead to a dry year classification (\texttt{AnnAlloc60n\_NA5\ =\ 16.1})
+\item
+  July adjustment activates
+\item
+  The fixed demand pattern allocates \textgreater78\% of annual demand to Oct-Jun, so the numerator goes negative
+\item
+  The negative result (about -4.8 to -5.0 TAF) propagates as a negative upper bound on deliveries, infeasible since deliveries must be non-negative
+\end{enumerate}
+
+CalSim error output confirms: \texttt{annalloc60n\_na5adjusteddv\ =\ -4.81} (n03), \texttt{-4.96} (n07).
+
+The second is the Bear Creek and Deadman Creek seepage constraint group. In \texttt{Run/SanJoaquin/Merced/Merced\_Ops.wresl} (about line 611), the Stevinson water rights delivery is bounded by available supply:
+
+\begin{footnotesize}\begin{verbatim}
+goal setD_BCK006_ESC004_WR_2 {D_BCK006_ESC004_WR < I_BUR005 + I_BCK040
+    + SG105_BCK040_15 + SG106_BCK035_15 + SG107_BCK031_15
+    + SG108_BCK024_15 + SG109_BCK017_15 + SG110_BCK010_15 + SG111_BCK006_15}
+\end{verbatim}\end{footnotesize}
+
+This caps delivery at the sum of Bear Creek basin inflows plus seepage terms (\texttt{SG105..SG111}). The seepage terms carry forward lagged values via \texttt{setNegSG*} / \texttt{setPosSG*} goals with penalty \texttt{SGPHIGH\ =\ 77777}. Under extended zero-inflow conditions, these lagged terms do not reset to zero, so the RHS can resolve to a small negative number, but \texttt{D\_BCK006\_ESC004\_WR\ \textgreater{}=\ 0}, making the LP infeasible.
+
+CalSim error output confirms violations at: \texttt{setnegsg105\_bck040\_15}, \texttt{setnegsg98\_ded019\_13}, \texttt{setd\_bck006\_esc004\_wr\_2}.
+
+\section{High-flow failures}
+
+All four chunks (n01, n04, n05, n06) fail in June by the same mechanism. Quantile mapping produces Millerton inflows far above the historical range (Table~\ref{tab:r-3}, all values TAF):
+
+\begin{table}[htbp]
+\caption{June Millerton inflow of the four failing chunks against the historical maximum (TAF)}\label{tab:r-3}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{63pt}>{\raggedleft\arraybackslash}p{32pt}>{\raggedleft\arraybackslash}p{32pt}>{\raggedleft\arraybackslash}p{32pt}>{\raggedleft\arraybackslash}p{32pt}>{\raggedright\arraybackslash}p{63pt}>{\raggedleft\arraybackslash}p{157pt}@{}}
+\toprule
+\thead{Variable} & \thead{n01 Jun 1980} & \thead{n04 Jun 2006} & \thead{n05 Jun 1968} & \thead{n06 Jun 1944} & \thead{Hist. Max (all time)} & \thead{Stochastic Pctile} \\
+\midrule
+I\_MLRTN (Millerton) & 1904.4 & 2054.0 & 2054.0 & 2054.0 & 1170.1 (Jun 1983) & 99.3\% / 99.4\% / 99.4\% / 99.4\% \\
+\bottomrule
+\end{tabular}
+\dwrnote{Stochastic Pctile: rank within the June distribution of all chunks (10 chunks x 100 Junes); the four values are for n01/n04/n05/n06.}
+\end{table}
+
+Figure~\ref{fig:r-mlrtn-wy1944} shows the Millerton inflow traces around WY 1944 for n06.
+
+\begin{figure}[htbp]
+\caption{Millerton inflow traces around WY 1944, chunk n06 against the CalSim 3 baseline}\label{fig:r-mlrtn-wy1944}
+\includegraphics[width=\textwidth,alt={Monthly Millerton inflow I_MLRTN in TAF per month, October 1943 to September 1945, with chunk n06 in red, the CalSim 3 baseline in blue and the other chunks in gray.}]{figures/calsim-run/fig2_mlrtn_traces_wy1944.png}
+\dwrnote{Chunk n06 (red) shows a June 1944 inflow of 2054 TAF, far exceeding the CalSim 3 baseline (blue, 285.7 TAF).}
+\end{figure}
+
+The physical routing network can carry the flow: all SJR channel arcs from Millerton through Sack Dam are unbounded \texttt{std} type, and the flood arc \texttt{C\_SJR205\_flood} can absorb excess. The infeasibility originates in the Mendota Pool DMC water balance in \texttt{SJR\_Cycle\_Defs\_Local.wresl} (about lines 147-163):
+
+\begin{footnotesize}\begin{verbatim}
+define mdota_max {value 10000.0}
+
+goal MendotaBalance   {mdota_above - mdota_below = mp_inflow - mp_deliveries - Sack_short}
+goal MPInf_abv_force  {mdota_above < INT_MPInflow_abv * mdota_max}
+goal MPInf_blw_force  {mdota_below < mdota_max - INT_MPInflow_abv * mdota_max}
+
+goal limitDMC116 {C_DMC116 < mdota_below}
+\end{verbatim}\end{footnotesize}
+
+Here \texttt{mp\_inflow\ =\ C\_FSL005\ +\ C\_SJR205}. This integer-gated decomposition splits the Mendota Pool position into surplus (\texttt{mdota\_above}) and deficit (\texttt{mdota\_below}), capped at \texttt{mdota\_max\ =\ 10000} cfs. With stochastic I\_MLRTN of 1904-2054 TAF (about 32,000-34,500 cfs-equivalent), \texttt{C\_SJR205} can reach 25,000+ cfs. The net surplus far exceeds 10,000 cfs, and neither integer setting can satisfy the balance:
+
+\begin{itemize}
+\item
+  \texttt{INT\_MPInflow\_abv\ =\ 1}: requires \texttt{mdota\_above\ =\ (surplus\ \textgreater{}\textgreater{}\ 10000)}, exceeds cap
+\item
+  \texttt{INT\_MPInflow\_abv\ =\ 0}: requires \texttt{mdota\_below\ \textless{}\ 0}, violates non-negativity
+\end{itemize}
+
+CalSim error output confirms \texttt{mendotabalance} and \texttt{mpinf\_abv\_force} are named in the infeasible constraint set for all four chunks (n01, n04, n05, n06).
+
+\section{Low-storage Friant failure}
+
+Chunk n09 fails at April 1962, Cycle 14 (sjrbase). In the n03/n07 low-flow failures all tributaries go to zero simultaneously; n09 has a single-basin drought: Millerton inflow (I\_MLRTN) collapses while the SJR restoration requirement (REST\_REQ\_NP) remains high. The model drains Millerton storage below min operational pool to satisfy the restoration release, then cannot balance the continuity equation.
+
+Table~\ref{tab:r-4} gives the key values at the failure timestep (April 1962, all values TAF):
+
+\begin{table}[htbp]
+\caption{Millerton inflow, restoration requirement and storage of chunk n09 in April 1962 (TAF)}\label{tab:r-4}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{216pt}>{\raggedleft\arraybackslash}p{23pt}>{\raggedright\arraybackslash}p{200pt}@{}}
+\toprule
+\thead{Variable} & \thead{n09} & \thead{Rank (all chunks)} \\
+\midrule
+I\_MLRTN (Millerton inflow) & 37.5 & 3.3rd percentile \\
+REST\_REQ\_NP (non-pulse restoration req.) & 72.0 & 89th percentile \\
+REST\_REQ\_P (pulse restoration req.) & 11.1 & - \\
+REST\_REQ total (NP + P) & 83.1 & - \\
+S\_MLRTN (storage at crash) & 6.0 & below min operational pool (about 130 TAF) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The non-pulse restoration requirement alone is 1.9x the total Millerton inflow for the month. In April the SJR restoration schedule splits into a non-pulse block (Apr 1-15) and a pulse block (Apr 16-30); the total requirement is 83.1 TAF. The non-pulse component triggers the infeasibility because \texttt{meetSJRR} enforces REST\_RCH\_NP as a hard equality; a separate constraint handles pulse flow.
+
+Millerton storage drops from about 280 TAF in October 1961 through min operational pool and down to 6 TAF by the crash month, while inflows remain depressed (8-37 TAF/month) for 6+ consecutive months. Figure~\ref{fig:r-mlrtn-min-april} compares Millerton conditions around each run's minimum-April storage. Only n09 drops well below min operational pool, reaching 6 TAF at the crash month. In the preceding months n09's elevated restoration requirement (about 62-72 TAF in Mar-Apr) coincides with persistently low inflows (about 8-37 TAF/month).
+
+\begin{figure}[htbp]
+\caption{Millerton inflow, restoration requirement and storage around each run's minimum-April storage}\label{fig:r-mlrtn-min-april}
+\includegraphics[width=\textwidth,alt={Three stacked panels against months relative to the minimum-April storage, from -12 to 6: Millerton inflow, the SJR non-pulse restoration requirement and Millerton storage, with n09 in red, the CalSim 3 baseline in blue, n01 to n08 in gray and the 130 TAF pool as a dashed line in the storage panel.}]{figures/calsim-run/fig3_n09_mlrtn_min_april_comparison.png}
+\dwrnote{Month 0 is each run's minimum-April storage event. Top: Millerton inflow (I\_MLRTN). Middle: SJR restoration requirement (REST\_REQ\_NP). Bottom: Millerton storage (S\_MLRTN) with min operational pool (about 130 TAF) dashed line. Grey lines are n01--n08, blue is the CalSim 3 baseline, red is n09.}
+\end{figure}
+
+Table~\ref{tab:r-5} compares the Millerton Lake water budget at each run's worst (minimum-storage) April. Only n09 ends with storage near zero; all other runs maintain tens to hundreds of TAF of headroom. The column ``Avail'' = S(Mar) + I(Apr) - REST\_NP(Apr) shows how much water remains after meeting the non-pulse restoration requirement: n09's 49.7 TAF is the lowest, and after evaporation and other losses (43.7 TAF), only 6 TAF remains.
+
+The S(Apr) values come from DV outputs written by earlier cycles (1-13) that do not enforce SJR restoration constraints. The infeasibility occurs when Cycle 14 (sjrbase) imposes the hard \texttt{meetSJRR} equality on these depleted conditions: the LP solver finds no feasible allocation that simultaneously satisfies the bypass equality, reservoir mass balance, non-negative storage, and downstream seepage constraints within the April timestep.
+
+\begin{table}[htbp]
+\caption{Millerton Lake water budget at each run's minimum-storage April (TAF)}\label{tab:r-5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{22pt}>{\raggedleft\arraybackslash}p{23pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{35pt}>{\raggedleft\arraybackslash}p{41pt}>{\raggedleft\arraybackslash}p{29pt}>{\raggedleft\arraybackslash}p{29pt}>{\raggedleft\arraybackslash}p{35pt}@{}}
+\toprule
+\thead{Run} & \thead{Year} & \thead{S(Mar)} & \thead{I(Apr)} & \thead{REST} & \thead{Avail} & \thead{Other} & \thead{S(Apr)} \\
+\midrule
+n01 & 1926 & 139.7 & 75.0 & 73.5 & 141.1 & 57.6 & 83.5 \\
+n02 & 1993 & 67.7 & 43.8 & 5.6 & 106.0 & 40.2 & 65.7 \\
+n03 & 1926 & 135.0 & 255.3 & 66.4 & 323.8 & 188.8 & 135.0 \\
+n04 & 2014 & 128.8 & 25.8 & 45.9 & 108.7 & 44.9 & 63.8 \\
+n05 & 1968 & 178.1 & 310.9 & 66.4 & 422.6 & 287.6 & 135.0 \\
+n06 & 1953 & 177.0 & 41.0 & 39.4 & 178.6 & 53.6 & 125.0 \\
+n07 & 2001 & 59.7 & 23.2 & 5.6 & 77.4 & 29.9 & 47.5 \\
+n08 & 1949 & 93.2 & 67.3 & 13.9 & 146.6 & 31.4 & 115.1 \\
+hist & 2014 & 38.7 & 113.4 & 15.6 & 136.6 & 36.8 & 99.8 \\
+n09 & 1962 & 84.2 & 37.5 & 72.0 & 49.7 & 43.7 & 6.0 \\
+\bottomrule
+\end{tabular}
+\dwrnote{All values in TAF. S(Mar) = end-of-March storage from DV; I(Apr) = April inflow from SVs; REST = non-pulse restoration requirement (REST\_REQ\_NP) from SVs; Avail = S(Mar) + I(Apr) - REST; Other = evaporation + non-restoration deliveries (computed as Avail - S(Apr)); S(Apr) = end-of-April storage from DV (pre-sjrbase cycles). Each row shows that run's worst April, the year with minimum S(Apr).}
+\end{table}
+
+S(Mar), S(Apr) and Other, and the storage panel of Figure~\ref{fig:r-mlrtn-min-april}, come from the DV files of the runs that failed, which are not archived. On the archived v1.0 runs, which carry the WRESL fixes, \texttt{n09.py} gives n04 an S(Apr) of 54.5 TAF and Other of 54.2 TAF, n07 an S(Mar) of 59.8 TAF, and n09 an S(Apr) of 0.0 TAF and Other of 49.7 TAF.
+
+Two factors that coincide in no other run drive the n09 crash:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  High restoration requirement: REST\_REQ\_NP = 72.0 TAF, consuming 59\% of the total budget (S(Mar) + I(Apr) = 121.7 TAF). n07 starts with less storage (59.7) and less inflow (23.2) but survives because its REST is only 5.6 TAF.
+\item
+  Low inflow during a drawdown: I\_MLRTN = 37.5 TAF (3.3rd percentile of all-chunk Aprils), arriving after months of below-average inflow that already depleted storage from about 280 TAF to 84 TAF.
+\end{enumerate}
+
+Two hard constraints in \texttt{Run/SanJoaquin/Friant/SJR\_Rest\_Req\_Cycle1.wresl} jointly cause the infeasibility:
+
+\begin{footnotesize}\begin{verbatim}
+goal setMLRTN_rel {C_MLRTN > MLRTN_rel}          ! line 10: total release >= restoration target
+goal meetSJRR     {D_SJR205_SJR201 = REST_RCH_NP} ! line 50: bypass flow = non-pulse requirement
+\end{verbatim}\end{footnotesize}
+
+\texttt{meetSJRR} is the binding constraint. It forces exactly 72 TAF through the Gravelly Ford bypass in April. Millerton's water budget for the month is S(Mar) + I(Apr) = 84.2 + 37.5 = 121.7 TAF. After the 72 TAF bypass, evaporation (about 6 TAF), and other deliveries (about 38 TAF from prior-cycle allocations), the reservoir would need to end at about 6 TAF, well below min operational pool, which leaves no feasible solution once the LP enforces non-negative storage across all connected nodes. The \texttt{setMLRTN\_rel} inequality (release \textgreater= target) is then also unsatisfiable because it requires at least the same 72 TAF outflow that already exhausts the reservoir.
+
+CalSim error output confirms the infeasible constraint set: \texttt{meetsjrr}, \texttt{continuitymlrtn}, \texttt{evap\_mlrtn} (negative evaporation of about -0.189 TAF), and downstream seepage/connectivity constraints (\texttt{setpossgXX\_sjr} SG54-SG63, \texttt{continuitysjr205} through \texttt{continuitysjr265}).
+
+\subsection{Unboundedness at June 1933 (Fix 5)}
+
+Fix 4 (which relaxes \texttt{meetSJRR} to a penalized soft constraint under low storage) resolves the April 1962 failure, but with it n09 fails at June 1933, Cycle 14 (sjrbase). WRIMS reports this as ``infeasible,'' but LP analysis with the HiGHS solver shows that the LP is unbounded.
+
+At June 1933, Millerton storage S\_MLRTN(-1) = 123.67 TAF, which is below the 130 TAF threshold, so the \texttt{lowStorage} case of Fix 4's \texttt{meetSJRR} fires. Fix 4 alone sets \texttt{lhs\textgreater{}rhs\ penalty\ 0} on the over-delivery side, meaning zero penalty for D\_SJR205\_SJR201 exceeding REST\_RCH\_NP. In the SJRBASE cycle (cycle 14), D\_SJR205\_SJR201 carries a solver reward of -500,000 from its priority weighting. With zero penalty for over-delivery and no effective upper bound on D\_SJR205\_SJR201 in cycle 14, the LP optimizer drives D\_SJR205\_SJR201 toward infinity: each additional CFS earns 500,000 at zero cost. Later cycles (SJR\_Rest\_Full, SJR\_Rest\_VA) include \texttt{setSJRRflow\ \{D\_SJR205\_SJR201\ \textless{}\ Rest\_Rch\_Target\}} which would cap the variable, but SJRBASE does not include these files.
+
+The LP relaxation (all integers relaxed, zero objective) is feasible, so the continuous constraint system has no conflicts. All 16 combinations of the 4 binary variables are feasible with a zero objective, and all 16 are unbounded with the WRIMS objective function. WRIMS/CBC misreports unbounded LPs as ``infeasible'' (Status:-1).
+
+The LP analysis gives the following evidence:
+
+\begin{itemize}
+\item
+  LP file: 3,500 columns, 3,419 rows, 4 binary variables
+\item
+  280 variables have negative costs (rewards) and infinite upper bounds in the exported LP
+\item
+  One variable drives the unboundedness: \texttt{d\_sjr205\_sjr201} (cost = -500,000)
+\item
+  Bounding \texttt{d\_sjr205\_sjr201} alone (at any finite value) makes the LP optimal
+\item
+  Constraints on \texttt{d\_sjr205\_sjr201}: \texttt{continuitysjr205}, \texttt{continuitysjr201}, \texttt{meetsjrr}, \texttt{set\_srrp\_lmt1}, recapture limits, \texttt{sjrr\_passthru}; none provide an effective upper bound because free seepage variables at SJR205 absorb excess flow
+\end{itemize}
+
+A HiGHS simulation of Fix 5 (adding penalty 9999999 to the over-delivery side) verifies it: both LP and MIP solve optimally, with D\_SJR205\_SJR201 = 0, C\_MLRTN = 215, S\_MLRTN = 135 (physically reasonable).
+
+\section{Initial-timestep failure (n10)}
+
+Chunk n10 fails at October 1921 (the first simulation timestep), reported as \texttt{maxdiversionrate\_total\ in\ svar\ definition:\ Initial\ data\ of\ rnchowr\_rem\_totaldv\ in\ dss\ file\ doesn\textquotesingle{}t\ exist} (\texttt{wr\_ranchomurieta.wresl}, cycle 14 sjrbase). \texttt{rnchowr\_rem\_totaldv} is a decision variable, not an SV, so the SV DSS does not hold it by design; the message is a downstream symptom of the failed first-timestep LP, reported where the Rancho Murieta SVAR reads a prior-cycle DV that the infeasible solve never produced.
+
+The trigger is an extreme stochastic draw on the cold-start month. A diff of the compiled \texttt{ProductB\_SV\_n10.dss} against baseline at Oct 1921 confirms that the compile introduces no data defect (all 19,063 paths are present with valid, non-sentinel values), but n10's Oct 1921 draw is extreme for an October. \texttt{I\_CSM035} (Cosumnes River inflow, which drives the Rancho Murieta water-right logic) is 19.5 TAF against the baseline's 0.33 TAF (about 59x); Sacramento-basin unimpaired flows are also 10-17x baseline (\texttt{UNIMP\_OROV} from 81 to 823, \texttt{UNIMP\_YUBA} from 25 to 436) and initial storages are shifted (\texttt{S\_OROVLLEVEL5} from 3057 to 2731). October is the cold-start timestep, so no prior month of dynamics absorbs the shock. The exact binding LP constraint is not isolated (that would require an LP export as in the n09 analysis), but the Cosumnes inflow matches the variable named in the error.
+
+n10 is therefore the only chunk that needs a data fix in place of a WRESL fix: each chunk draws a different October 1921, and n10 is the only one whose extreme draw lands on the cold-start month (the others fail mid-run, where a valid prior state exists). The fix replaces all SV values at October 1921 with baseline historical values from \texttt{\_\_calsim\_sv\_default\_\_.dss} and leaves the remaining period (November 1921 - September 2021) unchanged. The fix script (\texttt{infeasibilities/n10.py}) copies the existing \texttt{ProductB\_SV\_n10.dss} to \texttt{ProductB\_SV\_n10\_fixed.dss} and overwrites the 1920-decade DSS blocks through October 1921 with baseline values.
+
+This fix is a manual post-step and is not part of \texttt{product\_b\_compilation.py}. Recompiling n10 regenerates \texttt{ProductB\_SV\_n10.dss} and deletes the stale \texttt{ProductB\_SV\_n10\_fixed.dss}; \texttt{n10.py} must be re-run after every recompile, and the n10 CalSim study must point at \texttt{ProductB\_SV\_n10\_fixed.dss}.
+
+\section{Proposed fixes}
+
+Ten targeted WRESL edits, Fixes 1 to 10, address code that assumes historical-range inputs.
+
+Fix 1 is the Mokelumne allocation floor (\texttt{Mok\_WS.wresl}, about line 228). It floors the dry-year July adjustment at zero. The \texttt{max(0,\ ...)} prevents negative delivery bounds; under normal operations the floor is never reached.
+
+\begin{footnotesize}\begin{verbatim}
+    case July{
+         condition month == JUL .AND. AnnAlloc60n_NA5 <= 17
+         value max(0., (16.1-20.6*Cumdist_60N_NA5dv(-1)-20.6*dist_60N_NA5_OctFebdv(-1))
+                       /(1-Cumdist_60N_NA5dv(-1)-dist_60N_NA5_OctFebdv(-1)))}
+\end{verbatim}\end{footnotesize}
+
+Fix 2 is the Bear/Deadman Creek delivery guard (\texttt{Merced\_Ops.wresl}, about line 611). When both inflows are zero, it caps delivery at zero without referencing lagged seepage terms. Under normal conditions the constraint is unchanged.
+
+\begin{footnotesize}\begin{verbatim}
+goal setD_BCK006_ESC004_WR_2 {
+    lhs D_BCK006_ESC004_WR
+    case noInflow {
+        condition I_BCK040 < 0.001 .AND. I_BUR005 < 0.001
+        rhs 0.
+    }
+    case normalOps {
+        condition always
+        rhs I_BUR005 + I_BCK040 + SG105_BCK040_15 + SG106_BCK035_15
+            + SG107_BCK031_15 + SG108_BCK024_15 + SG109_BCK017_15
+            + SG110_BCK010_15 + SG111_BCK006_15
+        lhs<rhs penalty 0
+    }
+}
+\end{verbatim}\end{footnotesize}
+
+Fix 3 is the Mendota Pool bookkeeping cap (\texttt{SJR\_Cycle\_Defs\_Local.wresl}, about line 147). It increases \texttt{mdota\_max} from 10,000 to 50,000 cfs. Physical routing is unaffected since downstream arcs are already unbounded. As a precaution, it also increases \texttt{Sack\_max} from 1,500 to 5,000.
+
+\begin{footnotesize}\begin{verbatim}
+define mdota_max {value 50000.0}
+\end{verbatim}\end{footnotesize}
+
+Fix 4 is the SJR restoration bypass guard (\texttt{SJR\_Rest\_Req\_Cycle1.wresl}, line 50). When previous-month Millerton storage is below 130 TAF (min operational pool), it relaxes the hard restoration bypass equality to a penalized soft constraint. The solver can then reduce bypass flow to match available supply and need not drain the reservoir. The minimum-release inequality (\texttt{setMLRTN\_rel}, line 10) remains hard; once the bypass equality is relaxed, the solver can satisfy the release inequality by routing less water overall. Under normal operations (storage \textgreater= 130 TAF), \texttt{meetSJRR} remains a hard equality, identical to the original WRESL.
+
+Fix 5 is the over-delivery penalty on the relaxed meetSJRR (\texttt{SJR\_Rest\_Req\_Cycle1.wresl}, line 50, same goal as Fix 4). Fix 4 alone sets \texttt{lhs\textgreater{}rhs\ penalty\ 0} on the over-delivery side of the lowStorage case. That leaves the LP unbounded, because D\_SJR205\_SJR201 has a solver reward of -500,000 in SJRBASE and no effective upper bound in cycle 14: the optimizer drives it to infinity at zero cost. Setting \texttt{lhs\textgreater{}rhs\ penalty\ 9999999} makes the net cost of over-delivery +9,499,999 per CFS (penalty 9,999,999 minus reward 500,000), which prevents the unboundedness and keeps the relaxation. Combined with Fix 4:
+
+\begin{footnotesize}\begin{verbatim}
+! line 10 -- unchanged
+goal setMLRTN_rel {C_MLRTN > MLRTN_rel}
+
+! line 50 -- modified (Fix 4 + Fix 5)
+goal meetSJRR {
+    lhs D_SJR205_SJR201
+    case lowStorage {
+        condition S_MLRTN(-1) < 130.
+        rhs REST_RCH_NP
+        lhs>rhs penalty 9999999
+        lhs<rhs penalty 9999999
+    }
+    case normalOps {
+        condition always
+        rhs REST_RCH_NP
+    }
+}
+\end{verbatim}\end{footnotesize}
+
+Fix 6 is the Cycle 2 restoration guard (\texttt{SJR\_Rest\_Req\_Cycle2.wresl}, about lines 109-110, cycle 19 sjr\_wq1). With Fixes 4+5, n09 passes cycle 14 and fails at April 1962 in cycle 19. \texttt{SJR\_Rest\_Req\_Cycle2.wresl} (included in sjr\_wq1) contains two independent hard equalities that impose the same restoration flow requirement:
+
+\begin{itemize}
+\item
+  \texttt{meetSJRR}: \texttt{D\_SJR205\_SJR201\ =\ REST\_RCH\_NP} (2122 CFS = 126 TAF)
+\item
+  \texttt{boundC\_MLRTNmain}: \texttt{C\_MLRTNM\ =\ SJRR\_rel\_new} (2068 CFS = 123 TAF)
+\end{itemize}
+
+With S\_MLRTN(-1) = 85 TAF and near-zero Millerton inflow at April 1962, the available water cannot satisfy either constraint. HiGHS confirms infeasibility (the LP relaxation with zero objective is infeasible), distinct from the unboundedness in Fix 5. The fix applies the same \texttt{lowStorage} guard (S\_MLRTN(-1) \textless{} 130) to both goals in Cycle 2, with penalty 9999999 on both sides. With it HiGHS solves the LP and the MIP to optimality (kOptimal): D\_SJR205\_SJR201 = 1482 CFS (640 CFS deficit vs 2122 target), C\_MLRTN = C\_MLRTNM = 1428 CFS (all available water released).
+
+\begin{footnotesize}\begin{verbatim}
+! lines ~109-110 -- modified (Fix 6)
+goal boundC_MLRTNmain {
+    lhs C_MLRTNM
+    case lowStorage {
+        condition S_MLRTN(-1) < 130.
+        rhs SJRR_rel_new
+        lhs>rhs penalty 9999999
+        lhs<rhs penalty 9999999
+    }
+    case normalOps {
+        condition always
+        rhs SJRR_rel_new
+    }
+}
+
+goal meetSJRR {
+    lhs D_SJR205_SJR201
+    case lowStorage {
+        condition S_MLRTN(-1) < 130.
+        rhs REST_RCH_NP
+        lhs>rhs penalty 9999999
+        lhs<rhs penalty 9999999
+    }
+    case normalOps {
+        condition always
+        rhs REST_RCH_NP
+    }
+}
+\end{verbatim}\end{footnotesize}
+
+Fix 7 is the full-system restoration guard (\texttt{SJR\_Rest\_Full.wresl}, about line 133, cycle 24 gw\_initial). With Fix 6, n09 passes cycle 19 and fails at April 1962 in cycle 24. \texttt{SJR\_Rest\_Full.wresl} (included in gw\_initial) has a standalone \texttt{boundC\_MLRTNmain} equality with no accompanying \texttt{meetSJRR}. \texttt{setSJRRflow} is an upper-bound inequality (\texttt{D\_SJR205\_SJR201\ \textless{}=\ Rest\_Rch\_Target}) that is already safe. With S\_MLRTN(-1) = 85 TAF, \texttt{fix\_c\_mlrtnf\ =\ 0} (locked from SJR\_PULSE cycle), and near-zero Millerton inflow, C\_MLRTNM cannot reach the required 1698 CFS (about 101 TAF). HiGHS confirms infeasibility (the zero-objective LP is infeasible, distinct from the Fix 5 unboundedness). The fix applies the same \texttt{lowStorage} guard to \texttt{boundC\_MLRTNmain} alone. With it HiGHS solves the LP and the MIP to optimality (kOptimal): C\_MLRTN = C\_MLRTNM = 1428 CFS, a deficit of 270 CFS against the 1698 CFS target.
+
+\begin{footnotesize}\begin{verbatim}
+! line ~133 -- modified (Fix 7)
+goal boundC_MLRTNmain {
+    lhs C_MLRTNM
+    case lowStorage {
+        condition S_MLRTN(-1) < 130.
+        rhs SJRR_rel_new
+        lhs>rhs penalty 9999999
+        lhs<rhs penalty 9999999
+    }
+    case normalOps {
+        condition always
+        rhs SJRR_rel_new
+    }
+}
+\end{verbatim}\end{footnotesize}
+
+Fix 8 is the zero-area evaporation guard (\texttt{friant\_wsf.wresl} line 41, \texttt{friant\_rain\_fld\_est.wresl} line 15, all cycles). With Fixes 4-7, n09 passes the LP infeasibilities and fails at May 1962 cycle 13 with two divide-by-zero errors. Both \texttt{TREvap\_sep} and \texttt{TF\_est\_evap} compute evaporation via \texttt{A17last\ *\ evap\ /\ A\_MLRTNlast}, which divides by Millerton surface area from the previous timestep. Fixes 4-7 allow Millerton to drain to about 0 TAF in April 1962, so \texttt{A\_MLRTNlast\ =\ 0} for May. Both files are globally included (all cycles). The fix adds a \texttt{zeroArea} case that returns 0.0 when \texttt{A\_MLRTNlast\ \textless{}\ 0.01}: zero reservoir area means zero evaporation scaling.
+
+\begin{footnotesize}\begin{verbatim}
+! friant_wsf.wresl line 41 -- modified (Fix 8a)
+define TREvap_sep {
+    case zeroArea {
+        condition A_MLRTNlast < 0.01
+        value 0.0
+    }
+    case normalOps {
+        condition always
+        value A17last*FREvap_sep/A_MLRTNlast
+    }
+}
+
+! friant_rain_fld_est.wresl line 15 -- modified (Fix 8b)
+define TF_est_evap {
+    case zeroArea {
+        condition A_MLRTNlast < 0.01
+        value 0.0
+    }
+    case normalOps {
+        condition always
+        value A17last*Friant_est_evap/A_MLRTNlast
+    }
+}
+\end{verbatim}\end{footnotesize}
+
+Fix 9 is the Cycle 3 restoration guard, a proactive fix (\texttt{SJR\_Rest\_Req\_Cycle3.wresl}, about line 50, SJR\_PULSE). \texttt{meetSJRR} is a hard equality with April/May case structure (\texttt{REST\_RCH\_P} vs \texttt{REST\_RCH\_NP}). It has the low-storage failure pattern of Cycles 1 and 2. The fix inserts \texttt{lowStorage} as the first case (highest priority), so it fires before the month-specific cases. Under normal storage the original April/May behavior holds.
+
+\begin{footnotesize}\begin{verbatim}
+! line ~50 -- modified (Fix 9)
+goal meetSJRR {
+    lhs D_SJR205_SJR201
+    case lowStorage {
+        condition S_MLRTN(-1) < 130.
+        rhs REST_RCH_NP
+        lhs>rhs penalty 9999999
+        lhs<rhs penalty 9999999
+    }
+    case April {
+        condition month==APR
+        rhs REST_RCH_P
+    }
+    case MayOtherwise {
+        condition always
+        rhs REST_RCH_NP
+    }
+}
+\end{verbatim}\end{footnotesize}
+
+Fix 10 is the Cycle 4 restoration guard, a proactive fix (\texttt{SJR\_Rest\_Req\_Cycle4.wresl}, about lines 202 and 205, SJR\_WQ2). As in Cycle 2 (Fix 6), both \texttt{boundC\_MLRTNmain} and \texttt{meetSJRR} are hard equalities. The fix applies the \texttt{lowStorage} guard to both goals, and \texttt{meetSJRR}'s lowStorage case takes priority over the April/May split.
+
+\begin{footnotesize}\begin{verbatim}
+! line ~202 -- modified (Fix 10)
+goal boundC_MLRTNmain {
+    lhs C_MLRTNM
+    case lowStorage {
+        condition S_MLRTN(-1) < 130.
+        rhs SJRR_rel_new
+        lhs>rhs penalty 9999999
+        lhs<rhs penalty 9999999
+    }
+    case normalOps {
+        condition always
+        rhs SJRR_rel_new
+    }
+}
+
+! line ~205 -- modified (Fix 10)
+goal meetSJRR {
+    lhs D_SJR205_SJR201
+    case lowStorage {
+        condition S_MLRTN(-1) < 130.
+        rhs REST_RCH_NP
+        lhs>rhs penalty 9999999
+        lhs<rhs penalty 9999999
+    }
+    case April {
+        condition month==APR
+        rhs REST_RCH_P
+    }
+    case MayOtherwise {
+        condition always
+        rhs REST_RCH_NP
+    }
+}
+\end{verbatim}\end{footnotesize}
+
+\section{v1.1 runs}
+
+The v1.1 study carries Fixes 1 and 2 and Fix 11, and all ten chunks run to September 2021;
+n10 starts from \texttt{ProductB\_SV\_n10\_fixed.dss}, as in v1.0. Fixes 3 to 10 are not in the v1.1 study.
+Millerton inflow peaks at 1,191 TAF in a month (n01, June 1980), short of the 2,054 TAF that
+overflowed the Mendota Pool balance in v1.0. Millerton storage falls below 130 TAF in six chunks,
+lowest 73.5 TAF (n07, April 2001), and the restoration equalities that Fixes 4 to 10 relax stay
+feasible in those months.
+
+Fix 1 holds the adjusted Mokelumne allocation at zero for three months in each of n03 and n07. The
+no-inflow case of Fix 2 applies in no month of any chunk: \texttt{I\_BCK040} and \texttt{I\_BUR005} are never both
+below 0.001 cfs.
+
+\subsection{Lyons water available (n10, June 2006)}
+
+Without Fix 11, chunk n10 stops in June 2006 in the Lyons Reservoir rules of
+\texttt{Run/SanJoaquin/UpperStanislaus/Phoenix/UpperStanislaus\_res\_ops.wresl}. In January to April and in
+June, the Lyons level 3 target is a lookup on the water available above Lyons:
+
+\begin{footnotesize}\begin{verbatim}
+define watavb_lyons {value S_PCRST(-1) + S_LYONS(-1)
+    + (I_PCRST + I_SFS033 + I_SFS030 + I_LYONS - D_LYONS_TCN000_DEM)*cfs_taf}
+
+select       S_LYONS_level3
+from         Stanislaus_lyons_reslevel
+given        WaterAvb = watavb_lyons
+use          linear
+where        Mon = month
+\end{verbatim}\end{footnotesize}
+
+Each month of \texttt{Stanislaus\_lyons\_reslevel} starts at WaterAvb = 0. In June 2006 the TUD diversion
+demand (\texttt{D\_LYONS\_TCN000\_DEM}, 2.06 TAF) exceeds the 1.95 TAF above Lyons (0.38 TAF in Pinecrest,
+1.21 TAF in Lyons and 0.36 TAF of inflow), so \texttt{watavb\_lyons} is -0.11 TAF, below the table. From
+October 2005 the inflow above Lyons is 0.36 to 1.21 TAF a month against a demand of 1.15 to
+2.06 TAF, and the water available falls from 15.6 TAF to the June value. These values come from the
+v1.1 run, which matches the failed run through May 2006: no earlier month of n10 has a negative
+\texttt{watavb\_lyons}. Of the lookup months in the 1,000 years, June 2006 of n10 is the only one where it
+is negative.
+
+Fix 11 is the Lyons water-available floor (\texttt{UpperStanislaus\_res\_ops.wresl}, lines 46 and 59). It floors
+the lookup argument at zero, so a shortage reads the first row of the table (in June, a level 3 of
+0 TAF). \texttt{Spring-Gap/UpperStanislaus\_PowerOps.wresl} floors the same sum (\texttt{water\_avb}) at zero.
+
+\begin{footnotesize}\begin{verbatim}
+given        WaterAvb = max(0., watavb_lyons)
+\end{verbatim}\end{footnotesize}

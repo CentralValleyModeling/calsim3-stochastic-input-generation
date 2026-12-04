@@ -9,8 +9,6 @@
 > WY 1950-2018 (`utils/qmap_fit.py`). One continuous monthly time series per study
 > variable (SV).
 >
-> **Standalone document** at the repo root. Not part of the Sphinx build.
->
 > **Paths are logical.** Resolve them through `utils/paths.py`
 > (`get_base_dir()` = `<data_dir>/BASE`, `get_module_generated_dir(...)` =
 > `<data_dir>/GENERATED/<module>`). Data lives outside the repo and is
@@ -31,7 +29,7 @@
 > `python utils/check_outputs.py` checks their names, spans and duplicates, and that
 > the two sets match file for file, before a compile.
 >
-> **Tier structure mirrors `docs/source/input-generation/overview.md`:**
+> **Tier structure mirrors the input generation section of the report's Methods chapter (`report/02-methods.tex`):**
 > Tier 1 Forcing -> Tier 2 Core Hydrology -> Tier 3 Water Year Types ->
 > Tier 4 Dependent Modules -> Tier 5 Final Compilation. Each external-run
 > model is presented as a contiguous block:

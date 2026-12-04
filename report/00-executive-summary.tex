@@ -1,0 +1,164 @@
+\executivesummary
+
+CalSim 3 runs on one observed hydrologic record of about 100 years, too short to sample the
+droughts and wet periods the system may face. This project generates the CalSim 3 hydroclimate
+inputs from the climate of a stochastic weather generator (WGEN), so that CalSim 3 can run on
+1,000 years of synthetic climate. Version 1.1 covers 1,733 input variables (SVs): 1,376 are
+generated, and the others are constant, repeating or unused in the CalSim 3 baseline (DCR 2023).
+
+The inputs come in three sets, one for each WGEN climate set:
+
+\begin{itemize}
+\item
+  Historical\_Unsplit (WY1922-2018) follows the historical climate record without the temperature
+  detrending. Its climate is the historical record, like the baseline's, so we validate on it.
+\item
+  Product A (WY1922-2018) follows the same record with its temperature detrended. Its difference
+  from Historical\_Unsplit isolates the response to the detrending.
+\item
+  Product B is 1,000 years of stochastic climate in ten chunks of 100 water years, for stochastic
+  planning runs. It is the project's primary deliverable.
+\end{itemize}
+
+\section*{Generation and checks}
+
+The climate of each set drives six process models. SAC-SMA simulates the rim inflows, which carry
+no bias correction. CalSimHydro, CalSimHydroEE, Small Watersheds and Delta Channel Depletion
+produce the valley floor and Delta inputs, and Hargreaves-Samani gives the reservoir evaporation.
+Together the six produce about 90\% of the generated variables. Statistical methods, such as
+quantile mapping from a rim inflow and monthly averages by water year type, reconstruct the other
+10\%, which have no process model. A compiler writes the SVs of each set to one DSS file, and
+Product B to one per chunk (Chapter~\ref{ch:methods}).
+
+We check the inputs on Historical\_Unsplit in two steps. We score each generated SV against its
+baseline record by monthly R2, NSE and percent bias, then run CalSim 3 on the complete inputs and
+compare the run with the baseline run over WY1972-2018, the primary comparison, and over
+WY1922-1971 (Chapter~\ref{ch:results-historical}). Four swap runs, each setting one group of inputs
+back to the baseline, trace the run differences to their inputs (Chapter~\ref{ch:diagnosis}). We
+compare Product A with Historical\_Unsplit, because against the baseline its detrended temperature
+mixes the warming response with reconstruction error (Chapter~\ref{ch:product-a}). The Product B
+chunks follow no historical chronology, so we compare their distributions with the baseline's over
+WY1922-2021 and over WY1949-2018, the complete water years of the 1948-2018 climate that WGEN
+resamples (Chapter~\ref{ch:results-product-b}). \hyperref[ch:changelog]{The Changelog} after the Contents lists what changed
+since v1.0.
+
+\section*{Key results}
+
+Table~\ref{tab:es-1} gives the headline differences of the CalSim 3 runs from their references.
+
+{\renewcommand\thetable{ES-\arabic{table}}
+\begin{table}[htbp]
+\caption{Headline differences of the CalSim 3 runs, mean water-year values}\label{tab:es-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{96pt}>{\raggedleft\arraybackslash}p{85pt}>{\raggedleft\arraybackslash}p{85pt}>{\raggedleft\arraybackslash}p{85pt}>{\raggedleft\arraybackslash}p{85pt}@{}}
+\toprule
+\thead{Metric} & \thead{Historical\_Unsplit minus baseline, WY1972-2018} & \thead{Historical\_Unsplit minus baseline, WY1922-1971} & \thead{Product A minus Historical\_Unsplit, WY1922-1971} & \thead{Product B mean of the chunk means against the baseline's WY1949-2018} \\
+\midrule
+Delta inflow & -1.9\% & -7.2\% & +3.2\% & +1.3\% \\
+Delta outflow (NDOI) & -2.3\% & -9.1\% & +4.7\% & +1.6\% \\
+San Joaquin River at Vernalis & -15.1\% & -1.5\% & +5.4\% & -7.3\% \\
+Banks exports & -4.8\% & -5.7\% & +0.4\% & -1.7\% \\
+SWP deliveries & -4.9\% & -6.0\% & +0.1\% & -1.6\% \\
+CVP deliveries & +0.6\% & -4.0\% & -0.8\% & +0.6\% \\
+Shasta storage & -4.5\% & -9.9\% & -2.1\% & -3.8\% \\
+San Luis CVP storage & -35.5\% & -15.4\% & -4.1\% & -38.9\% \\
+\bottomrule
+\end{tabular}
+\dwrnote{Storage at the end of September. Tables~\ref{tab:05-6}, \ref{tab:05-10} and~\ref{tab:07-3} give all 16 metrics.}
+\end{table}
+}
+
+\subsection*{Historical\_Unsplit}
+
+\begin{itemize}
+\item
+  The 1,240 time-varying generated SVs reach a median monthly R2 of 0.966 against the baseline
+  over WY1922-2018, and 85\% of them reach 0.8.
+\item
+  Over WY1972-2018 six of the eight metrics of Table~\ref{tab:es-1} come within 5\% of the
+  baseline; Vernalis flow and San Luis CVP storage differ most.
+\item
+  Over WY1922-1971 all eight metrics fall below the baseline.
+\end{itemize}
+
+\subsection*{Product A}
+
+\begin{itemize}
+\item
+  The temperature SVs run 1.61 F warmer than Historical\_Unsplit's over WY1922-1971 and 0.48 F
+  warmer over WY1972-2018.
+\item
+  The detrending raises the rim inflow anchors by up to 2.6\% over WY1922-1971; after 1971 the rim
+  inflows stay within 1\% of Historical\_Unsplit's.
+\item
+  Against the Historical\_Unsplit run, exports and deliveries change by less than 2\% in every
+  period.
+\end{itemize}
+
+\subsection*{Product B}
+
+\begin{itemize}
+\item
+  Averaged over the ten chunks, the rim inflows run 5.9\% above the baseline over WY1922-2021.
+\item
+  Against the baseline's WY1922-2021 mean, the mean of the chunk means of Delta inflow is 8.6\%
+  higher.
+\item
+  Against the baseline's WY1949-2018 mean, every chunk holds San Luis CVP storage 32-46\% lower.
+\item
+  The driest chunk year falls below the baseline's driest year in every delivery and export
+  metric: SWP deliveries reach 205 TAF against 419 TAF.
+\item
+  With Fixes 1, 2 and 11 in the CalSim 3 study, all ten chunks run to September 2021
+  (Appendix~\ref{app:sjr-infeasibility}); chunk n10 takes its first month of SVs from the baseline.
+\end{itemize}
+
+\section*{Key findings}
+
+\begin{itemize}
+\item
+  The swap runs place most of the pre-1972 Delta inflow loss with the inputs other than
+  CalSimHydro, led by the rim inflows. The Bend Bridge anchor is 14.7\% below the baseline over
+  WY1922-1971 and 1.6\% below over WY1972-2018.
+\item
+  CalSimHydro applied water runs about 5\% above the baseline in every period and deep percolation
+  12-13\% above. Over WY1922-2018, reruns with CalSim 3's \texttt{CS3\_ET.dss} bring both within
+  3\%.
+\item
+  In the CVP south-of-Delta ag and exchange contractor units, applied-water demand moves from
+  spring to summer. That shift accounts for 65 TAF of the 81 TAF drop in San Luis CVP storage over
+  WY1972-2018.
+\item
+  WGEN resamples only the climate of calendar years 1948-2018, and the baseline's mean Delta
+  inflow over WY1949-2018 is 7.3\% above its WY1922-2021 mean.
+\item
+  The baseline's Trinity precipitation SV is about 40\% below PRISM (issue \#78), and
+  Historical\_Unsplit's Trinity unimpaired flow runs 40.6\% above the baseline over WY1922-1971.
+\end{itemize}
+
+\section*{Open items and recommendations}
+
+Chapter~\ref{ch:findings} gives each item in full.
+
+\begin{itemize}
+\item
+  SAC-SMA's response in the Oroville and San Joaquin basins over WY1950-1985, behind the pre-1972
+  Delta inflow loss.
+\item
+  The year-type method of I\_JBP006; swapped together with the Millerton inflow, it accounts for
+  the Mendota Pool surplus and James Bypass drops over WY1972-2018.
+\item
+  The tenfold precipitation values of the historical non-detrended climate (WGEN
+  Historical\_Unsplit) outside SAC-SMA's cells.
+\item
+  The Goose Lake basin inside the climate average of SH\_UHH.
+\item
+  ALDER evaporation computed at the coordinates of Caples Lake.
+\item
+  PGE\_WY\_ALLOCATION\_SV thresholds fitted on UNIMP\_FOLS but applied to FOLSM\_INFLOW.
+\item
+  The choice between the CUP+ ET of v1.1 and CalSim 3's \texttt{CS3\_ET.dss}.
+\item
+  No climate before 1948 in the WGEN pool, so Product B lacks the droughts of the 1920s and 1930s.
+\item
+  Matching the modules that run external models to the DCR 2027 baseline.
+\end{itemize}

@@ -6,8 +6,6 @@
 > Oct 1921 -- Sep 2021 per chunk; the first 9 months of each chunk are
 > skipped so each chunk starts in October / water-year aligned).
 >
-> **Standalone document** at the repo root. Not part of the Sphinx build.
->
 > **Paths are logical.** Resolve them through `utils/paths.py`
 > (`get_base_dir()` = `<data_dir>/BASE`, `get_module_generated_dir(...)` =
 > `<data_dir>/GENERATED/<module>`). Data lives outside the repo and is
@@ -24,7 +22,7 @@
 > `--calibrate` or `--diagnostics` mode for non-product artifacts.
 > Historical_Unsplit and Product A follow `Product_A_Validation_Manifest.md`.
 >
-> **Tier structure mirrors `docs/source/input-generation/overview.md`:**
+> **Tier structure mirrors the input generation section of the report's Methods chapter (`report/02-methods.tex`):**
 > Tier 1 Forcing -> Tier 2 Core Hydrology -> Tier 3 Water Year Types ->
 > Tier 4 Dependent Modules -> Tier 5 Final Compilation. Each external-run
 > model is presented as a contiguous block:

@@ -2,9 +2,9 @@
 Chunks n01, n04, n05, n06 High-Flow Infeasibility Diagnostics
 =============================================================
 Prints the SJR rim inflows and SVs of v1.0 Product B chunks n01, n04, n05 and n06
-around their WRIMS failures, against every chunk and the CalSim 3 historical SVs, and a
-markdown table for docs/source/calsim-run/sjr_infeasibility_report.md. Diagnostic;
-not part of the pipeline.
+around their WRIMS failures, against every chunk and the CalSim 3 historical SVs, and the
+rows of the high-flow table in Appendix E of the report (report/E-sjr-infeasibility.tex).
+Diagnostic; not part of the pipeline.
 
 Each chunk fails in June, cycle 14 (sjrbase, "Linear relaxation not feasible"): n01
 1980, n04 2006, n05 1968, n06 1944. Extreme Millerton inflow overflows the Mendota
@@ -379,10 +379,10 @@ for var in ['I_MLRTN', 'I_MCLRE']:
 
 
 # ============================================================================
-# %% Section 8: Markdown report table (for sjr_infeasibility_report.md)
+# %% Section 8: Report table (LaTeX rows for report/E-sjr-infeasibility.tex)
 # ============================================================================
 print("\n" + "=" * 80)
-print("SECTION 8: REPORT TABLE -- paste into sjr_infeasibility_report.md")
+print("SECTION 8: REPORT TABLE -- LaTeX rows for report/E-sjr-infeasibility.tex")
 print("=" * 80)
 
 # Variable name labels for the report
@@ -429,39 +429,39 @@ for var in REPORT_VARS:
     h_max_mo = hist.loc[h_max_idx, 'Month']
     hist_max_info[var] = (h_max, MO_NAMES[int(h_max_mo) - 1], int(h_max_yr))
 
-# Build markdown table
+# Build the table rows: cells joined by " & ", each row ending in " \\"
 chunk_cols = [f"n{c:02d} {MO_NAMES[m-1]} {y}" for c, y, m in FAILURES]
-md_header = "| Variable | " + " | ".join(chunk_cols) + " | Hist. Max (all time) | Stochastic Pctile |"
-md_sep = "|----------" + "|".join(["-------------|"] * len(FAILURES)) + "|--------------------|-------------------|"
-
-md_lines = [md_header, md_sep]
+tex_lines = [" & ".join(["Variable"] + chunk_cols + ["Hist. Max (all time)", "Stochastic Pctile"]) + " \\\\"]
 for var in ['I_MLRTN', 'I_MCLRE', 'I_PEDRO']:
-    label = VAR_LABELS.get(var, var)
-    row = f"| {label} |"
+    cells = [VAR_LABELS.get(var, var).replace("_", "\\_")]
     pctiles = []
     for chunk_id, fail_year, fail_month in FAILURES:
         v = fail_vals.get((chunk_id, var), np.nan)
-        row += f" {v:.1f} |" if not np.isnan(v) else " N/A |"
+        cells.append(f"{v:.1f}" if not np.isnan(v) else "N/A")
         if not np.isnan(v) and var in june_dist and len(june_dist[var]) > 0:
             pct = (june_dist[var] < v).sum() / len(june_dist[var]) * 100
-            pctiles.append(f"{pct:.1f}%")
+            pctiles.append(f"{pct:.1f}\\%")
         else:
             pctiles.append("N/A")
     h_max, h_mo, h_yr = hist_max_info.get(var, (np.nan, "?", 0))
-    row += f" {h_max:.1f} ({h_mo} {h_yr}) |"
+    cells.append(f"{h_max:.1f} ({h_mo} {h_yr})")
     # Collapse identical percentiles
-    if len(set(pctiles)) == 1:
-        row += f" {pctiles[0]} |"
-    else:
-        row += f" {' / '.join(pctiles)} |"
-    md_lines.append(row)
+    cells.append(pctiles[0] if len(set(pctiles)) == 1 else " / ".join(pctiles))
+    tex_lines.append(" & ".join(cells) + " \\\\")
 
 print()
-for line in md_lines:
+for line in tex_lines:
     print(line)
 
 # Also note QM ceiling observations
 print()
+print("I_MLRTN and I_MCLRE are identical across all four chunks -- all hit the QM")
+print("ceiling. I_PEDRO differs slightly, confirming these are distinct realizations")
+print("that independently saturate the same bound.")
+
+print("\nAll flow values in TAF. Stochastic Pctile: rank within the all-chunk "
+      "June distribution (10 chunks x 100 Junes).")
+
 # ============================================================================
 # %% Section 9: Figure of the n06 Millerton inflow, WY1944-1945
 # ============================================================================
@@ -511,13 +511,6 @@ fig_path = OUT_DIR / 'fig2_mlrtn_traces_wy1944.png'
 fig.savefig(fig_path, dpi=300, bbox_inches='tight')
 print(f"Saved {fig_path}")
 plt.close()
-
-print("I_MLRTN and I_MCLRE are identical across all four chunks -- all hit the QM")
-print("ceiling. I_PEDRO differs slightly, confirming these are distinct realizations")
-print("that independently saturate the same bound.")
-
-print("\nAll flow values in TAF. Stochastic Pctile: rank within the all-chunk "
-      "June distribution (10 chunks x 100 Junes).")
 
 print("\nDone.")
 

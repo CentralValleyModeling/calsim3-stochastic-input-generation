@@ -51,7 +51,8 @@ root/
 |
 |-- utils/                    Shared utilities (paths, WGEN reader and calendar, DSS I/O, quantile mapping, WYT framework)
 |-- inventory/                Master CalSim SV inventory spreadsheet
-|-- docs/                     Sphinx documentation
+|-- report/                   Report: LaTeX source, figures and build script
+|-- CHANGELOG.md              Changes by version (also printed in the report)
 |-- config_default.json       Default config (data_dir = ./data)
 `-- environment.yml           Conda environment spec
 ```
@@ -118,37 +119,10 @@ Follow the relevant manifest start to finish; it points at each module in depend
 
 ### 5. Documentation
 
-Published documentation: **https://centralvalleymodeling.github.io/calsim3-stochastic-input-generation/**
-(deployed by `.github/workflows/deploy-docs.yml` on every push to `main` and every `v*` tag). The site holds the
-docs of every release tag and of `main`, with a version menu, and opens on the newest tag;
-`python docs/build_versions.py --out docs/_build/site` builds the same site locally.
+The report in `report/` documents the methods, each module and the CalSim 3 runs. Each release has
+the report's PDF attached on its GitHub release page. [CHANGELOG.md](CHANGELOG.md) lists what each
+version changes; the report prints it after the contents, and a release's notes are its section.
 
-The docs are a Sphinx site under `docs/`. To work on them locally:
-
-**Install the docs toolchain (once):**
-
-```bash
-pip install -r docs/requirements.txt
-```
-
-**Serve with live reload** (rebuilds and refreshes the browser as you edit; use it while authoring):
-
-```bash
-cd docs
-sphinx-autobuild . _build/html      # then open http://127.0.0.1:8000
-# equivalently, if GNU make is installed:  make livehtml
-```
-
-**Build once (static HTML):**
-
-```bash
-cd docs
-sphinx-build -b html . _build/html  # output in docs/_build/html
-# equivalently, if GNU make is installed:  make html
-```
-
-Open the result at `docs/_build/html/index.html` (on Windows: `start docs/_build/html/index.html`).
-
-> The `make html` / `make livehtml` shortcuts require GNU `make`, which is not installed by
-> default on Windows; use the `sphinx-build` / `sphinx-autobuild` commands above instead.
-> `docs/_build/` is git-ignored.
+`python report/build_report.py` builds `report/build/report.pdf` (git-ignored). It needs LuaLaTeX
+from MiKTeX or TeX Live with a LaTeX kernel of 2026-11-01 or later, pandoc (in the environment), and
+the Verdana Pro, Consolas and Cambria Math fonts.

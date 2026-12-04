@@ -1,0 +1,54 @@
+\section{Closure terms}\label{sec:mod-other-closure-terms}
+
+Closure terms (\texttt{mod\_other/closure\_terms/}) are monthly stream-inflow adjustments derived from historical reach water balances. They reconcile calculated water-balance components with observed flows at control gauges, and CalSim 3 uses them primarily to correct errors in exogenous rim inflows and valley-floor surface runoff (DWR 2023a). They come from historical flow-balance data, with no governing physical model behind them, so this project can only transfer historical associations between synthetic and historical periods.
+
+The DCR 2023-based inventory screened for this project holds 26 closure-term inputs: five are zero throughout the historical period and require no generation, eight San Joaquin Valley terms use repeating monthly patterns, and 13 have nonrepeating historical sequences. \texttt{\_1\_ct\_calculation.py} builds these 13 terms for Product B by the WGEN date-weighted method. No module writes closure terms for Historical\_Unsplit or Product A, so their compiled DSS files keep the CalSim 3 baseline values; the Historical\_Unsplit compile matches the baseline in all 26 closure terms over WY 1922-2018.
+
+\subsection{Methodology}
+
+Month by month, closure terms correlate weakly with their nearest upstream unimpaired flows. Figures~\ref{fig:o-sac-valley-map} and~\ref{fig:o-sj-valley-map} in Appendix~\ref{app:input-figures} map the closure term drainage areas and their control gauges, and Figure~\ref{fig:o-correlation} gives the correlations. The strongest monthly Pearson correlation, at Bend Bridge, is about r=0.50, too weak to support quantile mapping. The annual sums of several terms correlate better with water year type (WYT) indices, but the annual signal is too coarse to use directly, because the terms vary strongly from month to month: January can be highly positive while February may be negative.
+
+\begin{figure}[htbp]
+\caption{Best monthly and annual correlation of each closure term with upstream flow or a WYT index}\label{fig:o-correlation}
+\includegraphics[width=\textwidth,alt={Bar chart of correlation r for 13 closure terms. Each term has a blue bar for monthly correlation with unimpaired flow and an orange bar for annual correlation with a water year type index; stars mark the three San Joaquin terms.}]{figures/input-generation/s3-inputs_closure-terms-correlation-meeting2.png}
+\dwrnote{Blue bars show the best monthly correlation between each closure term and its nearest upstream unimpaired flow (sometimes a combination of two upstream flows). Orange bars show the best annual correlation between the water year sum of the closure term and a water year type (WYT) index. Green stars mark the San Joaquin closure terms (Pedro, Pardee, Melon).}
+\end{figure}
+
+The 13 nonrepeating closure terms are therefore weighted averages based on the WGEN sampling dates. For each synthetic month, the method extracts the WGEN sampled dates, calculates the percentage of days drawn from each historical month and year combination, retrieves the historical closure term values for those contributing periods, and combines them into a weighted average using the sampling percentages as weights.
+
+WGEN builds each synthetic month from sampled historical days and records the sampling dates, so the same temporal mixing can reconstruct the closure terms. For example, synthetic May of simulation year 2036 draws 21 of its 31 days from historical May 1972, 6 days from May 1957, and the remaining 4 days from June 1952. A donor period can differ from the synthetic month in calendar month. Figure~\ref{fig:o-closure-terms} gives the weighted average of the Bend Bridge closure term values for these donor periods. The reconstruction preserves the temporal association between WGEN donor dates and historical closure term values; it does not identify or simulate the physical, operational, or data related causes of the residuals.
+
+\begin{figure}[htbp]
+\caption{Closure term for one synthetic month, a worked example}\label{fig:o-closure-terms}
+\includegraphics[alt={The WGEN days of May in synthetic year 2036 come from May 1972 (68 percent), May 1957 (19 percent) and June 1952 (13 percent). Weighting their closure terms of 5.44, -2.57 and 18.55 TAF gives 5.58 TAF.}]{diagrams/closure-terms.pdf}
+\dwrnote{WGEN date-weighted reconstruction, with an example month from the WGEN output and historical closure term values for Bend Bridge. Each synthetic month's closure term is a weighted average of historical values, with weights set by the fraction of days sampled from each historical period.}
+\end{figure}
+
+Since the previous CalSim 3 documentation, four closure terms have been removed and two combined, following model improvements that reduced the need for these empirical corrections (DWR 2023a, p. 16-37). Further retirements are expected in future CalSim versions.
+
+\subsection{Comparison with the stitched baseline}
+
+Across the 1,000-year simulation, most synthetic WGEN months draw from one dominant historical source (Figures~\ref{fig:o-wgen-sampling} and~\ref{fig:o-wgen-sources} in Appendix~\ref{app:input-figures}):
+
+\begin{itemize}
+\item
+  46.5\% come entirely from one historical month/year.
+\item
+  18.6\% draw 80-99.9\% of their days from the dominant month.
+\item
+  16.6\% draw 60-79.9\%.
+\item
+  12.5\% draw 40-59.9\%.
+\item
+  5.7\% draw less than 40\% and are true blends of several historical periods.
+\end{itemize}
+
+No reference series exists against which to validate the stochastic closure terms, so the comparison measures how well the date-weighted closure terms follow the dominant 4-year historical sequence in the WGEN sampling. WGEN resamples historical weather regimes in 4-year segments to preserve realistic multi-year drought and pluvial persistence (Najibi and Steinschneider 2023). For each 4-year WGEN block, the comparison identifies the dominant historical 4-year window and stitches CalSim 3's closure terms for those years into a continuous sequence. The WGEN sequence does not always come entirely from that 4-year block, but those four years remain the dominant source. Coverage is the percentage of a block's days drawn from its dominant 4-year period; most blocks have coverage between 70\% and 85\% (Figure~\ref{fig:o-coverage} in Appendix~\ref{app:input-figures}), because WGEN largely samples contiguous stretches of the historical record.
+
+The weighted series follows the block-stitched patterns reasonably well: across the full record, the average \(R^2\) of the 13 generated closure terms is 0.80. For individual four-year blocks, the mean \(R^2\) is 0.75 and the median 0.85, with term medians from 0.55 for Pardee to 0.91 for Verona (Figure~\ref{fig:o-r2-boxplots}). The lower medians of Pardee, Pedro, Wheatland, Smartville and Oroville come largely from the small magnitudes of the closure terms at those locations, most of which are zero in the majority of months, so a few nonzero values sway the per-block \(R^2\). The weighted method generally transfers the temporal structure of historical closure terms into the WGEN sequence. The comparison measures consistency between two constructed series, not real-world predictive accuracy.
+
+\begin{figure}[htbp]
+\caption{Per-block \(R^2\) between WGEN-weighted and block-stitched closure terms, all 4-year blocks}\label{fig:o-r2-boxplots}
+\includegraphics[width=\textwidth,alt={Horizontal box plots of per-block R squared, from 0 to 1, for each of the 13 closure terms from Bend Bridge to Melon, with median, mean and outlier markers.}]{figures/input-generation/s3-inputs_closure-terms-correlation-boxplots.png}
+\dwrnote{Medians range from 0.55 (Pardee) to 0.91 (Verona); most terms cluster from 0.85-0.91, while Pardee, Pedro, Wheatland, Smartville, and Oroville show lower medians, with especially wide spread for Pardee and Pedro.}
+\end{figure}
