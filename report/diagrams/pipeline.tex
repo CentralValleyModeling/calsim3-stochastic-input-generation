@@ -1,0 +1,63 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{diagram-style}
+% Module box: name, variable count, inputs.
+\newcommand\modbox[3]{\textbf{#1}\\#2\\[1pt]{\dsmall\color{dwrgray}#3}}
+\begin{document}
+\begin{tikzpicture}[x=1mm, y=1mm,
+    box/.append style={text width=26mm, minimum height=19mm},
+    key/.append style={text width=60mm}]
+  % Column centers (mm): five columns at a 32 mm pitch.
+  \def\ca{0}\def\cb{32}\def\cc{64}\def\cd{96}\def\ce{128}
+  \def\hab{16}\def\hbc{48}\def\hcd{80}\def\hde{112}
+
+  \node[key] (wgen) at (\cc, 0)
+    {\textbf{WGEN synthetic climate}\\daily precipitation, Tmax, Tmin};
+
+  % Tier 1
+  \node[box] (inflows) at (\hbc, -28) {\modbox{Rim-inflow model}{SAC-SMA}{from WGEN}};
+  \node[box] (climate) at (\hcd, -28) {\modbox{Climate}{56 variables}{from WGEN}};
+
+  % Tier 2
+  \node[box] (rim) at (\hab, -62) {\modbox{Rim inflow}{227 variables}{from rim-inflow model}};
+  \node[box] (csh) at (\hbc, -62) {\modbox{CalSimHydro}{655 variables}{from WGEN, reference ET}};
+  \node[box] (ee) at (\hcd, -62) {\modbox{CalSimHydroEE}{17 variables}{from WGEN}};
+  \node[box] (sws) at (\hde, -62) {\modbox{Small watersheds}{210 variables}{from WGEN}};
+
+  % Tier 3
+  \node[box, text width=60mm, minimum height=15mm] (wyt) at (\cc, -93)
+    {\textbf{Water year types}\\Sacramento 40-30-30, San Joaquin 60-20-20\\[1pt]{\dsmall\color{dwrgray}from rim inflow}};
+
+  % Tier 4
+  \node[box] (dcd) at (\ca, -124) {\modbox{Delta channel depletion}{28 variables}{from WGEN, WYT}};
+  \node[box] (tul) at (\cb, -124) {\modbox{Tulare groundwater}{14 variables}{from WYT}};
+  \node[box] (sto) at (\cc, -124) {\modbox{Storage curves}{7 variables}{from WGEN, rim inflow, WYT}};
+  \node[box] (upw) at (\cd, -124) {\modbox{Upper watershed}{13 variables}{from rim inflow, WYT, evaporation}};
+  \node[box] (oth) at (\ce, -124) {\modbox{Other variables}{7 variables}{from WGEN, rim inflow, WYT}};
+  \node[box] (ins) at (\hab, -146) {\modbox{Instream flows}{3 variables}{from rim inflow}};
+  \node[box] (dvf) at (\hbc, -146) {\modbox{Day volume fractions}{31 variables}{from rim inflow}};
+  \node[box] (eva) at (\hcd, -146) {\modbox{Reservoir evaporation}{95 variables}{from WGEN}};
+  \node[box] (clo) at (\hde, -146) {\modbox{Closure terms}{13 variables}{from WGEN dates}};
+
+  % Tier 5
+  \node[key] (compile) at (\cc, -170)
+    {\textbf{Compilation (sv\_compile)}\\one DSS per climate set and Product B chunk};
+
+  % Tier bands with labels above their boxes
+  \begin{scope}[on background layer]
+    \foreach \name/\fitlist/\label in {
+        t1/(inflows)(climate)/{Tier 1. Forcing (mod\_forcing)},
+        t2/(rim)(sws)/{Tier 2. Core hydrology (mod\_hydrology)},
+        t3/(wyt)/{Tier 3. Water year types (mod\_hydrology)},
+        t4/(dcd)(oth)(ins)(clo)/{Tier 4. Dependent modules (mod\_hydrology, mod\_reservoir, mod\_other)}} {
+      \node[band, fit=\fitlist, inner ysep=4mm, yshift=1.6mm, minimum width=163mm] (\name) {};
+      \node[bandlabel, anchor=north west] at (\name.north west) {\label};
+    }
+  \end{scope}
+
+  \draw[flow] (wgen) -- (t1);
+  \draw[flow] (t1) -- (t2);
+  \draw[flow] (t2) -- (t3);
+  \draw[flow] (t3) -- (t4);
+  \draw[flow] (t4) -- (compile);
+\end{tikzpicture}
+\end{document}

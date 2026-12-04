@@ -1,0 +1,130 @@
+\chapter{Product A against Historical\_Unsplit}\label{ch:product-a}
+
+Product A detrends the temperature of the historical non-detrended climate (WGEN
+Historical\_Unsplit) and keeps its precipitation, so its early years are warmer. Its difference
+from Historical\_Unsplit isolates the response to the detrending; its difference from the baseline
+adds that response to the reconstruction error that Chapter~\ref{ch:results-historical} measures.
+After 1971 its rim inflows stay within 1\% of Historical\_Unsplit's.
+
+\section{Inputs}
+
+Tables~\ref{tab:05-8} and~\ref{tab:05-9} give the rows of the Historical\_Unsplit tables
+(Tables~\ref{tab:05-3} to~\ref{tab:05-5}) as Product A minus Historical\_Unsplit.
+
+\begin{table}[htbp]
+\caption{Input terms, Product A minus Historical\_Unsplit, by period}\label{tab:05-8}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{167pt}>{\raggedright\arraybackslash}p{65pt}>{\raggedright\arraybackslash}p{65pt}>{\raggedright\arraybackslash}p{64pt}@{}}
+\toprule
+\thead{SVs} & \thead{WY1922-2018} & \thead{WY1922-1971} & \thead{WY1972-2018} \\
+\midrule
+CalSimHydro applied water & -237 (-1.5\%) & -374 (-2.3\%) & -91 (-0.6\%) \\
+CalSimHydro deep percolation & -41 (-0.9\%) & -64 (-1.5\%) & -17 (-0.3\%) \\
+CalSimHydro surface runoff & -1 (0.0\%) & -2 (-0.1\%) & 0 (0.0\%) \\
+CalSimHydro tailwater & -18 (-0.6\%) & -29 (-0.9\%) & -7 (-0.2\%) \\
+Delta channel depletion & -22 (-0.6\%) & -25 (-0.7\%) & -18 (-0.5\%) \\
+Tulare deep percolation & -20 (-0.4\%) & -24 (-0.4\%) & -15 (-0.3\%) \\
+Tulare pumping & +28 (+0.4\%) & +36 (+0.5\%) & +20 (+0.3\%) \\
+Temperature (10 SVs) & +1.06 F & +1.61 F & +0.48 F \\
+Vapor pressure deficit (10 SVs) & +7.5\% & +11.7\% & +3.2\% \\
+Reservoir evaporation (95 SVs) & -0.9\% & -1.6\% & -0.3\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Rim inflow anchors, Product A minus Historical\_Unsplit, by period}\label{tab:05-9}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{244pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{64pt}@{}}
+\toprule
+\thead{Anchor} & \thead{WY1922-2018} & \thead{WY1922-1971} & \thead{WY1972-2018} \\
+\midrule
+Sacramento River above Bend Bridge (\texttt{UNIMP\_SRBB}) & +0.7\% & +1.2\% & +0.3\% \\
+Shasta (\texttt{UNIMP\_SHAS}) & +0.8\% & +1.3\% & +0.3\% \\
+Trinity (\texttt{UNIMP\_TRIN}) & +0.4\% & +0.8\% & 0.0\% \\
+Whiskeytown (\texttt{UNIMP\_WH}) & +0.3\% & +0.8\% & 0.0\% \\
+Feather River at Oroville (\texttt{UNIMP\_OROV}) & +1.7\% & +2.6\% & +0.9\% \\
+Yuba River (\texttt{UNIMP\_YUBA}) & +0.9\% & +1.4\% & +0.4\% \\
+American River at Folsom (\texttt{UNIMP\_FOLS}) & +1.1\% & +1.7\% & +0.5\% \\
+San Joaquin River at Millerton (\texttt{UNIMP\_SJ}) & -0.1\% & 0.0\% & -0.1\% \\
+Merced River (\texttt{UNIMP\_ME}) & +0.3\% & +0.7\% & -0.2\% \\
+Tuolumne River (\texttt{UNIMP\_TU}) & +0.3\% & +0.6\% & 0.0\% \\
+Stanislaus River (\texttt{UNIMP\_ST}) & +0.6\% & +1.1\% & +0.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Precipitation and the small watershed inflows do not change.
+
+The detrending warms the nights more than the days. Over WY1922-1971 the 41 valley cells' minimum
+temperature rises 1.17 C and their maximum 0.15 C, so the daily range narrows 6.8\%, and the
+Hargreaves-Samani term (Tmean + 17.8) x sqrt(Tmax - Tmin) falls 1.6\% although the mean is 0.66 C
+warmer. With the same precipitation in both sets, reference ET drops 2.26\% over WY1922-1971 (1.43\%
+over WY1922-2018, 0.53\% over WY1972-2018), crop ET 2.39\% and applied water 2.3\%. Reservoir
+evaporation, also computed by Hargreaves-Samani, falls 1.6\% over WY1922-1971, likely by the same
+mechanism.
+
+\section{CalSim 3 run}
+
+Table~\ref{tab:05-10} gives mean water-year values: Product A minus the baseline over
+WY1972-2018, then Product A minus Historical\_Unsplit in TAF by period.
+
+\begin{table}[htbp]
+\caption{Product A CalSim 3 run against the baseline and the Historical\_Unsplit run, by period}\label{tab:05-10}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{72pt}>{\raggedleft\arraybackslash}p{72pt}>{\raggedright\arraybackslash}p{72pt}>{\raggedright\arraybackslash}p{70pt}>{\raggedright\arraybackslash}p{70pt}>{\raggedright\arraybackslash}p{64pt}@{}}
+\toprule
+\thead{Metric} & \thead{Product A minus baseline, WY1972-2018} & \thead{Product A minus Historical\_Unsplit, WY1972-2018} & \thead{WY1922-2018} & \thead{WY1922-1971} & \thead{WY1987-1992} \\
+\midrule
+Delta inflow & -1.0\% & +198 (+0.9\%) & +404 (+2.0\%) & +599 (+3.2\%) & +53 (+0.5\%) \\
+Sacramento River at Freeport & +1.2\% & -19 (-0.1\%) & +78 (+0.5\%) & +170 (+1.2\%) & +33 (+0.3\%) \\
+Cache Slough & +2.1\% & +165 (+5.4\%) & +230 (+10.2\%) & +291 (+19.5\%) & +7 (+3.0\%) \\
+San Joaquin River at Vernalis & -13.7\% & +45 (+1.8\%) & +84 (+3.5\%) & +121 (+5.4\%) & +8 (+0.8\%) \\
+Delta outflow (NDOI) & -1.0\% & +223 (+1.3\%) & +418 (+2.9\%) & +601 (+4.7\%) & +70 (+1.1\%) \\
+Banks exports & -5.3\% & -12 (-0.5\%) & -2 (-0.1\%) & +8 (+0.4\%) & +6 (+0.5\%) \\
+Jones exports & -0.1\% & -15 (-0.6\%) & -12 (-0.5\%) & -9 (-0.4\%) & -23 (-1.3\%) \\
+CVP deliveries & 0.0\% & -28 (-0.6\%) & -31 (-0.7\%) & -34 (-0.8\%) & -36 (-1.0\%) \\
+CVP deliveries north of Delta & +1.4\% & -11 (-0.5\%) & -22 (-1.1\%) & -33 (-1.6\%) & -11 (-0.6\%) \\
+CVP deliveries south of Delta & -1.1\% & -16 (-0.6\%) & -9 (-0.3\%) & -1 (-0.1\%) & -25 (-1.4\%) \\
+SWP deliveries & -5.3\% & -12 (-0.5\%) & -4 (-0.2\%) & +2 (+0.1\%) & -5 (-0.4\%) \\
+Shasta storage & -5.1\% & -18 (-0.6\%) & -37 (-1.4\%) & -55 (-2.1\%) & -24 (-1.1\%) \\
+Oroville storage & -3.8\% & -21 (-1.1\%) & -37 (-2.1\%) & -53 (-3.1\%) & +31 (+2.5\%) \\
+San Luis storage & -18.7\% & -18 (-3.2\%) & -27 (-4.6\%) & -35 (-6.0\%) & +24 (+6.3\%) \\
+San Luis CVP storage & -38.6\% & -7 (-4.8\%) & -7 (-4.4\%) & -7 (-4.1\%) & +1 (+0.4\%) \\
+San Luis SWP storage & -8.5\% & -11 (-2.6\%) & -20 (-4.7\%) & -28 (-6.8\%) & +23 (+9.7\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Over WY1922-1971, where the detrending warms the record most, Product A's run carries 599 TAF/yr
+more Delta inflow and 601 TAF/yr more Delta outflow than the Historical\_Unsplit run, and ends
+September with 55 TAF less in Shasta and 53 TAF less in Oroville. Exports and deliveries change by
+less than 2\% in every period. \texttt{postprocessing/calsim\_runs/\_single\_postproc.py} writes Product A's
+own tables and figures against the baseline beside these.
+
+Figures~\ref{fig:05-pa-full-delta-inflow} to~\ref{fig:05-pa-full-oroville} show the two runs on
+the same axes for Delta inflow, Delta outflow, Banks exports and Shasta and Oroville storage, with
+the R2, NSE and PBIAS of each against the baseline and their trailing 10-year PBIAS of water-year
+values.
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta inflow, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-delta-inflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta inflow for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/DELTAINFLOWFORNDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta outflow, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-delta-outflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta outflow for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Banks exports, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-banks}
+\includegraphics[width=\textwidth,alt={Monthly series of Banks exports for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Shasta storage, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-shasta}
+\includegraphics[width=\textwidth,alt={Monthly series of Shasta storage for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/S_SHSTA.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Oroville storage, Historical\_Unsplit and Product A runs against the baseline, WY1922-2018}\label{fig:05-pa-full-oroville}
+\includegraphics[width=\textwidth,alt={Monthly series of Oroville storage for the CalSim 3 baseline, the Historical_Unsplit run and the Product A run over WY1922-2018, with each run's R2, NSE and PBIAS and their trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values is at right.}]{figures/results-historical-validation/product-a/full/S_OROVL.png}
+\end{figure}

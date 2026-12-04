@@ -1,0 +1,49 @@
+\chapter{Introduction}\label{ch:introduction}
+
+\section{Purpose and scope}
+
+California's water system planning depends on CalSim 3, an operations model that simulates reservoir operations, water deliveries, and regulatory compliance across the Central Valley and State Water Project. CalSim runs on a single observed hydrologic record of about 100 years, too short to sample the range of droughts, wet periods, and transitions the system may face.
+
+This project couples a stochastic Weather Generator (WGEN) to the full CalSim 3 input framework and produces 1,000 years of synthetic hydroclimate inputs. The inputs preserve the spatial and temporal structure of the observed climate and cover conditions beyond the historical record.
+
+WGEN (Najibi and Steinschneider 2023; DWR 2023c) produces daily temperature and precipitation fields across the Sacramento-San Joaquin basin. The climate of each set drives the rim-inflow model and the valley-floor models, and statistical methods reconstruct the inputs that no process model produces (Section~\ref{sec:input-generation}). This report documents how version 1.1 of the inputs is generated and compares the inputs and the CalSim 3 runs on them with the CalSim 3 baseline (DCR 2023).
+
+\section{Climate sets and deliverables}\label{sec:climate-sets}
+
+The generation pipeline covers 1,733 CalSim input variables in 15 categories, among them rim inflows, Sacramento Valley hydrology, reservoir evaporation, Delta channel depletion, and operational forecast terms. Of these, 1,376 require stochastic generation; the other 357 are held constant, repeat historical patterns, or are unused in the DCR 2023 baseline. The pipeline delivers three input sets:
+
+\begin{itemize}
+\item
+  Historical\_Unsplit (WY 1922-2018) comes from the historical climate record without the temperature detrending. It is the set we validate against the CalSim 3 baseline.
+\item
+  Product A (WY 1922-2018) comes from the same record with its temperature detrended.
+\item
+  Product B (1,000 years) is ten 100-year stochastic sequences (\texttt{\_n01}-\texttt{\_n10}) for planning analysis, the project's primary deliverable.
+\end{itemize}
+
+\section{Report organization}
+
+\begin{itemize}
+\item
+  The Executive Summary introduces the project and gives the key results of each set, the findings and the open items in short form.
+\item
+  Chapter~\ref{ch:methods} describes WGEN and the climate sets, the input inventory and processing pipeline (Section~\ref{sec:input-generation}), the reconstruction methods, the validation approach and the CalSim 3 runs (Section~\ref{sec:calsim-runs}).
+\item
+  Chapters~\ref{ch:climate-inflows} to~\ref{ch:other-inputs} document the input generation by input category: climate, rim inflows and water year types; valley floor and Delta hydrology; reservoir inputs; and operational and other inputs. Each section covers one module, with its method, its comparison with the baseline and its limitations.
+\item
+  Chapter~\ref{ch:results-historical} compares the Historical\_Unsplit inputs and CalSim 3 run with the CalSim 3 baseline, and Chapter~\ref{ch:diagnosis} traces the run differences to their inputs.
+\item
+  Chapter~\ref{ch:product-a} compares Product A with Historical\_Unsplit.
+\item
+  Chapter~\ref{ch:results-product-b} compares the 1,000-year stochastic inputs and their CalSim 3 runs with the baseline.
+\item
+  Chapter~\ref{ch:findings} gives the findings and open items in full, and Chapter~\ref{ch:references} lists the works cited.
+\item
+  Appendix~\ref{app:input-figures} holds the input validation figures by module, Appendix~\ref{app:hu-figures} the Historical\_Unsplit validation figures, and Appendices~\ref{app:pb-input-figures} and~\ref{app:pb-run-figures} the Product B input and run figures.
+\item
+  Appendix~\ref{app:sjr-infeasibility} covers the solver infeasibilities of the Product B runs on the San Joaquin River, and the \hyperref[ch:changelog]{Changelog} after the Contents lists what each version changes.
+\end{itemize}
+
+\section{Code and data}
+
+The \href{https://github.com/CentralValleyModeling/calsim3-stochastic-input-generation}{codebase} has module directories (\texttt{mod\_forcing/}, \texttt{mod\_hydrology/}, \texttt{mod\_reservoir/}, \texttt{mod\_other/}) that mirror the input generation pipeline, and shared utilities for quantile mapping, flow aggregation, and path resolution. Input data and generated outputs sit under a configurable \texttt{data/} directory, with read-only source data (\texttt{BASE/}) apart from script outputs (\texttt{GENERATED/}).

@@ -1,0 +1,219 @@
+\section{Storage curves}\label{sec:mod-reservoir-storage-curves}
+
+Reservoir storage curves (\texttt{mod\_reservoir/storage\_curves/}) define operational ``level'' targets, flood control
+reservation space, top of conservation, and minimum pool thresholds for
+major California reservoirs in CalSim 3.
+
+\subsection{Methods and comparison with the baseline}
+
+The comparisons set the Historical\_Unsplit series against the CalSim 3 baseline SVs (DCR 2023) over WY 1922-2018; \texttt{\_1\_wyt\_index\_curves.py}, \texttt{\_2\_qmap.py} and \texttt{\_4\_oroville\_level5.py} draw their figures with \texttt{-\/-product\ historical}.
+
+Four methods reconstruct seven series. Quantile mapping (Section~\ref{sec:quantile-mapping}) builds Mammoth Pool storage (\texttt{MAMMOTH\_STORAGE}) from Millerton inflow. A wetness index rule curve builds Oroville Level 5 (\texttt{S\_OROVLLEVEL5}) from daily Feather River basin precipitation. WYT target assignment builds Shasta Level 2, Trinity Levels 2 and 3, and Folsom Level 2 (\texttt{S\_SHSTALEVEL2}, \texttt{S\_TRNTYLEVEL2}, \texttt{S\_TRNTYLEVEL3}, \texttt{S\_FOLSMLEVEL2}) from the Sacramento Valley year types. A fixed monthly schedule builds Don Pedro Level 4 (\texttt{S\_PEDROLEVEL4}).
+
+\subsubsection{Quantile mapping}
+
+Mammoth Pool storage (\texttt{MAMMOTH\_STORAGE}) is the only storage curve series
+reconstructed with quantile mapping. Millerton inflow is the hydrologic basis variable: it gives a
+representative runoff signal with similar seasonal timing and a monthly
+historical correlation of \(R = 0.76\) with the Mammoth Pool storage target
+over WY 1922-2021.
+
+In DSS terms, the pair is \texttt{MAMMOTH\_STORAGE\ /\ STORAGE} as the target and
+\texttt{I\_MLRTN\ /\ INFLOW} as the basis, with reconstructed values bounded
+between 0 and 123 TAF. The procedure uses the pipeline's quantile mapping
+implementation (\texttt{utils/quantile\_mapping.py}), stratified by month to preserve seasonal
+distributions.
+The map is a pass fit (\texttt{utils/qmap\_fit.py}): fitted from CalSim 3's
+Millerton inflow to CalSim 3's Mammoth Pool storage over WY 1950-2018
+(\texttt{CalSim3/\_\_calsim\_sv\_default\_\_.dss}) and applied to the rim-inflow
+model's Millerton inflow of each set.
+
+The Historical\_Unsplit series (Figure~\ref{fig:k-mammoth-storage}) reaches \(R^2 = 0.82\) (NSE = 0.82,
+PBIAS = -1.8\%) and follows the seasonal cycle of the baseline: its May
+and June means are 101.3 and 108.7 TAF against the baseline's 103.9 and
+110.1 TAF. The largest departure is the 2012-2015 drought. Over
+WY 2012-2015 the baseline averages 44.9 TAF and reaches 121.2 TAF, while
+Historical\_Unsplit averages 34.5 TAF and peaks at 87.0 TAF.
+
+\begin{figure}[htbp]
+\caption{Mammoth Pool storage (MAMMOTH\_STORAGE), Historical\_Unsplit quantile map against the CalSim 3 baseline, WY 1922-2018}\label{fig:k-mammoth-storage}
+\includegraphics[width=\textwidth,alt={Monthly time series of Mammoth Pool storage in TAF, the Historical_Unsplit quantile map against the CalSim 3 baseline over WY 1922-2018, on the left. Their non-exceedance curves against probability in percent are on the right.}]{figures/input-generation/storage-curves_mammoth-storage.png}
+\dwrnote{The Historical\_Unsplit series is quantile-mapped from the rim-inflow model's Millerton inflow. Monthly time series (left) and non-exceedance CDF (right); \(R^2 = 0.82\).}
+\end{figure}
+
+\subsubsection{Wetness index rule curve}
+
+Oroville Level 5 is the reservoir's top of conservation storage for
+flood-control operations. The rule curve follows the U.S. Army Corps of
+Engineers Water Control Manual for Oroville Dam (USACE 1970), in
+which the allowable conservation storage varies seasonally and depends on
+antecedent watershed wetness.
+
+The reconstruction converts daily precipitation to a Feather River basin
+wetness index, the index to a flood reservation requirement, and the
+requirement to a daily top of conservation storage target. The end of month
+values form the CalSim 3 input series \texttt{S\_OROVLLEVEL5}.
+
+\begin{figure}[htbp]
+\caption{Steps from daily Feather River basin precipitation to S\_OROVLLEVEL5}\label{fig:storage-curves}
+\includegraphics[alt={A wetness index of daily basin precipitation sets the required flood reservation, which sets the flood season storage target. A seasonal rule curve draws down to that target from September 15 to October 15, follows it to March 31 and refills by September 15. Its end-of-month values form S_OROVLLEVEL5.}]{diagrams/storage-curves.pdf}
+\dwrnote{The Oroville Level 5 reconstruction runs from daily Feather River basin precipitation through the wetness index and seasonal rule curve to the monthly CalSim input series.}
+\end{figure}
+
+\paragraph{Storage capacity adjustment}
+
+The USACE Oroville flood-control rule curve assumes a gross
+pool capacity of approximately 3,538 TAF at elevation 900 feet, with
+750 TAF allocated to flood-control storage. DWR bathymetric mapping
+from 2021 LiDAR and 2022 multibeam-sonar data puts Lake Oroville's
+capacity at approximately 3,424.8 TAF (DWR 2024), about
+113 TAF less than the original 1968 estimate.
+
+The USACE Water Control Manual defines the flood-control requirement by reservoir elevation and required flood-reservation space, and its storage volumes follow the manual's historical area-capacity curve. The CalSim \texttt{S\_OROVLLEVEL5} input is a storage volume, so under the revised bathymetry the elevation that the manual ties to 3,538 TAF of gross pool capacity corresponds to 3,424.8 TAF.
+
+\paragraph{Wetness index method}
+
+The Oroville wetness-index method implements the Lake Oroville flood-control
+rule-curve logic summarized by Knowles and Cronkite-Ratcliff (2018).
+
+The wetness index is computed recursively from daily Feather River basin
+precipitation:
+
+\[
+x_t = 0.97\, x_{t-1} + p_t
+\]
+
+where \(x_t\) is the wetness index for day \(t\), \(x_{t-1}\) is the previous
+day's wetness index, and \(p_t\) is the basin-averaged daily precipitation.
+The wetness index is bounded between 3.5 and 11.0. A lower index means drier
+antecedent conditions and less flood reservation space, a higher index
+wetter conditions and more space.
+
+The flood reservation volume is interpolated between the adjusted endpoint
+values:
+
+\[
+R(x_t) = \text{interp}(x_t;\ [3.5, 11.0],\ [368.2, 737.3])
+\]
+
+where \(R(x_t)\) is the required flood reservation in TAF. The corresponding
+minimum flood-season top-of-conservation storage is:
+
+\[
+S_{\min}(x_t) = S_{\max} - R(x_t)
+\]
+
+where \(S_{\max}\) is the adjusted maximum storage capacity.
+
+\paragraph{Seasonal rule curve translation}
+
+The daily top-of-conservation target follows the seasonal structure of the
+Lake Oroville flood-control rule curve:
+
+\begin{itemize}
+\item
+  From September 15 to October 15, storage ramps down from the summer
+  maximum storage to the wetness dependent flood season target.
+\item
+  From October 15 through March 31, the target remains at the
+  wetness dependent flood season storage level.
+\item
+  After March 31, the target refills toward the summer maximum at the
+  prescribed refill rate, capped at \(S_{\max}\).
+\end{itemize}
+
+Following Knowles and Cronkite-Ratcliff (2018), the daily target storage
+is calculated as a function of date \(t\) and wetness index \(x_t\):
+
+\[
+S(x_t, t) =
+\begin{cases}
+S_{\max} + \dfrac{t - \text{Sep 15}}{\text{Oct 15} - \text{Sep 15}}
+\left( S_{\min}(x_t) - S_{\max} \right)
+& \text{Sep 15} \le t < \text{Oct 15} \\[8pt]
+S_{\min}(x_t)
+& \text{Oct 15} \le t < \text{Mar 31} \\[8pt]
+\min\left( S_{\max},\ S_{\min}(x_t) + b \, (t - \text{Mar 31}) \right)
+& \text{Mar 31} \le t < \text{Sep 15}
+\end{cases}
+\]
+
+where \(b\) is the refill rate of 10 TAF per day. For synthetic sequences the same calculation runs on WGEN-derived daily Oroville basin precipitation, and the end of month values of the daily storage targets form the CalSim 3 monthly input.
+
+On the Historical\_Unsplit precipitation the wetness index reproduces the
+baseline (Figure~\ref{fig:k-orovl-level5}) with \(R^2 = 0.98\) and NSE = 0.98, and the mean differs by less
+than 0.05\% (PBIAS = -0.0\%). Both series draw down from the
+sedimentation-corrected maximum of 3,425.2 TAF to November-February levels
+between 2,687 and 3,057 TAF, and refill in the spring.
+
+The two series differ by more than 0.5 TAF in 480 of the 1,164 months,
+all between September and April, by a median of 17.1 TAF. In those months
+the wetness of the Historical\_Unsplit basin precipitation sets a different
+flood reservation than the baseline carries.
+
+\begin{figure}[htbp]
+\caption{Oroville Level 5 storage target (S\_OROVLLEVEL5), Historical\_Unsplit reconstruction against the CalSim 3 baseline, WY 1922-2018}\label{fig:k-orovl-level5}
+\includegraphics[width=\textwidth,alt={Monthly time series of the Oroville Level 5 storage target in TAF, the Historical_Unsplit reconstruction against the CalSim 3 baseline over WY 1922-2018, on the left. Their non-exceedance curves against probability in percent are on the right.}]{figures/input-generation/storage-curves_orovl-level5.png}
+\dwrnote{Monthly time series (left) and non-exceedance CDF (right); \(R^2 = 0.98\).}
+\end{figure}
+
+\subsubsection{WYT target assignment}
+
+For Shasta Level 2, Trinity Level 2, Trinity Level 3, and Folsom Level 2, the synthetic time series apply the fixed WYT dependent storage level targets of the DCR 2023 CalSim 3 benchmark to the synthetic Sacramento Valley WYT classifications. DCR 2023 represents these four series as fixed target storage schedules: each Sacramento Valley water year type (W/AN/BN/D/C) has a constant target value.
+
+Each series follows the Sacramento Valley WYT classification on a calendar year basis, the CalSim 3 convention for these series: January-September values use the current water year's classification, and October-December values retain the prior water year's. A water year's final Sacramento Valley classification is then never applied at the October 1 boundary, before real time operations would know it.
+
+Table~\ref{tab:k-1} gives the fixed target storage values of the four WYT based series.
+
+\begin{table}[htbp]
+\caption{Fixed target storage (TAF) of the four WYT based series by year type}\label{tab:k-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{80pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedright\arraybackslash}p{92pt}@{}}
+\toprule
+\thead{Series} & \thead{W} & \thead{AN} & \thead{BN} & \thead{D} & \thead{C} & \thead{WYT index} \\
+\midrule
+S\_SHSTALEVEL2 & 2,000 & 2,000 & 2,000 & 1,700 & 650 & Sacramento Valley \\
+S\_TRNTYLEVEL2 & 1,100 & 1,100 & 1,100 & 700 & 500 & Sacramento Valley \\
+S\_TRNTYLEVEL3 & 1,600 & 1,600 & 1,500 & 1,300 & 1,000 & Sacramento Valley \\
+S\_FOLSMLEVEL2 & 350 & 350 & 350 & 300 & 300 & Sacramento Valley \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The synthetic series begins in October, so its first October-December period may need the prior water year's WYT classification before the synthetic WYT sequence holds it. For these three months only, the storage-level values come from the corresponding October-December entries of the DCR 2023 CalSim 3 SV file (\texttt{CalSim3/\_\_calsim\_sv\_default\_\_.dss}). All later months follow the synthetic WYT classifications.
+
+Two comparisons separate the target assignment logic from the year types it is given.
+
+The first drives the target assignment with CalSim 3's own Sacramento Valley year types, so the remaining differences come from the fixed target mapping alone (\texttt{storage\_curves\_actual\_vs\_reconstructed.csv}). Over WY 1922-2018, Trinity Level 2 and Trinity Level 3 match the DCR 2023 CalSim 3 inputs exactly (\(R^2 = 1.00\)). Folsom Level 2 reaches \(R^2 = 0.99\); the baseline leaves its fixed target in 7 months of WY 1951, 1982, 1984 and 1997. Shasta Level 2 reaches \(R^2 = 0.75\), and all of its departures fall in WY 1995-1996 and WY 2010-2016, visible in Figure~\ref{fig:k-shsta-level2}. These departures appear to reflect operational adjustments outside the WYT target mapping: during WY 2010-2016, drought conditions and Sacramento River temperature management requirements, including cold water pool and carryover storage considerations, influenced Shasta operations (USBR and DWR, 2014; SRTTG, 2016). The synthetic workflow does not recreate those operational judgments.
+
+The second drives the target assignment with the Historical\_Unsplit year types, computed from its rim inflows (Section~\ref{sec:mod-hydrology-water-year-types}). Of the 97 water years, 20 classify differently from CalSim 3's Sacramento Valley year types, 13 of them into a class with another Shasta Level 2 target and 8 into a class with another Folsom Level 2 target. In those years the Historical\_Unsplit series steps to a different level than the baseline, which brings the scores to \(R^2 = 0.70\) for Folsom Level 2, 0.58 for Shasta Level 2, 0.79 for Trinity Level 2 and 0.85 for Trinity Level 3. Figure~\ref{fig:k-shsta-level2} shows this second comparison for Shasta Level 2, and Figure~\ref{fig:k-folsm-level2} in Appendix~\ref{app:input-figures} for Folsom Level 2.
+
+\begin{figure}[htbp]
+\caption{Storage target on the Historical\_Unsplit year types against the CalSim 3 baseline, WY 1922-2018: Shasta Level 2}\label{fig:k-shsta-level2}
+\includegraphics[width=\textwidth,alt={Monthly time series of S_SHSTALEVEL2 in TAF, Historical_Unsplit in red and the CalSim 3 baseline in blue over WY 1922-2018, on the left. Their non-exceedance curves against probability in percent are on the right.}]{figures/input-generation/storage-curves_shsta-level2.png}
+\dwrnote{\(R^2 = 0.58\), NSE = 0.46, PBIAS = -3.2\%. Departures reflect year type differences and the operational exceptions in the baseline of WY 1995-1996 and WY 2010-2016.}
+\end{figure}
+
+\subsubsection{Fixed monthly schedule}
+
+Three series follow a fixed 12-month storage schedule: Folsom Level 4, Folsom Level 5, and Don Pedro Level 4. Folsom Levels 4 and 5 repeat the same 12-month sequence throughout the historical record, so the sets use their CalSim 3 input time series as they are.
+
+Don Pedro Level 4 generally follows a repeated annual schedule but departs from it in a few short periods, so the module regenerates it for the stochastic sequences from the standard 12-month schedule.
+
+Table~\ref{tab:k-2} gives the fixed monthly storage values of the schedule series.
+
+\begingroup\setlength\tabcolsep{2.5pt}
+\begin{table}[htbp]
+\caption{Fixed monthly storage (TAF) of the schedule series}\label{tab:k-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{80pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}>{\raggedleft\arraybackslash}p{27pt}@{}}
+\toprule
+\thead{Series} & \thead{Oct} & \thead{Nov} & \thead{Dec} & \thead{Jan} & \thead{Feb} & \thead{Mar} & \thead{Apr} & \thead{May} & \thead{Jun} & \thead{Jul} & \thead{Aug} & \thead{Sep} \\
+\midrule
+S\_PEDROLEVEL4 & 1,660 & 1,690 & 1,690 & 1,690 & 1,690 & 1,690 & 1,713 & 2,002 & 2,030 & 1,910 & 1,790 & 1,700 \\
+S\_FOLSMLEVEL4 & 592 & 567 & 567 & 567 & 567 & 756 & 900 & 967 & 592 & 592 & 592 & 592 \\
+S\_FOLSMLEVEL5 & 712 & 567 & 567 & 567 & 567 & 756 & 900 & 967 & 967 & 942 & 792 & 752 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\endgroup
+
+Don Pedro Level 4 reaches \(R^2 = 0.88\) (NSE = 0.87, PBIAS = 0.2\%) against the DCR 2023 CalSim 3 input over WY 1922-2018. The schedule does not depend on the climate, so every set carries the same series. The baseline departs from the schedule by more than 0.5 TAF in 91 of the 1,164 months. In 39 of them, all in May, it stays below the schedule's 2,002 TAF, and in March-May 1983 it falls as low as 1,264 TAF; in July and August of 1999-2003 it holds 2,030 TAF, above the schedule's 1,910 and 1,790 TAF. Because of these departures the module regenerates the series from the standard schedule and does not take it from the DCR 2023 CalSim 3 input (Figure~\ref{fig:k-pedro-level4} in Appendix~\ref{app:input-figures}).

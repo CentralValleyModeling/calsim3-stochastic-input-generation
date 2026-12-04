@@ -74,7 +74,8 @@ root/
 |
 |-- inventory/                Master CalSim SV inventory spreadsheet + screening
 |-- data/                     Large data (git-ignored): BASE/ (read-only) + GENERATED/ (outputs)
-|-- docs/                     Sphinx documentation source
+|-- report/                   Report: LaTeX source, figures and build script
+|-- CHANGELOG.md              Changes by version (also printed in the report)
 |-- config_default.json       Default config (data_dir = ./data)
 `-- environment.yml           Conda environment spec
 ```
@@ -354,4 +355,4 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 - `data/` is git-ignored (large files on Box)
 - `config.json` is git-ignored (user-local data path override)
 - `.github/scripts/` is git-ignored
-- Python artifacts (`__pycache__/`, `*.pyc`), Jupyter checkpoints, Sphinx `_build/`, and `.vscode/` are ignored
+- Python artifacts (`__pycache__/`, `*.pyc`), Jupyter checkpoints, the report's `build/`, and `.vscode/` are ignored

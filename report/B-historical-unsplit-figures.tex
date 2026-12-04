@@ -1,0 +1,206 @@
+\appendixchapter{Historical\_Unsplit Validation Figures}\label{app:hu-figures}
+
+These figures complete the Historical\_Unsplit series of Chapter~\ref{ch:results-historical}, whose
+Sections~\ref{sec:hu-inputs} and~\ref{sec:hu-run} discuss them.
+\texttt{postprocessing/sv\_compile/single\_series\_compilation.py} draws the scores of the generated
+SVs by input category and period, and \texttt{postprocessing/calsim\_runs/\_single\_postproc.py} the
+CalSim 3 run on the Historical\_Unsplit inputs against the CalSim 3 baseline, over WY1922-2018 and
+in the drought of WY1987-1992.
+
+\section{Scores by input category and period}
+
+Figures~\ref{fig:05-nse-wy1922-2018} to~\ref{fig:05-nse-wy1972-2018} give the monthly NSE of the
+scored SVs over WY1922-2018 and their monthly R2 and NSE over WY1922-1971 and WY1972-2018. The R2
+over WY1922-2018 is in Figure~\ref{fig:05-r2-wy1922-2018}.
+
+\begin{figure}[htbp]
+\caption{Monthly NSE of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1922-2018}\label{fig:05-nse-wy1922-2018}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly NSE, drawn as 1 / (2 - NSE), of the scored SVs in each input category, Historical_Unsplit against the CalSim 3 baseline over WY1922-2018. The right axis marks NSE, and the categories are grouped by module.}]{figures/results-historical-validation/inputs/nnse_monthly_by_category.png}
+\dwrnote{NSE is drawn as 1 / (2 - NSE) on a 0-1 axis, with NSE marked on the right axis.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly R2 of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1922-1971}\label{fig:05-r2-wy1922-1971}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly R2 of the scored SVs in each input category, Historical_Unsplit against the CalSim 3 baseline over WY1922-1971. The categories are grouped by module, with the SV count of each in its label.}]{figures/results-historical-validation/inputs/r2_monthly_by_category_WY1922_1971.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly NSE of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1922-1971}\label{fig:05-nse-wy1922-1971}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly NSE, drawn as 1 / (2 - NSE), of the scored SVs in each input category, Historical_Unsplit against the CalSim 3 baseline over WY1922-1971. The right axis marks NSE, and the categories are grouped by module.}]{figures/results-historical-validation/inputs/nnse_monthly_by_category_WY1922_1971.png}
+\dwrnote{NSE is drawn as 1 / (2 - NSE) on a 0-1 axis, with NSE marked on the right axis.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly R2 of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1972-2018}\label{fig:05-r2-wy1972-2018}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly R2 of the scored SVs in each input category, Historical_Unsplit against the CalSim 3 baseline over WY1972-2018. The categories are grouped by module, with the SV count of each in its label.}]{figures/results-historical-validation/inputs/r2_monthly_by_category_WY1972_2018.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly NSE of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1972-2018}\label{fig:05-nse-wy1972-2018}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly NSE, drawn as 1 / (2 - NSE), of the scored SVs in each input category, Historical_Unsplit against the CalSim 3 baseline over WY1972-2018. The right axis marks NSE, and the categories are grouped by module.}]{figures/results-historical-validation/inputs/nnse_monthly_by_category_WY1972_2018.png}
+\dwrnote{NSE is drawn as 1 / (2 - NSE) on a 0-1 axis, with NSE marked on the right axis.}
+\end{figure}
+
+\clearpage
+
+\section{CalSim 3 run, WY1922-2018}
+
+Figures~\ref{fig:05-hu-full-freeport} to~\ref{fig:05-hu-full-san-luis-swp} take the form of
+Figures~\ref{fig:05-hu-full-delta-inflow} and~\ref{fig:05-hu-full-san-luis-cvp}: the monthly series
+of the baseline and the run with the run's R2, NSE and PBIAS, the non-exceedance CDF, and the run's
+trailing 10-year PBIAS of water-year values.
+
+\begin{figure}[htbp]
+\caption{Monthly series of Sacramento River at Freeport, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-freeport}
+\includegraphics[width=\textwidth,alt={Monthly series of Sacramento River at Freeport for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/C_SAC048.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Cache Slough, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-cache-slough}
+\includegraphics[width=\textwidth,alt={Monthly series of Cache Slough for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/C_CSL004A.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Joaquin River at Vernalis, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-vernalis}
+\includegraphics[width=\textwidth,alt={Monthly series of San Joaquin River at Vernalis for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/C_SJR070.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta outflow, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-delta-outflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta outflow for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Banks exports, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-banks}
+\includegraphics[width=\textwidth,alt={Monthly series of Banks exports for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Jones exports, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-jones}
+\includegraphics[width=\textwidth,alt={Monthly series of Jones exports for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/C_DMC000.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of CVP deliveries, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-cvp}
+\includegraphics[width=\textwidth,alt={Monthly series of CVP deliveries for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/DEL_CVP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of CVP deliveries north of Delta, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-cvp-north}
+\includegraphics[width=\textwidth,alt={Monthly series of CVP deliveries north of Delta for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/DEL_CVP_TOTAL_N.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of CVP deliveries south of Delta, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-cvp-south}
+\includegraphics[width=\textwidth,alt={Monthly series of CVP deliveries south of Delta for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/DEL_CVP_TOTAL_S.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of SWP deliveries, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-swp}
+\includegraphics[width=\textwidth,alt={Monthly series of SWP deliveries for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/DEL_SWP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Shasta storage, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-shasta}
+\includegraphics[width=\textwidth,alt={Monthly series of Shasta storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/S_SHSTA.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Oroville storage, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-oroville}
+\includegraphics[width=\textwidth,alt={Monthly series of Oroville storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/S_OROVL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Luis storage, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-san-luis}
+\includegraphics[width=\textwidth,alt={Monthly series of San Luis storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/S_SLUIS_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Luis SWP storage, Historical\_Unsplit run against the baseline, WY1922-2018}\label{fig:05-hu-full-san-luis-swp}
+\includegraphics[width=\textwidth,alt={Monthly series of San Luis SWP storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1922-2018, with the run's R2, NSE and PBIAS and its trailing 10-year PBIAS of water-year values below. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/full/S_SLUIS_SWP.png}
+\end{figure}
+
+\clearpage
+
+\section{CalSim 3 run, WY1987-1992}
+
+Figures~\ref{fig:05-hu-drought-delta-inflow} to~\ref{fig:05-hu-drought-san-luis-swp} show the
+monthly series of the baseline and the run over the drought, with the run's R2, NSE and PBIAS and
+the non-exceedance CDF. Shasta storage is in Figure~\ref{fig:05-hu-drought-shasta}.
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta inflow, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-delta-inflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta inflow for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/DELTAINFLOWFORNDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Sacramento River at Freeport, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-freeport}
+\includegraphics[width=\textwidth,alt={Monthly series of Sacramento River at Freeport for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/C_SAC048.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Cache Slough, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-cache-slough}
+\includegraphics[width=\textwidth,alt={Monthly series of Cache Slough for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/C_CSL004A.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Joaquin River at Vernalis, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-vernalis}
+\includegraphics[width=\textwidth,alt={Monthly series of San Joaquin River at Vernalis for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/C_SJR070.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Delta outflow, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-delta-outflow}
+\includegraphics[width=\textwidth,alt={Monthly series of Delta outflow for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Banks exports, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-banks}
+\includegraphics[width=\textwidth,alt={Monthly series of Banks exports for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Jones exports, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-jones}
+\includegraphics[width=\textwidth,alt={Monthly series of Jones exports for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/C_DMC000.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of CVP deliveries, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-cvp}
+\includegraphics[width=\textwidth,alt={Monthly series of CVP deliveries for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_CVP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of CVP deliveries north of Delta, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-cvp-north}
+\includegraphics[width=\textwidth,alt={Monthly series of CVP deliveries north of Delta for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_CVP_TOTAL_N.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of CVP deliveries south of Delta, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-cvp-south}
+\includegraphics[width=\textwidth,alt={Monthly series of CVP deliveries south of Delta for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_CVP_TOTAL_S.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of SWP deliveries, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-swp}
+\includegraphics[width=\textwidth,alt={Monthly series of SWP deliveries for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_SWP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of Oroville storage, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-oroville}
+\includegraphics[width=\textwidth,alt={Monthly series of Oroville storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/S_OROVL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Luis storage, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-san-luis}
+\includegraphics[width=\textwidth,alt={Monthly series of San Luis storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/S_SLUIS_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Luis CVP storage, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-san-luis-cvp}
+\includegraphics[width=\textwidth,alt={Monthly series of San Luis CVP storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/S_SLUIS_CVP.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly series of San Luis SWP storage, Historical\_Unsplit run against the baseline, WY1987-1992}\label{fig:05-hu-drought-san-luis-swp}
+\includegraphics[width=\textwidth,alt={Monthly series of San Luis SWP storage for the CalSim 3 baseline and the Historical_Unsplit run over WY1987-1992, with the run's R2, NSE and PBIAS. A non-exceedance CDF of the monthly values of both is at right.}]{figures/results-historical-validation/historical-unsplit/drought/S_SLUIS_SWP.png}
+\end{figure}
+
+\clearpage

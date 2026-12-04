@@ -1,0 +1,249 @@
+\chapter{Methods}\label{ch:methods}
+
+WGEN produces the daily climate of each set (Section~\ref{sec:wgen}). Process models and statistical reconstruction turn that climate into the CalSim 3 input variables (Sections~\ref{sec:input-generation} and~\ref{sec:reconstruction}), and we validate them one by one and then together in CalSim 3 runs (Sections~\ref{sec:validation} and~\ref{sec:calsim-runs}).
+
+\section{Climate sets and the weather generator}\label{sec:wgen}
+
+The WGEN is a Non-Homogeneous Hidden Markov Model (NHMM) that generates synthetic daily temperature and precipitation by simulating transitions between eight weather regimes derived from historical atmospheric circulation over the western United States. For each simulated day, the model selects a weather regime, then bootstraps daily precipitation and temperature from the pool of historical days sharing that regime (Figure~\ref{fig:02-algorithm-overview}). The bootstrap preserves the observed relationships between large-scale atmospheric patterns and local climate.
+
+The algorithm samples historical dates in 4-year blocks to maintain multi-year persistence: consecutive drought winters or extended pluvial periods that a purely random regime simulation would underrepresent (Figure~\ref{fig:02-sampling-patterns}). Within each block, about 70-85\% of days come from the same historical 4-year period; the rest come from other periods, where regime transitions require other source dates.
+
+For heavy precipitation events, a copula-based jittering step adds noise to resampled values, so the synthetic record can occasionally exceed historical maxima while preserving the statistical structure of the data.
+
+\begin{figure}[htbp]
+\caption{WGEN algorithm overview: the model fitting and simulation phases}\label{fig:02-algorithm-overview}
+\includegraphics[width=\textwidth,alt={Diagram in two halves. On the left, model fitting links a chain of historical weather regimes identified with the NHMM to the historical precipitation and temperature of each regime; on the right, simulation links a chain of simulated weather regimes to precipitation and temperature bootstrapped from the historical record, then post-processed for thermodynamic climate changes.}]{figures/s2-methods_wgen-algorithm-overview.png}
+\dwrnote{Model fitting classifies historical days into weather regimes. Simulation generates new regime sequences and bootstraps daily climate data from matching historical days.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{WGEN sampling patterns: the historical date sampled for each simulation date}\label{fig:02-sampling-patterns}
+\includegraphics[width=\textwidth,alt={Scatter plots of the historical sampled date, 1948 to 2018, on the vertical axis against the WGEN simulation date on the horizontal axis. The top panel spans part of the 1,000-year simulation and the bottom panel the ten years from 2025 to 2035, where the sampled dates form diagonal runs several years long.}]{figures/s2-methods_wgen-sampling-patterns.png}
+\dwrnote{Top panel: portion of the 1,000-year simulation. Bottom panel: 10-year detail. Diagonal bands indicate the 4-year block sampling structure.}
+\end{figure}
+
+The pipeline runs on the three climate sets of Section~\ref{sec:climate-sets}, which Table~\ref{tab:02-1} compares.
+
+\begin{table}[htbp]
+\caption{Climate sets: source climate, delivered period and purpose}\label{tab:02-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{49pt}>{\raggedright\arraybackslash}p{129pt}>{\raggedright\arraybackslash}p{129pt}>{\raggedright\arraybackslash}p{129pt}@{}}
+\toprule
+\thead{} & \thead{Historical\_Unsplit} & \thead{Product A} & \thead{Product B} \\
+\midrule
+Climate & Historical record, 1915-2018 & The record with detrended temperature & 1,000 years of stochastic regime sequences \\
+Delivered & WY 1922-2018 & WY 1922-2018 & 10 chunks of 100 water years \\
+Purpose & Validation against the CalSim 3 baseline & Historical sequence under detrended temperature & Stochastic planning runs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Input categories and processing pipeline}\label{sec:input-generation}
+
+Tables~\ref{tab:03-1} to~\ref{tab:03-4} give the input categories and their variable counts, taken from the master CalSim SV inventory.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+    Watershed and valley floor hydrology account for 1,256 of the 1,733 variables (72\%).
+\item
+    Of the 1,733 variables, 1,376 (79\%) require generation from synthetic climate inputs. The others are constant or repeating (219) or not used in the current baseline (138).
+\item
+    Of the 104 Upper Watershed Modules variables, 13 require new generation; the CalSim run with the upper watershed modules turned on produces 89 dynamically, and 2 are held constant.
+\item
+    The Other category (143 variables) holds 110 constant or repeating values, and all 5 Salinity variables use repeating historical patterns.
+\end{enumerate}
+
+In the tables, Total counts all variables, Generate those requiring stochastic generation, Const./Rep. those flagged Constant/Rept in the inventory and used in the DCR 2023 baseline, and Not Used those flagged Missing (no historical data) or not used in the DCR 2023 baseline. The counts follow the inventory's \texttt{Missing}, \texttt{Constant/Rept} and \texttt{Used\ in\ DCR} columns.
+
+\begin{table}[htbp]
+\caption{CalSim 3 stochastic input categories and variable counts: hydrology (\texttt{mod\_hydrology})}\label{tab:03-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{265pt}>{\raggedleft\arraybackslash}p{29pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{24pt}@{}}
+\toprule
+\thead{Category} & \thead{Total} & \thead{Generate} & \thead{Const./Rep.} & \thead{Not Used} \\
+\midrule
+Rim Inflow (Section~\ref{sec:mod-hydrology-rim-inflow}) & 241 & 227 & 0 & 14 \\
+CalSimHydro (Section~\ref{sec:mod-hydrology-calsimhydro}) & 746 & 655 & 91 & 0 \\
+CalSimHydroEE (Section~\ref{sec:mod-hydrology-calsimhydro-ee}) & 17 & 17 & 0 & 0 \\
+Small Watersheds (Section~\ref{sec:mod-hydrology-small-watersheds}) & 210 & 210 & 0 & 0 \\
+Delta Channel Depletion (Section~\ref{sec:mod-hydrology-delta-channel-depletion}) & 28 & 28 & 0 & 0 \\
+Tulare Groundwater Terms (Section~\ref{sec:mod-hydrology-tulare-gw}) & 14 & 14 & 0 & 0 \\
+\textbf{Subtotal} & \textbf{1,256} & \textbf{1,151} & \textbf{91} & \textbf{14} \\
+\bottomrule
+\end{tabular}
+\dwrnote{\texttt{mod\_hydrology/water\_year\_types/} computes the water year type classification (Sac 40-30-30, SJ 60-20-20) from these rim inflows, and several downstream modules use it (Section~\ref{sec:mod-hydrology-water-year-types}).}
+\end{table}
+
+\begin{table}[htbp]
+\caption{CalSim 3 stochastic input categories and variable counts: reservoir (\texttt{mod\_reservoir})}\label{tab:03-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{265pt}>{\raggedleft\arraybackslash}p{29pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{24pt}@{}}
+\toprule
+\thead{Category} & \thead{Total} & \thead{Generate} & \thead{Const./Rep.} & \thead{Not Used} \\
+\midrule
+Reservoir Evaporation (Section~\ref{sec:mod-reservoir-evaporation}) & 96 & 95 & 0 & 1 \\
+Reservoir Storage Curves (Section~\ref{sec:mod-reservoir-storage-curves}) & 9 & 7 & 2 & 0 \\
+\textbf{Subtotal} & \textbf{105} & \textbf{102} & \textbf{2} & \textbf{1} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\caption{CalSim 3 stochastic input categories and variable counts: forcing (\texttt{mod\_forcing})}\label{tab:03-3}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{227pt}>{\raggedleft\arraybackslash}p{29pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{24pt}@{}}
+\toprule
+\thead{Category} & \thead{Total} & \thead{Generate} & \thead{Const./Rep.} & \thead{Not Used} \\
+\midrule
+Climate (Section~\ref{sec:mod-forcing-climate}) & 57 & 56 & 0 & 1 \\
+\textbf{Subtotal} & \textbf{57} & \textbf{56} & \textbf{0} & \textbf{1} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\caption{CalSim 3 stochastic input categories and variable counts: other modules (\texttt{mod\_other})}\label{tab:03-4}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{265pt}>{\raggedleft\arraybackslash}p{29pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{24pt}@{}}
+\toprule
+\thead{Category} & \thead{Total} & \thead{Generate} & \thead{Const./Rep.} & \thead{Not Used} \\
+\midrule
+Instream Flows (Section~\ref{sec:mod-other-instream-flows}) & 6 & 3 & 1 & 2 \\
+Upper Watershed Modules (Section~\ref{sec:mod-other-upper-watershed}) & 104 & 13 & 2 & 89 \\
+Other Variables (Section~\ref{sec:mod-other-other-variables}) & 143 & 7 & 110 & 26 \\
+Closure Terms (Section~\ref{sec:mod-other-closure-terms}) & 26 & 13 & 8 & 5 \\
+Day Volume Fractions (Section~\ref{sec:mod-other-day-volume-fractions}) & 31 & 31 & 0 & 0 \\
+Salinity (Section~\ref{sec:mod-other-salinity}) & 5 & 0 & 5 & 0 \\
+\textbf{Subtotal} & \textbf{315} & \textbf{67} & \textbf{126} & \textbf{122} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In total the inventory holds 1,733 variables: 1,376 generated, 219 constant or repeating and 138 not used.
+
+Synthetic climate enters CalSim by two pathways: model-based generation, in which WGEN climate drives physical process models, and statistical reconstruction, in which quantile mapping or another method transforms model outputs into CalSim variables.
+
+Six process models (SAC-SMA, CalSimHydro, CalSimHydroEE, Small Watersheds, Delta Channel Depletion (DCD) and Reservoir Evaporation) produce over 1,200 variables, about 90\% of all generated inputs. SAC-SMA's monthly arc flows become the rim inflows without bias correction. CalSimHydro and CalSimHydroEE run on WGEN precipitation and on reference ET computed from WGEN temperature; Small Watersheds runs on precipitation with a fixed ET pattern, and DCD on station precipitation and Lodi temperature.
+
+Figure~\ref{fig:03-pipeline} shows the processing pipeline from WGEN climate generation to the DSS compilation. Each tier of modules depends on outputs of the tier above. Chapters~\ref{ch:climate-inflows} to~\ref{ch:other-inputs} document the modules, grouped by input category.
+
+\begin{figure}[htbp]
+\caption{Processing tiers from the WGEN climate sets to the compiled DSS files}\label{fig:03-pipeline}
+\includegraphics[alt={Flow chart of five tiers below the WGEN climate sets, each box giving a module's variable count and inputs. Tier 1 holds forcing (rim-inflow model, climate), tier 2 core hydrology (rim inflow, CalSimHydro, CalSimHydroEE, small watersheds), tier 3 water year types, tier 4 Delta channel depletion, Tulare groundwater, storage curves, upper watershed, other variables, instream flows, day volume fractions, reservoir evaporation and closure terms, and the last tier the compilation to one DSS per climate set and Product B chunk.}]{diagrams/pipeline.pdf}
+\dwrnote{Arrows show data dependencies between modules.}
+\end{figure}
+
+\section{Reconstruction methods}\label{sec:reconstruction}
+
+About 10\% of the generated variables have no process model, and statistical methods reconstruct them. The method for each variable depends on its physical characteristics and on how well it correlates with the available model outputs (Figure~\ref{fig:02-method-selection}).
+
+\begin{figure}[htbp]
+\caption{Decision tree for choosing a reconstruction method}\label{fig:02-method-selection}
+\includegraphics[alt={Decision tree. A variable with a physical model uses model-based generation; one with a known physical relationship uses direct calculation; one whose R-squared with inflow is above 0.5 uses quantile mapping or the hybrid; below 0.5, a regular seasonal pattern leads to WYT monthly averaging, and its absence to WGEN date-stitching or flow index matching.}]{diagrams/methods-selection.pdf}
+\dwrnote{The method for each variable follows from the physical models available, its correlation with rim inflows or flow indices, the regularity of its seasonal pattern and the availability of a WGEN date mapping.}
+\end{figure}
+
+\subsection{Quantile mapping}\label{sec:quantile-mapping}
+
+Quantile mapping (QM) is the core statistical method. It establishes an empirical relationship between a basis time series (a rim inflow, basin temperature for VPD, or Hargreaves-Samani ETo for pan evaporation) and a target (the CalSim 3 baseline input), then applies that relationship to transform new basis values into CalSim-compatible values (Figure~\ref{fig:02-quantile-mapping}).
+
+Each calendar month is mapped on its own, which preserves seasonal patterns:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  Build empirical CDFs for both basis and target from the fit period
+\item
+  For each simulated basis value, interpolate its probability from the basis CDF
+\item
+  Invert the target CDF at that probability to obtain the mapped value
+\item
+  For values outside the historical range, fit a Gamma distribution for tail extrapolation
+\item
+  Zero-clip to prevent negative flows
+\end{enumerate}
+
+\begin{figure}[htbp]
+\caption{Quantile mapping of one monthly value}\label{fig:02-quantile-mapping}
+\includegraphics[width=\textwidth,alt={A monthly basis value is looked up in the basis CDF, which gives an empirical percentile inside the historical range and a gamma-fitted percentile outside it. The target CDF is inverted at that percentile and the result clipped at zero to give the mapped CalSim value.}]{diagrams/methods-qmap.pdf}
+\dwrnote{Quantile mapping carries a basis value to a target value through probability space. Each calendar month is mapped independently.}
+\end{figure}
+
+Limits of quantile mapping:
+
+\begin{itemize}
+\item
+    QM inherits long-term trends from the basis: if the predictor shows a drying trend, the mapped term will too.
+\item
+    QM corrects distributions, but the temporal sequence follows the basis, so synthetic timing may differ from historical.
+\item
+    Values outside the historical range rely on Gamma distribution assumptions that may not hold for the most extreme events.
+\item
+    QM works best when basis and target are well correlated (R-squared \textgreater{} 0.7), and its performance degrades for weaker pairs.
+\end{itemize}
+
+\subsubsection{Pass and absorb fits}
+
+Every quantile map that reads a rim inflow is fitted once, on WY 1950-2018, and applied to all three sets (\texttt{utils/qmap\_fit.py}). Each pair of predictor and target names its fit:
+
+\begin{itemize}
+\item
+  A pass fit trains on the CalSim 3 predictor against the CalSim 3 target and is applied to the rim-inflow model's predictor, so the term carries the model's error as its predictor does. The quantile-mapped rim-inflow SVs, MAMMOTH\_STORAGE and the upper watershed channel terms use it.
+\item
+  An absorb fit trains on the model's Historical\_Unsplit predictor against the CalSim 3 target, so the map absorbs the model's bias and the term keeps CalSim 3's level. It suits a term tied to its predictor only statistically: TULE\_WET\_INDX, C\_CBD001HIST and C\_KLR005HIST.
+\end{itemize}
+
+No map is fitted on Product A, whose detrended temperature would enter the fit as model error. Two maps have a basis built from temperature and are fitted on the historical non-detrended climate (WGEN Historical\_Unsplit): basin VPD (Section~\ref{sec:mod-forcing-climate}) and Gerber pan evaporation (Section~\ref{sec:mod-hydrology-calsimhydro}).
+
+\subsection{Alternative reconstruction methods}\label{sec:alternative-methods}
+
+Four alternatives cover the variables that quantile mapping does not suit (weak correlation, no continuous basis series, or a known physical relationship).
+
+WYT Monthly Averaging computes monthly averages conditional on water year type (W/AN/BN/D/C) using Sacramento or San Joaquin indices. It suits variables with regular seasonal patterns but weak correlation with rim inflows, such as diversions and scheduled operations. A Hybrid QM variant averages the QM output with the WYT monthly means: \((QM + WYT) / 2\). The average dampens QM peak overshoots and adds interannual variability that flat WYT patterns lack.
+
+Direct Calculation applies physical formulas where the relationship is known: NDOI precipitation accretion, for example, is precip x area x coefficient (R-squared = 0.92). The category also includes threshold-based logic for allocation ratios, optimized with Excel Solver, and Hargreaves-Samani reservoir evaporation computed from WGEN temperature inputs.
+
+WGEN Date-Stitching uses WGEN's record of the historical date sampled for each synthetic day. Each synthetic month's value is an average of historical values, weighted by the share of days drawn from each historical period. It applies to closure terms and other variables that the WGEN sampling pattern links to historical conditions.
+
+Flow Index Matching pairs each synthetic water year with the single historical year of the closest annual flow index and borrows that year's whole pattern. It applies to day volume fractions and other variables whose historical analog depends on annual hydrologic conditions more than on daily sampling patterns.
+
+\section{Validation approach}\label{sec:validation}
+
+Validation covers every generated variable of every module, quantile-mapped or otherwise. Together, the synthetic inputs should produce a CalSim 3 run that behaves like the baseline.
+
+We validate on Historical\_Unsplit, whose climate is the historical record, like the CalSim 3 baseline's. We do not validate Product A against CalSim 3: its temperature is detrended, so its difference from the baseline mixes the warming response with reconstruction error. Three statistics measure each variable: the coefficient of determination (R-squared), Nash-Sutcliffe Efficiency (NSE), and percent bias (PBIAS). \texttt{postprocessing/sv\_compile/single\_series\_compilation.py} computes these statistics for the single-series sets, and its \texttt{-\/-stats-period} option limits them to part of the delivery period.
+
+We then compare a CalSim 3 run on a set's complete inputs with the CalSim 3 baseline run. Differences in system operations (reservoir storage, deliveries, Delta exports) carry the cumulative effect of all input generation procedures and show whether the inputs suit planning-scale analysis.
+
+\section{CalSim 3 runs}\label{sec:calsim-runs}
+
+CalSim 3 runs on the complete inputs of each set test them at the system level, and the Product B runs produce the 1,000-year ensemble that is the project's primary deliverable.
+
+\subsection{Single-series runs}
+
+The CalSim 3 runs on Historical\_Unsplit and Product A cover the study period, October 1921 to September 2021, with the set's SVs over WY 1922-2018 and the baseline's after. \texttt{postprocessing/calsim\_runs/\_single\_postproc.py} compares each run with the baseline, and its first table covers WY 1972-2018, the primary comparison. Chapter~\ref{ch:results-historical} compares the Historical\_Unsplit run with the baseline, Chapter~\ref{ch:diagnosis} traces its differences to their inputs, and Chapter~\ref{ch:product-a} compares the Product A run with the Historical\_Unsplit run.
+
+\subsection{Stochastic simulation approach}
+
+Product B runs as 10 chunks of 100 water years each, 1,000 years in all. Every chunk is labelled WY1922-2021 and starts from the initial conditions of the DCR 2023 baseline (October 1, 1921), a common basis for comparison.
+
+Ten chunks serve the analysis better than one continuous 1,000-year run. Each chunk gives its own cumulative distribution function (CDF) of every metric, so the results read as 10 CDFs in place of one 1,000-year time series. Stochastic planning needs that framing: decision-makers examine the range and distribution of outcomes across the chunks and do not treat the synthetic sequence as a prediction of future chronology.
+
+Restarting every chunk from a common reference state also keeps an extreme drought at the end of one chunk from biasing operations at the start of the next.
+
+Product B's files follow the same split: each input category produces 10 CSV files (\texttt{*\_n01.csv} through \texttt{*\_n10.csv}), and each chunk skips the first 9 months of its sequence so that it starts in October. CalSim operational rules that read annual or seasonal totals then work from the first complete water year of each chunk.
+
+\subsection{Evaluation metrics}
+
+We compare the runs with the DCR 2023 baseline run in three groups of metrics:
+
+\begin{itemize}
+\item
+  Delta flows and exports: Net Delta Outflow Index, export limits, salinity compliance
+\item
+  Water deliveries: State Water Project and Central Valley Project contractor allocations, shortage frequency and magnitude
+\item
+  Reservoir storage patterns: seasonal drawdown-refill cycles, end-of-September carryover storage distributions, drought storage trajectories
+\end{itemize}
+
+The stochastic sequence is a plausible alternative hydrology, not a prediction, so we judge the 10 chunks by the distributions of the key metrics they produce: where their CDFs bracket the baseline's, and how far they extend into conditions the historical record does not sample, such as longer droughts and larger floods. Chapter~\ref{ch:results-product-b} reports the comparison.
+
+\subsection{Model infeasibilities}
+
+Extended stochastic sequences can trigger CalSim operational rule interactions that rarely or never occur in historical-length runs: multi-year droughts beyond historical severity can deplete carryover storage until operational rules conflict and the solver finds no feasible solution. Such infeasibilities need not be errors in the stochastic inputs; they can mark edge cases in CalSim's operational logic that call for model refinement. Appendix~\ref{app:sjr-infeasibility} covers the solver infeasibilities of the Product B runs on the San Joaquin River.

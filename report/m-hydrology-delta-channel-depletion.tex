@@ -1,0 +1,25 @@
+\section{Delta channel depletion}\label{sec:mod-hydrology-delta-channel-depletion}
+
+Delta Channel Depletion (DCD, \texttt{mod\_hydrology/delta\_channel\_depletion/}) represents consumptive use and seepage in the Sacramento-San Joaquin Delta. The model runs in its ``planning study'' configuration, which matches the CalSim 3 DCR 2023 baseline: it assumes the equilibrium groundwater and land use conditions of long-term planning. The ``historical study'' configuration would inject year-specific calibration adjustments that synthetic climate alone cannot reproduce.
+
+\subsection{Methodology}
+
+Temperature and precipitation data come from WGEN without additional processing. The DETAW component computes crop water demands from them, and the DCD model reads those demands to simulate agricultural water use, seepage, and return flows across the Delta islands. The project runs DCD version 2.1, whose inputs include the groundwater contribution rate (held constant at 0.4 for the planning study configuration), irrigation efficiency parameters, and land use classifications.
+
+For each climate set, \texttt{\_1\_compile\_precip\_DETAW.py} compiles the station climate data and \texttt{\_1b\_prepare\_dcd\_run.py} writes it, with the set's Sacramento Valley water year types, into a copy of the planning study run. DCD.py then runs DETAW and DCD, and \texttt{\_1c\_build\_cs3sv\_dss.py} writes the DSS file the postprocessors read. DCD.py goes on when DETAW fails and reruns its kernel on the DETAW output already in the folder, so \texttt{\_1b\_prepare\_dcd\_run.py} empties \texttt{DETAW/Output} and \texttt{DCD/Output/CALSIM3} before each run, and \texttt{\_1c\_build\_cs3sv\_dss.py} checks that DETAW's precipitation output matches the run's climate data and calendar and that the node and island records end at the calendar's last month. The planning study repeats the historical 2015 land use in every year, and every set runs on it with its own water year types. A Product B chunk runs through WY2021, so its run folder needs rows 2019-2021 added to the planning study's groundwater rate file, \texttt{GW\_RATES\_CALSIM3.TXT}.
+
+\begin{figure}[htbp]
+\caption{Mean annual volume of the 28 DCD SVs, Historical\_Unsplit minus the planning study run, WY 1922-2018}\label{fig:g-dcd-differences}
+\includegraphics[width=\textwidth,alt={Two bar charts over the 28 DCD SVs, the difference in mean annual volume in TAF per year on top and in percent below, with bars colored by Part C. In TAF per year the largest bars are the falls of DRN_SAC_SOUTH and DP_DELTA_DCD, and the seepage bars stay near zero.}]{figures/input-generation/dcd_annual-difference-by-sv.png}
+\dwrnote{Difference in TAF/yr (top) and percent (bottom), colored by Part C.}
+\end{figure}
+
+The master inventory requires 28 DCD variables, and the model writes 24 of them: irrigation, seepage and drainage at eight CalSim nodes. \texttt{\_1c\_build\_cs3sv\_dss.py} adds the deep percolation (DP\_DELTA\_DCD, DP\_WBA50\_DCD) and groundwater flow (GW\_DELTA\_DCD, GW\_WBA50\_DCD) of the Delta and of WBA 50. Each is the sum over the 168 islands of the island's flow times its share of that area. Mohammad Hasan of DWR's Modeling Support Office provided the shares (\texttt{reference/WeightedRatiosForDCD.csv}); each island's Delta and WBA 50 shares add to 1.
+
+\subsection{Comparison with the baseline}
+
+\texttt{\_2\_postprocess\_single.py\ -\/-product\ historical\ -\/-skip-validate} compares the 28 DCD SVs of the Historical\_Unsplit run with the planning study run over WY 1922-2018. The planning study reproduces the mean annual volumes of the CalSim 3 baseline SVs within 0.05\%. The DSS files hold monthly flows in CFS, and the comparison converts each month to a volume in TAF before summing the water year.
+
+The largest differences are in drainage and deep percolation (Figure~\ref{fig:g-dcd-differences}). Drainage at Sacramento South (DRN\_SAC\_SOUTH) falls 9.0 TAF/yr (3.1\%) and the Delta's deep percolation (DP\_DELTA\_DCD) 5.9 TAF/yr (7.9\%); six more drainage SVs fall by 0.4 to 3.6 TAF/yr. DRN\_50\_PA2 and DP\_WBA50\_DCD rise by 0.5 and 0.2 TAF/yr, which is 12.7\% and 5.7\% of their small volumes. Irrigation changes by at most 2.0 TAF/yr (1.5\%) and groundwater flow by at most 1.2 TAF/yr (0.7\%). Seepage changes by less than 0.25 TAF/yr.
+
+A 1921-2018 run of DETAW and DCD takes about 25 minutes. Each Product B chunk runs in its own folder.

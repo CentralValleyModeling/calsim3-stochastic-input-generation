@@ -1,0 +1,32 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{diagram-style}
+\begin{document}
+\begin{tikzpicture}[node distance=6mm and 9mm,
+    box/.append style={text width=28mm},
+    key/.append style={text width=28mm}]
+  \node[key] (input) {Monthly basis value};
+  \node[box, below=of input] (bcdf) {Look up in basis CDF};
+  \node[ask, right=11mm of bcdf, minimum width=36mm] (range) {In historical\\range?};
+  \node[box, right=of range, yshift=11mm] (emp) {Empirical percentile};
+  \node[box, right=of range, yshift=-11mm] (gam) {Gamma-fitted percentile};
+  \node[box, right=11mm of emp, yshift=8mm] (invert) {Invert target CDF at percentile};
+  \node[box, below=of invert] (clip) {Clip at zero};
+  \node[key, below=of clip] (out) {Mapped CalSim value};
+
+  \begin{scope}[on background layer]
+    \node[band, fit=(input)(bcdf), inner ysep=9pt, yshift=3pt] (basis) {};
+    \node[band, fit=(invert)(out), inner ysep=9pt, yshift=3pt] (target) {};
+  \end{scope}
+  \node[bandlabel, anchor=north] at (basis.north) {Basis side (predictor)};
+  \node[bandlabel, anchor=north] at (target.north) {Target side (CalSim)};
+
+  \draw[flow] (input) -- (bcdf);
+  \draw[flow] (bcdf) -- (range);
+  \draw[flow] (range.north) |- node[lbl, pos=0.3, left] {Yes} (emp.west);
+  \draw[flow] (range.south) |- node[lbl, pos=0.3, left] {No} (gam.west);
+  \draw[flow] (emp.east) -- ++(4mm,0) |- (invert.west);
+  \draw[flow] (gam.east) -- ++(4mm,0) |- (invert.west);
+  \draw[flow] (invert) -- (clip);
+  \draw[flow] (clip) -- (out);
+\end{tikzpicture}
+\end{document}

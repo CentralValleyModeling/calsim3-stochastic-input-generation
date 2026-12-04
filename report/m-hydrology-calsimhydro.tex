@@ -1,0 +1,64 @@
+\section{CalSimHydro}\label{sec:mod-hydrology-calsimhydro}
+
+CalSimHydro (\texttt{mod\_hydrology/calsimhydro/}) is a water budget model that calculates agricultural and urban water demands, groundwater interactions, and return flows for 58 Water Budget Areas (WBAs) across California's Central Valley. It provides inputs for CalSim 3 including applied water demands, deep percolation, surface runoff, and actual evapotranspiration. By variable count, it is the largest single input category in the CalSim 3 stochastic inventory.
+
+\subsection{Methodology}
+
+CalSimHydro reads precipitation, reference ETo, crop ET and pan evaporation, all built from the climate of the set. \texttt{\_1\_compile\_precip.py} averages precipitation over the grid cells of each WBA, weighted by their area inside it. \texttt{mod\_forcing/climate/\_4\_refet\_product\_et.py} writes the reference ETo and the crop ET (Section~\ref{sec:reference-et}). For pan evaporation at Gerber (WBA 02), \texttt{\_2b\_compile\_pan\_evap.py} computes Hargreaves-Samani reference ET from temperature at the eight Gerber grid cells and quantile-maps it onto the CalSim 3 pan record, with the map fit on the historical non-detrended climate (WGEN Historical\_Unsplit) over WY 1921-2018.
+
+The external CalSimHydro and Rebalance runs of Historical\_Unsplit and Product A cover 1921-2018, and \texttt{\_3\_postprocess\_single.py} delivers their SVs over WY 1922-2018.
+
+The runs use CalSimHydro 2015 (L2015A), which DCR 2023 compatibility requires. The L2020A configuration lacks the demand units 50\_PA1, 91\_PA and 91\_PR, so the Rebalance model finds no initial time series for areas 50 and 91 in its output; the ``Existing CSHydro'' package the runs use defines these demand areas. WBA identifiers mix text and integers (WBA 73 appears as both), so \texttt{refet\_cimis\_adj.py} reads them as text before it writes the ET DSS files (Section~\ref{sec:reference-et}).
+
+WBA 90 is a stand-in for WBA 91's precipitation. No WBA 91 polygon is available (\texttt{calsim3.gpkg} has none), so \texttt{reference/WBA\_Grid\_Info.txt} lists WBA 90's 113 grid cells under WBA\_91, and WBA 91 gets WBA 90's precipitation in every set. CalSim 3's historical input gives WBA 91 a separate series, 15\% wetter than WBA 90's over WY1922-2018 (8.90 against 7.77 in/yr). Historical\_Unsplit and Product A give both areas the same 7.55 in/yr, 15\% below WBA 91's historical mean.
+
+\subsection{Comparison with the baseline}
+
+\texttt{\_3\_postprocess\_single.py\ -\/-product\ historical\ -\/-skip-validate} compares the 746 CalSimHydro SVs of the Historical\_Unsplit run with the CalSim 3 baseline SVs over WY 1922-2018. The SJR Rebalance writes 97 of them, for the San Joaquin WBAs. The run takes the set's precipitation, reference ETo, crop ET and pan evaporation together, so its differences from the baseline combine all four inputs.
+
+\begin{table}[htbp]
+\caption{Mean annual volume of the CalSimHydro SVs by Part C, CalSim 3 against Historical\_Unsplit, WY 1922-2018}\label{tab:d-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{97pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{105pt}>{\raggedleft\arraybackslash}p{58pt}>{\raggedleft\arraybackslash}p{58pt}@{}}
+\toprule
+\thead{Part C} & \thead{CalSim 3 (TAF/yr)} & \thead{Historical\_Unsplit (TAF/yr)} & \thead{Difference (TAF/yr)} & \thead{Difference (\%)} \\
+\midrule
+Applied water & 15,465 & 16,265 & +801 & +5.2 \\
+Deep percolation & 4,118 & 4,644 & +526 & +12.8 \\
+Surface runoff & 2,440 & 2,207 & -233 & -9.5 \\
+Tailwater & 3,005 & 3,075 & +69 & +2.3 \\
+Return flow (rice) & 351 & 348 & -3 & -0.9 \\
+Urban demand & 1,003 & 1,003 & 0 & 0.0 \\
+Wastewater & 503 & 503 & 0 & 0.0 \\
+\bottomrule
+\end{tabular}
+\dwrnote{The SVs are summed by Part C. Source: \texttt{baseline/annual\_difference\_by\_partc.csv}.}
+\end{table}
+
+Crops other than rice account for 778 TAF/yr of the 801 TAF/yr rise in applied water, 6.9\% above the baseline; the applied water of rice and of wetlands changes by less than 1\% (Figure~\ref{fig:d-partc-difference}). Table~\ref{tab:05-3} splits the differences into WY 1922-1971 and WY 1972-2018.
+
+\begin{figure}[htbp]
+\caption{CalSimHydro SVs by Part C, Historical\_Unsplit minus the CalSim 3 baseline, WY 1922-2018}\label{fig:d-partc-difference}
+\includegraphics[width=0.90\textwidth,alt={Bar chart of the difference in mean annual volume in TAF per year for seven Part C groups. Applied water, split into other crops, rice and wetlands, rises 801, deep percolation 526 and tailwater 69, surface runoff falls 233, and the other groups change little.}]{figures/input-generation/calsimhydro_annual-difference-by-partc.png}
+\dwrnote{Difference in mean annual volume (TAF/yr), summed by Part C, with applied water split by crop type from its Part B prefix. The labels give the total and its percent of the baseline.}
+\end{figure}
+
+Swap runs separate the four inputs. Each reruns the Historical\_Unsplit CalSimHydro model over 1921-2018 with some of CalSim 3's input files (\texttt{BASE/CalSim3/CSHydro\_Existing/inputDSS}) in place of the set's. Land use and the other files are the same in both, and the rerun without a swap reproduces the stored run exactly. Table~\ref{tab:d-2} sums the SVs that CalSimHydro writes itself and leaves out the rice and Rebalance SVs; the 6 deep percolation SVs of the Rebalance carry 13 of the 526 TAF/yr rise.
+
+\begin{table}[htbp]
+\caption{Mean annual applied water, deep percolation and surface runoff of the CalSimHydro swap runs, WY 1922-2018}\label{tab:d-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{279pt}>{\raggedleft\arraybackslash}p{47pt}>{\raggedleft\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{47pt}@{}}
+\toprule
+\thead{CalSim 3 inputs in the run} & \thead{Applied water (TAF/yr)} & \thead{Deep percolation (TAF/yr)} & \thead{Surface runoff (TAF/yr)} \\
+\midrule
+None (Historical\_Unsplit) & 13,320 & 3,924 & 2,207 \\
+\texttt{CS3\_ET.dss} & 12,568 & 3,322 & 2,170 \\
+Native-vegetation records of \texttt{CS3\_ET.dss} & 13,320 & 3,680 & 2,178 \\
+Daily precipitation & 13,324 & 4,084 & 2,528 \\
+Precipitation, \texttt{CS3\_ET.dss}, reference ETo and pan evaporation & 12,539 & 3,446 & 2,489 \\
+CalSim 3 baseline SVs & 12,515 & 3,411 & 2,440 \\
+\bottomrule
+\end{tabular}
+\dwrnote{Mean annual volume of the 278 applied water, 36 deep percolation and 42 surface runoff SVs of \texttt{CS3L2015V0Hydro\_SV.dss} that have a baseline.}
+\end{table}
+
+With all four CalSim 3 inputs the model comes within 1.0\% of the baseline applied water and deep percolation, and within 2.0\% of its surface runoff. CalSim 3's \texttt{CS3\_ET.dss} removes 752 of the 805 TAF/yr by which these applied water SVs exceed the baseline, and it lowers deep percolation by 603 TAF/yr, to 2.6\% below the baseline. Its native-vegetation records alone lower deep percolation by 245 TAF/yr, 242 of it from October to April, and leave applied water unchanged; the native-vegetation ET of CUP+ raises CalSimHydroEE deep percolation the same way (Section~\ref{sec:mod-hydrology-calsimhydro-ee}). The crop records account for the applied water and for the other 358 TAF/yr of deep percolation. In the root-zone budget (\texttt{IDC\_BUDGET.DSS}), Historical\_Unsplit crop ET runs 2,305 TAF/yr (32\%) above CalSim 3's from May to September, and its native-vegetation ET 756 TAF/yr (26\%) below from October to April. Precipitation works the other way: CalSim 3's raises deep percolation by 160 TAF/yr and surface runoff by 321 TAF/yr, so the Historical\_Unsplit precipitation accounts for the fall in surface runoff.

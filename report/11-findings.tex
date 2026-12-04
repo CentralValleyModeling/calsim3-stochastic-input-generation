@@ -1,0 +1,97 @@
+\chapter{Findings and Open Items}\label{ch:findings}
+
+Four findings explain the largest differences between the v1.1 runs and the CalSim 3 baseline
+(DCR 2023). The open items name the questions still unresolved and, where a fix is known, the
+reruns it needs.
+
+\section{Findings}\label{sec:findings}
+
+\subsection{Rim inflows before 1972}
+
+SAC-SMA's rim inflows carry no bias correction (Section~\ref{sec:mod-hydrology-rim-inflow}). The
+Bend Bridge anchor is 14.7\% below the baseline over WY1922-1971 and 1.6\% below over WY1972-2018
+(Table~\ref{tab:05-4}).
+
+The swap runs (Section~\ref{sec:swap-runs}) place most of the pre-1972 Delta inflow loss with the
+inputs other than CalSimHydro, among which the rim inflows dominate. In WY1922-1949 the Shasta basin
+is drier: its Historical\_Unsplit precipitation SV is 15.7\% below the baseline. In WY1950-1971 the
+shortfall sits in the Oroville unimpaired flow and the Millerton inflow. San Joaquin precipitation
+is 3.5\% low there while its unimpaired flow is 13.3\% low, so the rim-inflow model's response
+carries that part (Chapter~\ref{ch:diagnosis}).
+
+\subsection{CalSimHydro demand and San Luis CVP storage}
+
+In every period CalSimHydro applied water runs about 5\% above the baseline and deep percolation
+12-13\% above. Over WY1922-2018, reruns with CalSim 3's \texttt{CS3\_ET.dss} bring both within 3\% of the
+baseline and CalSimHydroEE deep percolation to 21.0 TAF/yr, against the baseline's 20.1
+(Sections~\ref{sec:mod-hydrology-calsimhydro} and~\ref{sec:mod-hydrology-calsimhydro-ee}).
+
+In the CVP south-of-Delta ag and exchange contractor units the applied-water demand
+falls 246 TAF from February to June and rises 256 TAF from July to September. San Luis CVP supplies
+the summer increase and ends September lower. Setting those units' records back to the baseline
+removes 65 of the 72 TAF that the CalSimHydro records take from San Luis CVP storage over
+WY1972-2018, when the run's whole drop is 81 TAF (35.5\%; Chapter~\ref{ch:diagnosis}). The
+Product B chunks hold San Luis CVP storage 36\% below the baseline over WY1922-2021, against 25.8\%
+for Historical\_Unsplit and 29.0\% for Product A over WY1922-2018.
+
+\subsection{The years behind Product B}
+
+WGEN resamples the climate of calendar years 1948-2018, the years with atmospheric circulation
+data, so its draws reach from WY1948 to WY2019 and WY1949-2018 are the complete water years among
+them. The baseline's mean Delta inflow over WY1949-2018 is 7.3\% above its WY1922-2021 mean.
+Product B's chunk means of Delta inflow run 8.6\% above the baseline over WY1922-2021 and 1.3\%
+above it over WY1949-2018, with four of the ten chunks above the WY1949-2018 mean and six below
+(Chapter~\ref{ch:results-product-b}).
+
+\subsection{Trinity precipitation}
+
+The baseline's Trinity precipitation SV is about 40\% below PRISM (issue \#78;
+Section~\ref{sec:mod-forcing-climate}). Historical\_Unsplit's Trinity unimpaired flow runs 40.6\%
+above the baseline over WY1922-1971 and 5.2\% above over WY1972-2018 (Table~\ref{tab:05-4}).
+
+\section{Open items and recommendations}\label{sec:open-items}
+
+\begin{itemize}
+\item
+  SAC-SMA's response in the Oroville and San Joaquin basins from WY1950 to WY1985 remains open. It
+  lies behind the pre-1972 Delta inflow loss and the Millerton shortfall
+  (Chapter~\ref{ch:diagnosis}).
+\item
+  The year-type method of I\_JBP006 remains open. Swapped together with the Millerton inflow, it
+  accounts for the whole drop of the Mendota Pool surplus and of the James Bypass over WY1972-2018
+  and for 130 of the 452 TAF/yr drop at Vernalis (Chapter~\ref{ch:diagnosis}).
+\item
+  The tenfold precipitation values of the historical non-detrended climate (WGEN
+  Historical\_Unsplit) are corrected only within SAC-SMA's 4,410 cells. Elsewhere \texttt{utils/wgen.py}
+  has no table yet and warns about each summer spike it finds.
+\item
+  SH\_UHH averages the climate over \texttt{CS3\_I\_SHSTA\_GridInfo.txt}, which counts 1,084 sq mi outside the
+  Shasta drainage, most of it the endorheic Goose Lake basin. Pointing it at
+  \texttt{CS3\_I\_SHSTA\_no\_gooselake\_GridInfo.txt} needs a rerun of \texttt{\_2\_uhh\_basin\_averages.py} for all three
+  sets and new compiles.
+\item
+  The reservoir database gives ALDER the coordinates of Caples Lake, so its evaporation in every set
+  runs 33\% below the baseline; the cell near Alder Creek gives 3.4\% below. The fix needs a rerun of
+  \texttt{\_2\_run\_reservoir\_evap.py} for all three sets and new compiles
+  (Section~\ref{sec:mod-reservoir-evaporation}).
+\item
+  \texttt{\_4\_pge\_wy\_allocation.py} applies the PGE\_WY\_ALLOCATION\_SV thresholds to FOLSM\_INFLOW, though they
+  were fitted on UNIMP\_FOLS, the index they belong to: on the CalSim 3 inputs they give \(R^2\) 0.75
+  from FOLSM\_INFLOW and 0.90 from UNIMP\_FOLS. The fix needs a rerun for all three sets and new compiles
+  (Section~\ref{sec:mod-other-upper-watershed}).
+\item
+  The CUP+ ET of v1.1 departs from CalSim 3's \texttt{CS3\_ET.dss}. On Historical\_Unsplit its crop ET runs
+  32\% higher from May to September and its native-vegetation ET 26\% lower from October to April.
+  \texttt{CS3\_ET.dss} removes most of the extra CalSimHydro applied water. DWR's 2025 PyCUP historical
+  run gives the same native-vegetation ET as v1.1, and the PyCUP README cites an ET bug study of the
+  Excel CUP+. Which ET CalSim 3 should read remains open
+  (Sections~\ref{sec:mod-hydrology-calsimhydro} and~\ref{sec:mod-hydrology-calsimhydro-ee}).
+\item
+  The WGEN pool holds no climate data before 1948, so Product B cannot resample the droughts of the
+  1920s and 1930s. Paleo conditioning or a longer weather-regime record would add them.
+\item
+  DCR 2027 retires several closure terms and may update reservoir sedimentation and operating
+  rules. The modules that run external models (CalSimHydro, CalSimHydroEE, Small Watersheds,
+  Delta Channel Depletion and the Delta Salinity Model) must match its baseline, and its
+  integration tests should run the stochastic inputs.
+\end{itemize}

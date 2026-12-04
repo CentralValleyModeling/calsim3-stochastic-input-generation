@@ -1,0 +1,167 @@
+\section{Upper watershed terms}\label{sec:mod-other-upper-watershed}
+
+The upper watershed module (\texttt{mod\_other/upper\_watershed/}) preprocesses inputs for seven CalSim 3 upper watershed cycles: Upper American, Upper Feather, Upper Yuba Bear, Lower Yuba, Upper Mokelumne, Upper Stanislaus, and Upper Tuolumne Watersheds, each with detailed, isolated operations for its river system.
+
+\subsection{Scope analysis}
+
+The seven module DSS files hold 104 terms. Most already appear in the main CalSim inventory, generated through other input categories such as CalSimHydro demands, rim inflows, or external elements. With the monthly repeating patterns, the zero-value terms and the matches to the existing inventory set aside, 13 terms from 5 modules require new generation: Lower Yuba, Upper Yuba Bear, Upper American, Upper Feather, and Upper Tuolumne Watersheds. The existing inventory covers the other two modules (Upper Stanislaus and Upper Mokelumne Watersheds).
+
+Table~\ref{tab:m-1} gives the method of each of the 13 remaining terms. Each script draws its validation figures on a \texttt{-\/-product\ historical} run: the Historical\_Unsplit series against the CalSim 3 baseline over WY 1922-2018, with the \(R^2\), NSE and PBIAS of the monthly values. Figures~\ref{fig:m-s-pedro-sv} and~\ref{fig:m-pge-wy-allocation-sv} show S\_PEDRO\_SV and PGE\_WY\_ALLOCATION\_SV; Figures~\ref{fig:m-uarpforecastrelease} to~\ref{fig:m-c-mfy044-sv} in Appendix~\ref{app:input-figures} give the other terms.
+
+\begin{table}[htbp]
+\caption{Upper watershed terms that need new generation, with method and source watershed module}\label{tab:m-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{108pt}>{\centering\arraybackslash}p{86pt}>{\centering\arraybackslash}p{161pt}>{\centering\arraybackslash}p{81pt}@{}}
+\toprule
+\thead{Term - Part B} & \thead{Term - Part C} & \thead{Methodology} & \thead{Source Watershed Module} \\
+\midrule
+S\_PEDRO\_SV & STORAGE & Water Year Type Averaging & Upper Tuolumne \\
+E\_PEDRO\_SV & EVAPORATION & Storage-area polynomial (\texttt{\_5\_dnp\_evaporation.py}) & Upper Tuolumne \\
+UARPFORECASTRELEASE & STORAGE-FORECAST & Water Year Type Averaging & Upper American \\
+D\_NFA016\_ABT002\_SV & DIVERSION & Water Year Type Averaging & Upper American \\
+MFPFORECASTRELEASE & STORAGE-FORECAST & Water Year Type Averaging & Upper American \\
+P184FORECASTRELEASE & STORAGE-FORECAST & Water Year Type Averaging & Upper American \\
+C\_NFA048\_SV & CHANNEL & Quantile Mapping & Upper American \\
+C\_STH007\_SV & CHANNEL & Water Year Type Averaging & Upper Yuba Bear \\
+PGE\_WY\_ALLOCATION\_SV & RATIO & Threshold Optimization & Upper Yuba Bear \\
+C\_SFY007\_SV & CHANNEL & Quantile Mapping & Upper Yuba Bear \\
+C\_MFY044\_SV & CHANNEL & Hybrid (QM + WYT) & Upper Yuba Bear \\
+D\_SLT009\_SCT000\_SV & DIVERSION & Water Year Type Averaging & Upper Feather \\
+C\_DER001\_SV & CHANNEL & Quantile Mapping & Lower Yuba \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Methodology overview}
+
+Four approaches reconstruct the terms. Water year type monthly averaging (WYT, Section~\ref{sec:alternative-methods}) builds Don Pedro storage, the three forecast releases, the two diversions and C\_STH007\_SV, and Don Pedro evaporation follows from the averaged storage. Quantile mapping (QM) with a pass fit (Section~\ref{sec:quantile-mapping}) builds the channel flows C\_NFA048\_SV, C\_SFY007\_SV and C\_DER001\_SV from rim inflows. The hybrid (QM + WYT), the mean of the two reconstructions (Section~\ref{sec:alternative-methods}), builds C\_MFY044\_SV. Threshold optimization, a step function of an annual flow index with boundaries fitted to the baseline, builds PGE\_WY\_ALLOCATION\_SV.
+
+\subsection{Water year type averaging}
+
+WYT monthly averaging reconstructs seven upper watershed terms, in the Upper Tuolumne, Upper American, Upper Yuba Bear, and Upper Feather watershed modules.
+
+\subsubsection{S\_PEDRO\_SV (storage, Upper Tuolumne)}
+
+Don Pedro storage is a pre-processed input to the Upper Tuolumne Watershed module and enters State and Federal Project (SFP) sharing account calculations. Quantile mapping does not suit it. Mapping the storage levels directly introduces abrupt discontinuities at water year boundaries when splicing sequences from different historical analogues, and mapping the monthly change in storage (delta-S) accumulates mapping errors across monthly integration steps, so trajectories drift away from the plausible storage range over multi-year dry periods.
+
+San Joaquin water year type (WYT) monthly averaging takes the mean Don Pedro storage for each of the five WYT classes (Wet, Above Normal, Below Normal, Dry, Critical) and assigns the corresponding class mean to each synthetic month.
+
+\begin{figure}[htbp]
+\caption{S\_PEDRO\_SV (TAF), Historical\_Unsplit WYT reconstruction against the CalSim 3 baseline, WY 1922-2018}\label{fig:m-s-pedro-sv}
+\includegraphics[width=\textwidth,alt={Left panel: monthly Don Pedro storage in TAF, WY 1922-2018, for the CalSim 3 baseline and the Historical_Unsplit WYT reconstruction. Right panel: non-exceedance curves of the two series.}]{figures/input-generation/upper-watershed_S_PEDRO_SV.png}
+\dwrnote{Monthly time series (left) and non-exceedance CDF (right), from \texttt{\_1\_wyt\_monthlyavg.py\ -\/-product\ historical}.}
+\end{figure}
+
+The reconstruction (Figure~\ref{fig:m-s-pedro-sv}) has \(R^2 = 0.45\), NSE = 0.45 and PBIAS = -0.8\%, with a mean storage of 1,438 TAF against the baseline's 1,450 TAF. It follows the seasonal fill and drawdown, but the class means never go below 882 TAF. The baseline falls below that level in 100 months of WY 1924-1925, 1931-1932, 1961-1963, 1977-1978, 1988-1993 and 2014-2016, down to 387 TAF in November 1977. The SFP sharing account calculations that read this storage depend mainly on the annual year type, which the reconstruction carries.
+
+\subsubsection{E\_PEDRO\_SV (evaporation, Upper Tuolumne)}
+
+\texttt{\_5\_dnp\_evaporation.py} computes Don Pedro evaporation in CFS from the reconstructed storage S\_PEDRO\_SV and the Don Pedro evaporation rate ER\_PEDRO (in/month) of Section~\ref{sec:mod-reservoir-evaporation}. A degree-2 polynomial in storage, fitted to the surface area back-calculated from the CalSim 3 storage, rate and evaporation, gives the surface area. Over WY 1922-2018 the Historical\_Unsplit series has \(R^2 = 0.97\) and NSE = 0.96 against the baseline, and 53.5 TAF/yr against 55.7 TAF/yr (-4.0\%).
+
+\subsubsection{UARPFORECASTRELEASE (storage-forecast, Upper American)}
+
+Upper American River forecast release is a storage-forecast signal for the upstream reservoirs feeding Folsom Lake, expressed in TAF and oscillating between negative winter values (reservoir holding, reduced releases) and positive summer values (augmented releases). The term feeds the Folsom envelope calculations, which adjust Folsom full natural flow by the forecast release to set operating targets.
+
+Sacramento Valley Water Year Type monthly averaging assigns the mean monthly forecast release of each of the five WYT classes to each synthetic month.
+
+The reconstruction (Figure~\ref{fig:m-uarpforecastrelease}) has \(R^2 = 0.77\) and NSE = 0.77; it reproduces the seasonal sign reversal and the larger releases of wet years. Its months span -79 to 52 TAF, inside the baseline's -127 to 79 TAF. The PBIAS of 836\% carries no meaning for this signed term: its positive and negative months nearly cancel, and the baseline averages 0.01 TAF a month.
+
+\subsubsection{MFPFORECASTRELEASE (storage-forecast, Upper American)}
+
+Middle Fork Pit forecast release is a storage-forecast signal for the Middle Fork American River reservoirs upstream of Folsom Lake. It follows the seasonal regulation pattern of UARPFORECASTRELEASE: negative values in winter (reservoir holding) and positive values in summer (augmented releases). It uses Sacramento Valley WYT monthly averaging.
+
+The reconstruction (Figure~\ref{fig:m-mfpforecastrelease}) has \(R^2 = 0.73\) and NSE = 0.73. The class means smooth the deepest winter holds: the reconstruction reaches -76 TAF, the baseline -151 TAF. The PBIAS of -2,213\% is an artifact of the near-zero denominator, since the baseline averages -0.01 TAF a month.
+
+\subsubsection{P184FORECASTRELEASE (storage-forecast, Upper American)}
+
+P184 forecast release is the third American River storage forecast term, with the same seasonal regulation pattern as UARPFORECASTRELEASE and MFPFORECASTRELEASE. Together the three forecast release terms drive Folsom storage envelope management. Sacramento Valley Water Year Type monthly averaging assigns the mean monthly forecast release of each WYT class to each synthetic month.
+
+The reconstruction (Figure~\ref{fig:m-p184forecastrelease}) has \(R^2 = 0.76\) and NSE = 0.76. Its months span -12.1 to 7.4 TAF, the baseline's -19.1 to 9.6 TAF. The baseline averages 0.003 TAF a month, so the PBIAS of 518\% is again an artifact of the near-zero denominator.
+
+\subsubsection{D\_NFA016\_ABT002\_SV (diversion, Upper American)}
+
+North Fork American River at Auburn Tunnel Pump Station diversion follows a consistent seasonal pattern, cycling between near-zero winter values and a near-constant level of about 2.1 TAF in active diversion months. It uses Sacramento Valley WYT monthly averaging.
+
+The reconstruction (Figure~\ref{fig:m-d-nfa016-abt002-sv}) has \(R^2 = 0.98\), NSE = 0.98 and PBIAS = 0.5\%, with 9.20 TAF/yr against the baseline's 9.15 TAF/yr.
+
+\subsubsection{C\_STH007\_SV (channel flow, Upper Yuba Bear)}
+
+Newcastle Powerplant near Newcastle channel flow follows a seasonal pattern set by operational releases and inter-basin transfers, which correlate more strongly with overall water year conditions than with individual monthly flows. It uses Sacramento Valley WYT monthly averaging.
+
+The reconstruction (Figure~\ref{fig:m-c-sth007-sv}) has \(R^2 = 0.86\), NSE = 0.86 and PBIAS = -1.9\%, with 94.3 TAF/yr against the baseline's 96.1 TAF/yr. The class means peak at 13.8 TAF in a month; the baseline's peaks reach 18.3 TAF.
+
+\subsubsection{D\_SLT009\_SCT000\_SV (diversion, Upper Feather)}
+
+Diversion at Slate Creek Tunnel in the Upper Feather watershed follows a consistent seasonal pattern, cycling between near-zero winter values and peaks of about 18-21 TAF in high-diversion months. It uses Sacramento Valley WYT monthly averaging.
+
+The reconstruction (Figure~\ref{fig:m-d-slt009-sct000-sv}) has \(R^2 = 0.86\), NSE = 0.86 and PBIAS = -4.1\%, with 73.8 TAF/yr against the baseline's 77.0 TAF/yr. Its largest month is 17.9 TAF, the baseline's 20.5 TAF.
+
+\subsection{Quantile mapping}
+
+Quantile maps from rim inflows build three upper watershed channel flow terms, in the Upper American, Upper Yuba Bear, and Lower Yuba watershed modules.
+
+\subsubsection{C\_NFA048\_SV (channel flow, Upper American)}
+
+North Fork American channel flow is quantile-mapped from \texttt{I\_NFA054}, the CalSim 3 matching term (highest R-squared correlation to C\_NFA048\_SV across the full CS3 input DSS screening).
+
+The quantile map (Figure~\ref{fig:m-c-nfa048-sv}) has \(R^2 = 0.88\), NSE = 0.88 and PBIAS = -2.0\%, with 350.4 TAF/yr against the baseline's 357.7 TAF/yr. The largest months fall short: 200 TAF against the baseline's 286 TAF, and the CDF of Historical\_Unsplit lies under the baseline's at the top of the range.
+
+\subsubsection{C\_SFY007\_SV (channel flow, Upper Yuba Bear)}
+
+South Fork Yuba channel flow is quantile-mapped from the sum of 45 Folsom arcs (the arcs of UNIMP\_FOLS less I\_RUB002, which is zero). \texttt{FOLSOM\_INFLOW} has the highest R-squared correlation to C\_SFY007\_SV across the full CS3 input DSS screening, but it is itself a quantile-mapped alias of UNIMP\_FOLS, so the map reads the arcs instead.
+
+South Fork Yuba flow comes out 5.7\% low (PBIAS), at 282.0 TAF/yr against the baseline's 299.1 TAF/yr, with \(R^2 = 0.84\) and NSE = 0.84 (Figure~\ref{fig:m-c-sfy007-sv}). Its largest month is 226 TAF, the baseline's 290 TAF.
+
+\subsubsection{C\_DER001\_SV (channel flow, Lower Yuba)}
+
+Lower Yuba channel flow is quantile-mapped from the sum of the four Deer Creek arcs: \texttt{I\_DER001}, \texttt{I\_DER004}, \texttt{I\_SCOTF} and \texttt{I\_SFD003}.
+
+The quantile map (Figure~\ref{fig:m-c-der001-sv}) has \(R^2 = 0.89\), NSE = 0.89 and PBIAS = 1.8\%, with 82.0 TAF/yr against the baseline's 80.6 TAF/yr. Its largest month is 77.8 TAF, the baseline's 92.5 TAF.
+
+\subsection{Hybrid (QM + WYT)}
+
+One upper watershed term uses the hybrid method, the mean of a quantile map and a WYT average, because neither approach alone performs adequately.
+
+\subsubsection{C\_MFY044\_SV (channel flow, Upper Yuba Bear)}
+
+Middle Fork Yuba minimum channel flow shows unusual peak patterns that neither quantile mapping nor WYT averaging captures on its own. QM tends to overfit to extreme years and can overshoot the peaks, while WYT averaging smooths out year-to-year variability that is physically meaningful in the Middle Fork system. The hybrid averages the two reconstructions: it takes the interannual variability of QM and the stable seasonal structure of WYT, which reduces the peak overshoot and keeps the year-to-year signal of the historical record.
+
+The QM component is a pass fit from the sum of the two Middle Yuba arcs, \texttt{I\_JKSMD} and \texttt{I\_MFY013}. The WYT component is San Joaquin Water Year Type monthly averaging: it computes the conditional monthly mean of each of the five WYT classes and assigns the corresponding class mean to each synthetic month. The reconstruction is the arithmetic average of the two component series.
+
+The hybrid (Figure~\ref{fig:m-c-mfy044-sv}) has \(R^2 = 0.69\), NSE = 0.69 and PBIAS = -2.6\%, with 22.1 TAF/yr against the baseline's 22.7 TAF/yr. The wet-season peaks come out lower: the largest month is 37.1 TAF, the baseline's 56.5 TAF.
+
+\subsection{Threshold optimization}
+
+One upper watershed term uses threshold optimization: optimized thresholds on an annual flow index set its discrete output values.
+
+\subsubsection{PGE\_WY\_ALLOCATION\_SV (ratio, Upper Yuba Bear)}
+
+The PG\&E Water Year Allocation ratio sets the contractual water allocation by annual water availability, from 0.40 (severe shortage) to 1.00 (full allocation). All allocation changes occur in May: the ratio moves from 1.0 to a restricted level and holds it through the following April before it resets. The term appears in the Upper Yuba Bear module as it affects Stanislaus River system operations through PG\&E facilities.
+
+The baseline holds 26 distinct ratios over WY 1922-2018, from 0.39 to 1.00, and the reconstruction uses five levels: 1.00, 0.90, 0.80, 0.60 and 0.40. The fit takes the annual Folsom unimpaired flow of CalSim 3 (UNIMP\_FOLS) as its index, with optimized boundaries separating the five levels. Excel Solver's GRG Nonlinear algorithm fits the four boundaries simultaneously to maximize \(R^2\), which reaches 0.90 on UNIMP\_FOLS (Table~\ref{tab:m-2}).
+
+\begin{table}[htbp]
+\caption{PG\&E water year allocation ratio by annual Folsom unimpaired flow}\label{tab:m-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{68pt}>{\raggedleft\arraybackslash}p{58pt}@{}}
+\toprule
+\thead{Annual Folsom Unimpaired Flow (TAF)} & \thead{Allocation Ratio} \\
+\midrule
+\(\leq\) 488 & 0.40 \\
+489 - 801 & 0.60 \\
+802 - 957 & 0.80 \\
+958 - 1,146 & 0.90 \\
+\(>\) 1,146 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Solver-optimized threshold boundaries are 488.24, 800.72, 957.08, and 1,146.02 TAF. The same approach applies to other threshold-based CalSim inputs: a nonlinear solver fits parameterized threshold boundaries to maximize correlation with historical values, which avoids subjective manual threshold selection. \texttt{\_4\_pge\_wy\_allocation.py} applies the logic from May of the triggering water year through the following April.
+
+\texttt{\_4\_pge\_wy\_allocation.py} applies the thresholds to the water-year total of the rim-inflow SV FOLSM\_INFLOW in every set (\texttt{reference/PGE\_WY\_ALLOCATION\_config.json}). Applied to the CalSim 3 inputs over WY 1922-2018, the thresholds match the baseline ratio with \(R^2 = 0.90\) from UNIMP\_FOLS and \(R^2 = 0.75\) from FOLSM\_INFLOW. Reading FOLSM\_INFLOW is an error: the thresholds belong to UNIMP\_FOLS, the index of the fit. The delivered PGE\_WY\_ALLOCATION\_SV of all three sets reads FOLSM\_INFLOW until the code changes and \texttt{\_4\_pge\_wy\_allocation.py} reruns.
+
+\begin{figure}[htbp]
+\caption{PGE\_WY\_ALLOCATION\_SV, Historical\_Unsplit threshold reconstruction against the CalSim 3 baseline, WY 1922-2018}\label{fig:m-pge-wy-allocation-sv}
+\includegraphics[width=\textwidth,alt={Left panel: monthly PG and E water year allocation ratio, WY 1922-2018, for the CalSim 3 baseline and the Historical_Unsplit threshold reconstruction. Right panel: non-exceedance curves of the two series.}]{figures/input-generation/upper-watershed_PGE_WY_ALLOCATION_SV.png}
+\dwrnote{From \texttt{\_4\_pge\_wy\_allocation.py\ -\/-product\ historical}.}
+\end{figure}
+
+The Historical\_Unsplit ratio (Figure~\ref{fig:m-pge-wy-allocation-sv}) has \(R^2 = 0.78\), NSE = 0.74 and PBIAS = 2.1\%. It falls below 1.0 in 13 of the 97 water years, the baseline in 25, and the baseline's ratios between the five levels show in the CDF as steps the reconstruction does not have.
