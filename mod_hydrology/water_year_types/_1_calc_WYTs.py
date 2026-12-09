@@ -3,11 +3,13 @@ Calculate Water Year Types (WYTs)
 =================================
 Sacramento Valley 40-30-30 and San Joaquin Valley 60-20-20 indices and year types from the
 four-river unimpaired rim inflows, over every water year of the rim-inflow SVs:
-Historical_Unsplit and Product A (WY1916-2018) and each Product B chunk (WY1922-2021).
+Historical_Unsplit and Product A (the water years of the model run; SAC-SMA: WY1922-2018) and
+each Product B chunk (WY1922-2021).
 
 The recursion starts from the CDEC index of the year before the first (reference/cdec_wyt.txt
-values: WY1915 for the single series, WY1921 for every Product B chunk, since each chunk, like
-its CalSim run, starts from the baseline's WY1921 state).
+values: WY1921 for a series that starts in WY1922, as every Product B chunk does, since each
+chunk, like its CalSim run, starts from the baseline's WY1921 state; WY1915 for a model run
+that starts in WY1916).
 
 Inputs
 ------
@@ -278,8 +280,8 @@ def process_product_b(input_dir, output_dir, thresholds):
 def main():
     parser = argparse.ArgumentParser(description='Calculate Water Year Types for CalSim')
     parser.add_argument('--product', choices=['historical', 'A', 'B'], required=True,
-                        help='historical (unsplit climate) or A, WY1916-2018, '
-                             'or B (ten 100-year chunks)')
+                        help="historical (unsplit climate) or A, the model run's water years, "
+                             "or B (ten 100-year chunks)")
     parser.add_argument('--input',
                         help="The rim-inflow TS file (historical, A) or folder (B); default: "
                              "the builder's output for the product")

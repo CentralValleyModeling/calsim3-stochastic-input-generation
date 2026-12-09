@@ -46,6 +46,7 @@ from utils.wgen_calendar import require_stamp_days, stamp_month_of_day, water_ye
 LABEL = "VIC"
 FORCINGS = {"historical": "Historical_Unsplit", "A": "WGEN_Product_A_1", "B": "WGEN_Product_B_1"}
 BUILT = {"historical", "A", "B"}
+VARIABLES = ("prcp", "tmax", "tmin", "wind")
 
 # the model's files, relative to its folder; version() hashes them
 FILES = {
@@ -157,7 +158,7 @@ def _write_cell(job) -> str:
     if forcing == "B":
         require_stamp_days(len(w), f"BASE cell {key}")
     cols, _ = _forcing_values(forcing, key, w, x10, resampled)
-    pd.DataFrame(dict(zip(("prcp", "tmax", "tmin", "wind"), cols))).to_csv(
+    pd.DataFrame(dict(zip(VARIABLES, cols))).to_csv(
         out, sep="\t", header=False, index=False, lineterminator="\n")
     return key
 
@@ -191,7 +192,7 @@ def _check_cell(job) -> dict:
         raise SystemExit(f"{path.name}: {got.shape[0]} rows x {got.shape[1]}, BASE has {len(w)} days")
     want, hits = _forcing_values(forcing, key, w, x10, resampled)
     out = {"key": key, "days": len(w), "x10_pairs": len(hits)}
-    for j, v in enumerate(("prcp", "tmax", "tmin", "wind")):
+    for j, v in enumerate(VARIABLES):
         diff = np.abs(got[:, j] - want[j])
         out[v] = (float(diff.max()), int((diff > 0).sum()))
     return out
@@ -216,7 +217,7 @@ def check_inputs(repo: Path, forcing: str, files: list[Path], read_base,
     rows = []
     with ProcessPoolExecutor(WORKERS) as pool:
         for i, r in enumerate(pool.map(_check_cell, jobs, chunksize=8), 1):
-            for v in ("prcp", "tmax", "tmin", "wind"):
+            for v in VARIABLES:
                 rows.append({"variable": v, "cells": 1, "days": r["days"],
                              "max_abs_diff": r[v][0], "outside_tol": r[v][1],
                              "x10_pairs": r["x10_pairs"] if v == "prcp" else 0,

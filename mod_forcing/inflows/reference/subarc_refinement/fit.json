@@ -1,0 +1,186 @@
+{
+ "features": [
+  "msin",
+  "mcos",
+  "lshare",
+  "lshare_l1",
+  "lshare_l2",
+  "lshare_l3",
+  "lshare_l6",
+  "lshare_l12",
+  "lsys"
+ ],
+ "x_mean": [
+  -3.565721430579254e-21,
+  -7.401208062217152e-17,
+  -0.0014232526101101743,
+  -0.0018300350094665044,
+  -0.0021086354154468854,
+  -0.002152456733408436,
+  -0.00235180086989084,
+  -0.0027830731311515922,
+  -0.009917024425808274
+ ],
+ "x_std": [
+  0.7071067821865475,
+  0.7071067821865475,
+  0.6561656874721938,
+  0.6564215006124704,
+  0.6567252327240222,
+  0.6568329793111864,
+  0.6570842353342362,
+  0.6574237525935048,
+  1.3829328986797316
+ ],
+ "mu": 0.0,
+ "inflow_model": "sacsma",
+ "model_pin": "e19bf38b65aeb3c14ee69e7daa8a74540b125b54",
+ "model": "SAC-SMA",
+ "written_utc": "2026-12-08T01:58:10+00:00",
+ "climate_response": false,
+ "model_flows": {
+  "file": "mod_forcing/inflows/output/_2_run_product/Historical_Unsplit/arc_inflow_monthly.csv",
+  "sha256": "c5b9925bcece4409d71ea1af0b5efc05e9ec180ac987550300a14ab562233b89",
+  "run_written_utc": "2026-12-08T01:57:34+00:00"
+ },
+ "target": {
+  "dss": "CalSim3/__calsim_sv_default__.dss",
+  "part_c": "INFLOW",
+  "sha256": "72bb39d8244fc4207a86b34a3f90e923617afbd38f3e897fd64b07838de6d261"
+ },
+ "fit_wy": [
+  1950,
+  2015
+ ],
+ "holdout_wy": [
+  1976,
+  1985
+ ],
+ "epochs": 300,
+ "seed": 0,
+ "selection_rule": "higher out-of-fold median KGE",
+ "kge_holdout": {
+  "model": {
+   "non-anchor": {
+    "n": 53,
+    "median": 0.4844,
+    "mean": 0.4755,
+    "p10": 0.0503,
+    "below_0": 4
+   },
+   "single-arc system": {
+    "n": 7,
+    "median": 0.8852,
+    "mean": 0.8768,
+    "p10": 0.8022,
+    "below_0": 0
+   },
+   "sub-arc": {
+    "n": 139,
+    "median": 0.6996,
+    "mean": 0.6114,
+    "p10": 0.2155,
+    "below_0": 9
+   },
+   "all rim arcs": {
+    "n": 199,
+    "median": 0.6884,
+    "mean": 0.5845,
+    "p10": 0.1346,
+    "below_0": 13
+   }
+  },
+  "refined": {
+   "non-anchor": {
+    "n": 53,
+    "median": 0.4844,
+    "mean": 0.4755,
+    "p10": 0.0503,
+    "below_0": 4
+   },
+   "single-arc system": {
+    "n": 7,
+    "median": 0.8852,
+    "mean": 0.8768,
+    "p10": 0.8022,
+    "below_0": 0
+   },
+   "sub-arc": {
+    "n": 139,
+    "median": 0.8362,
+    "mean": 0.7951,
+    "p10": 0.6467,
+    "below_0": 1
+   },
+   "all rim arcs": {
+    "n": 199,
+    "median": 0.8096,
+    "mean": 0.7129,
+    "p10": 0.349,
+    "below_0": 5
+   }
+  }
+ },
+ "kge_train": {
+  "model": {
+   "non-anchor": {
+    "n": 53,
+    "median": 0.5777,
+    "mean": 0.4786,
+    "p10": 0.1573,
+    "below_0": 5
+   },
+   "single-arc system": {
+    "n": 7,
+    "median": 0.8897,
+    "mean": 0.8728,
+    "p10": 0.7722,
+    "below_0": 0
+   },
+   "sub-arc": {
+    "n": 139,
+    "median": 0.7224,
+    "mean": 0.6183,
+    "p10": 0.2091,
+    "below_0": 11
+   },
+   "all rim arcs": {
+    "n": 199,
+    "median": 0.7089,
+    "mean": 0.59,
+    "p10": 0.1636,
+    "below_0": 16
+   }
+  },
+  "refined": {
+   "non-anchor": {
+    "n": 53,
+    "median": 0.5777,
+    "mean": 0.4786,
+    "p10": 0.1573,
+    "below_0": 5
+   },
+   "single-arc system": {
+    "n": 7,
+    "median": 0.8897,
+    "mean": 0.8728,
+    "p10": 0.7722,
+    "below_0": 0
+   },
+   "sub-arc": {
+    "n": 139,
+    "median": 0.8918,
+    "mean": 0.878,
+    "p10": 0.7895,
+    "below_0": 0
+   },
+   "all rim arcs": {
+    "n": 199,
+    "median": 0.8665,
+    "mean": 0.7714,
+    "p10": 0.4365,
+    "below_0": 5
+   }
+  }
+ }
+}

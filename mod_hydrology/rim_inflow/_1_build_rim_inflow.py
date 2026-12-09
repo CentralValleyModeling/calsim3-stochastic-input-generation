@@ -23,18 +23,21 @@ method in reference/CalSim3_inflow_mapping.csv (CS3_Inflow, Source, Method):
 
 Products
 --------
-- A          : Product A (WGEN scenario 1), WY1916-2018, the whole model run; its SV-format
-               file keeps WY1922-2018 (utils.paths.DELIVERY_WY), what the compiler delivers
+- A          : Product A (WGEN scenario 1), every water year of the model run (SAC-SMA:
+               WY1922-2018); its SV-format file keeps WY1922-2018 (utils.paths.DELIVERY_WY),
+               what the compiler delivers
 - B          : Product B (WGEN scenario 1), 10 chunks of 100 water years, each labelled
                WY1922-2021 (utils.wgen_calendar); a qmap SV is mapped once over all 10 chunks
-- historical : Historical_Unsplit (WGEN), WY1916-2018, the whole model run; its SV-format file
-               keeps WY1922-2018 like A's; the absorb fits also read this run
+- historical : Historical_Unsplit (WGEN), every water year of the model run, with an SV-format
+               file like A's; the absorb fits also read this run
 
 Inputs
 ------
-- the model's arc flows, <generated>/mod_forcing/inflows/output/_2_run_product/<set>/
-  arc_inflow_monthly.csv (utils.paths.get_arc_inflows), only from a run of the configured
-  model at the pin ``inflow_pin`` (its run_manifest.json; utils.paths.require_pinned_run)
+- the arc flows, <generated>/mod_forcing/inflows/output/<_4_apply_subarc_refinement, or
+  _2_run_product with subarc_refinement off>/<set>/arc_inflow_monthly.csv
+  (utils.paths.get_arc_inflows), only from a run of the configured model at the pin
+  ``inflow_pin``, refined as the config says (its run_manifest.json;
+  utils.paths.require_pinned_run)
 - reference/CalSim3_inflow_mapping.csv
 - <base>/CalSim3/__calsim_sv_default__.dss: CalSim3 series for the qmap fits
 - inventory/_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx, sheet MASTER: the
@@ -94,7 +97,7 @@ DSS_FILE = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
 INVENTORY_XLSX = get_inventory_dir() / "_MASTER_INVENTORY_FOR_STOCHASTIC_INPUT_GENERATION_.xlsx"
 
 METHODS = ("arc", "sum", "qmap", "zero", "wyt", "none")
-PRODUCT_WY = {"A": (1916, 2018), "B": LABEL_WY, "historical": (1916, 2018)}  # B: per chunk
+PRODUCTS = ("historical", "A", "B")
 
 
 def wy_index(wy: tuple[int, int]) -> pd.DatetimeIndex:
@@ -178,9 +181,11 @@ def to_frame(values: pd.Series) -> pd.DataFrame:
 
 def build(product: str, mapping: pd.DataFrame, part_c: dict):
     """The SVs of every method built here, per chunk: ``{chunk: {SV: series}}``, with the one
-    chunk ``None`` for A and historical; the qmap fits; and the mapping."""
+    chunk ``None`` for A and historical; the qmap fits; the mapping; and the water years of a
+    series (first, last): those of the model run, for B each chunk's labels."""
     arcs = pd.read_csv(get_arc_inflows(product), parse_dates=["date"])
-    out_index = wy_index(PRODUCT_WY[product])
+    wy = LABEL_WY if product == "B" else (int(arcs["WY"].min()), int(arcs["WY"].max()))
+    out_index = wy_index(wy)
     chunks = sorted(arcs["chunk"].unique()) if "chunk" in arcs else [None]
     models = {}
     for c in chunks:
@@ -224,7 +229,7 @@ def build(product: str, mapping: pd.DataFrame, part_c: dict):
             "product_source_taf_yr": basis_sim.sum() / n_out,
             "product_ratio": mapped.sum() / basis_sim.sum(),
         })
-    return built, pd.DataFrame(fits), mapping
+    return built, pd.DataFrame(fits), mapping, wy
 
 
 def sv_frames(mapping: pd.DataFrame, built: dict) -> dict:
@@ -245,7 +250,7 @@ def sv_frames(mapping: pd.DataFrame, built: dict) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description="Build the rim-inflow SVs from the rim-inflow model.")
-    ap.add_argument("--product", choices=list(PRODUCT_WY), required=True)
+    ap.add_argument("--product", choices=PRODUCTS, required=True)
     args = ap.parse_args()
 
     mapping = read_mapping()
@@ -258,12 +263,11 @@ def main():
     manifest = require_pinned_run(get_arc_inflows(args.product).parent)
     paths = get_rim_inflow_outputs(args.product)
     remove_tree(paths["dir"])          # first, so a failed build leaves no old SVs behind
-    built, fits, mapping = build(args.product, mapping, part_c)
+    built, fits, mapping, wy = build(args.product, mapping, part_c)
     paths["dir"].mkdir(parents=True)
     (paths["dir"] / INFLOW_PROVENANCE).write_text(json.dumps(manifest, indent=1))
 
     fits.to_csv(paths["dir"] / "qmap_fits.csv", index=False, float_format="%.4f")
-    wy = PRODUCT_WY[args.product]
     if args.product == "B":
         for c, sv_set in built.items():
             for name, frame in sv_frames(mapping, sv_set).items():

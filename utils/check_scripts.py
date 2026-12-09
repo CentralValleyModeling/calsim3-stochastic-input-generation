@@ -60,6 +60,8 @@ SINGLE_SERIES_SCRIPTS = [
     "mod_other/upper_watershed/_0_load_sv.py",
     "mod_forcing/inflows/_1_build_forcing.py",
     "mod_forcing/inflows/_2_run_product.py",
+    "mod_forcing/inflows/_3_fit_subarc_refinement.py",
+    "mod_forcing/inflows/_4_apply_subarc_refinement.py",
     "mod_forcing/climate/_1_pp_point_locations.py",
     "mod_forcing/climate/_2_uhh_basin_averages.py",
     "mod_forcing/climate/_3_refet_f1_factors.py",

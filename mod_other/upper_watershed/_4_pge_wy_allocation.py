@@ -14,8 +14,9 @@ Thresholds (reference/PGE_WY_ALLOCATION_config.json):
     <= 1146.02          0.9
     > 1146.02           1.0
 
-Oct 1921 - Apr 1922 take the WY1921 ratio: from the model run for Historical_Unsplit and
-Product A, the chunk's WY1922 ratio for each Product B chunk.
+Oct 1921 - Apr 1922 take the WY1921 ratio. A series that holds no month of WY1921 (every
+Product B chunk, and a single series whose model run starts with WY1922) takes its WY1922 ratio
+in its place.
 
 Inputs
 ------
@@ -175,8 +176,11 @@ def run_single(config: dict, product: str) -> Path:
         (wy_ratios["WY"] >= START_WY) & (wy_ratios["WY"] <= END_WY)
     ].copy()
 
-    # The WY before the first gives Oct-Apr of the first
+    # The WY before the first gives Oct-Apr of the first; a model run without it takes the
+    # first WY's ratio in its place, as a Product B chunk does
     wy_before = wy_ratios[wy_ratios["WY"] == START_WY - 1]
+    if wy_before.empty:
+        wy_before = wy_ratios[wy_ratios["WY"] == START_WY].assign(WY=START_WY - 1)
     wy_ratios_full = pd.concat([wy_before, wy_ratios_study], ignore_index=True)
 
     n_dry = len(wy_ratios_study[wy_ratios_study["Ratio"] < 1.0])

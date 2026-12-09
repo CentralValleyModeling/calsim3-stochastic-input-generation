@@ -22,6 +22,8 @@ FORCINGS
 BUILT
     The forcings whose input _1_build_forcing.py writes from BASE (into ``build_dir``, its
     output folder for the forcing); the model's checkout holds the others.
+VARIABLES
+    The variables G2 must check for each input file.
 inputs(repo, forcing, build_dir) -> list[Path]
     The climate input files the model reads for a forcing. G2 checks them, and their sha256
     ties the check to the run.
@@ -32,7 +34,7 @@ check_inputs(repo, forcing, files, read_base, n_cells) -> DataFrame
     Gate G2: compare the input files with BASE on ``n_cells`` cells, or on all of them if None.
     ``read_base(cell)`` returns one WGEN cell (y, m, d, prcp, tmax, tmin) and must pickle: the
     adapter may call it in worker processes. One row per input file and variable, with at least
-    ``input`` (the file), ``cells`` (cells checked) and ``pass``.
+    ``input`` (the file), ``variable``, ``cells`` (cells checked) and ``pass``.
 check_environment(repo, env) -> dict
     What ``env`` runs, for the manifest; ``ok`` is False unless it runs the model in ``repo``.
 run(repo, env, forcing, files, out_dir) -> list[list[str]]
@@ -47,9 +49,22 @@ gates(repo, forcing, out_dir) -> dict
     the one the model tracks at the pin) where the model tracks one, G6 (each segment of a run
     made in segments starts from the state the one before kept).
 arc_flows(forcing, out_dir) -> DataFrame
-    The run's flows: ``arc`` (CalSim3 name), ``year`` and ``month`` (calendar months; the
-    stamp months of utils.wgen_calendar for Product B), ``taf`` (TAF in the month) and
-    ``kind``, over complete water years.
+    The run's flows, the model's own: ``arc`` (CalSim3 name), ``year`` and ``month`` (calendar
+    months; the stamp months of utils.wgen_calendar for Product B), ``taf`` (TAF in the month)
+    and ``kind``, over complete water years.
+
+The sub-arc refinement is fitted on any model's Historical_Unsplit flows
+(_3_fit_subarc_refinement.py). For its optional climate-response fit a model also defines:
+
+run_climate_points(repo, env, points, out_dir) -> list[list[str]]
+    Run the model on Historical_Unsplit once per climate point of ``points`` (name -> (degC
+    added to the temperatures, precipitation scale)) into ``out_dir/<name>``, over the fit's
+    water years, skipping the passes ``out_dir`` already holds; return the commands run.
+climate_point_records(out_dir, points) -> dict[str, dict]
+    What each of those passes ran, for the fit's record; stops if a pass is not the one its
+    name stands for.
+climate_point_flows(out_dir, names) -> dict[str, DataFrame]
+    The flows of those passes, per name: ``arc``, ``year``, ``month``, ``taf``.
 
 The rim-inflow builder takes the arcs named in mod_hydrology/rim_inflow/reference/
 CalSim3_inflow_mapping.csv, so a model must deliver those arcs.

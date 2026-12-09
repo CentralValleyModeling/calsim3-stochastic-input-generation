@@ -11,7 +11,8 @@ The configuration is ``config_default.json`` (tracked), overridden key by key by
 built on another rim-inflow model. A user key that the defaults lack (keys starting with ``_``
 are comments), or a ``CSSTOCHASTIC_CONFIG`` file that does not exist, stops the import. Keys:
 ``data_dir``, ``generated_dir``, ``archive_dir``, ``inflow_model``, ``inflow_repo``,
-``inflow_env``, ``inflow_pin``. On Windows the data paths carry the long-path prefix.
+``inflow_env``, ``inflow_pin``, ``subarc_refinement``. On Windows the data paths carry the
+long-path prefix.
 
 - Folders: ``get_data_dir``, ``get_base_dir`` (``<data_dir>/BASE``), ``get_generated_dir``
   (``<data_dir>/<generated_dir>``), ``get_module_generated_dir``, ``get_archive_dir`` (the
@@ -21,11 +22,14 @@ are comments), or a ``CSSTOCHASTIC_CONFIG`` file that does not exist, stops the 
   ``DELIVERY_ROOTS`` and ``delivery_dirs`` (every module's delivery folder, in the compiler's
   order).
 - Rim-inflow model: ``get_inflow_model``, ``get_inflow_repo``, ``get_inflow_env``,
-  ``get_inflow_pin``, ``get_arc_inflows``, ``get_rim_inflow_outputs``, ``INFLOW_PROVENANCE``.
-  ``require_chain_model`` stops when this GENERATED folder holds a run of another model;
-  ``require_pinned_run`` stops unless a run comes from the configured model at its pin, with no
-  modified files, past every gate, on the inputs G2 last checked.
-- ``sha256_file``; ``remove_tree`` (deletes a folder, clearing the read-only flag OneDrive sets).
+  ``get_inflow_pin``, ``get_model_arc_flows``, ``get_rim_inflow_outputs``,
+  ``INFLOW_PROVENANCE``. ``require_chain_model`` stops when this GENERATED folder holds a run of
+  another model; ``require_pinned_run`` stops unless a run comes from the configured model at
+  its pin, with no modified files, past every gate, on inputs that passed the latest G2 check, and was
+  refined or not as ``subarc_refinement`` says.
+- Sub-arc refinement: ``get_subarc_refinement``, ``SUBARC_FIT_DIR``, ``get_refined_arc_flows``;
+  ``get_arc_inflows`` (the arc flows the rim-inflow SVs are built from, refined or the model's).
+- ``sha256_file``, ``sha256_text`` (line endings read as LF); ``remove_tree`` (deletes a folder, clearing the read-only flag OneDrive sets).
 
 Inputs
 ------
@@ -33,6 +37,7 @@ Inputs
 - ``require_chain_model``, ``require_pinned_run``: the ``run_manifest.json`` beside a rim-inflow
   run's outputs; ``require_pinned_run`` also
   ``<generated>/mod_forcing/inflows/output/_1_build_forcing/<wgen folder>/forcing_identity.csv``
+  and, for refined flows, ``SUBARC_FIT_DIR/parameters.csv``
 
 Usage
 -----
@@ -204,12 +209,43 @@ def delivery_dir(output_root, product: str) -> Path:
     return Path(output_root) / DELIVERY[product]["dir"]
 
 
-def get_arc_inflows(forcing: str) -> Path:
-    """Return the rim-inflow model's monthly arc flows for ``forcing`` (a key of
+def get_subarc_refinement() -> bool:
+    """Return whether the chain refines the sub-arcs (``subarc_refinement``,
+    mod_forcing/inflows/subarc_refinement.py): the rim-inflow builder then reads the arc flows
+    of ``_4_apply_subarc_refinement.py`` instead of the model's own."""
+    on = _CFG["subarc_refinement"]
+    if not isinstance(on, bool):
+        raise SystemExit(f"subarc_refinement is {on!r}; it takes true or false")
+    return on
+
+
+#: The fitted sub-arc refinement (mod_forcing/inflows/_3_fit_subarc_refinement.py), tracked:
+#: parameters.csv and fit.json, with the fit's records.
+SUBARC_FIT_DIR = REPO_ROOT / "mod_forcing" / "inflows" / "reference" / "subarc_refinement"
+
+
+def get_model_arc_flows(forcing: str) -> Path:
+    """Return the rim-inflow model's own monthly arc flows for ``forcing`` (a key of
     ``CLIMATE_SETS``): the ``arc_inflow_monthly.csv`` written by
     ``mod_forcing/inflows/_2_run_product.py``."""
     return (get_module_generated_dir("mod_forcing/inflows") / "output" / "_2_run_product"
             / CLIMATE_SETS[forcing]["wgen"] / "arc_inflow_monthly.csv")
+
+
+def get_refined_arc_flows(forcing: str) -> Path:
+    """Return the arc flows of ``forcing`` with the sub-arcs refined: the
+    ``arc_inflow_monthly.csv`` written by ``mod_forcing/inflows/_4_apply_subarc_refinement.py``."""
+    return (get_module_generated_dir("mod_forcing/inflows") / "output"
+            / "_4_apply_subarc_refinement" / CLIMATE_SETS[forcing]["wgen"]
+            / "arc_inflow_monthly.csv")
+
+
+def get_arc_inflows(forcing: str) -> Path:
+    """Return the arc flows the rim-inflow SVs of ``forcing`` are built from: the refined ones
+    (``get_refined_arc_flows``) when ``subarc_refinement`` is on, else the model's own
+    (``get_model_arc_flows``)."""
+    return (get_refined_arc_flows(forcing) if get_subarc_refinement()
+            else get_model_arc_flows(forcing))
 
 
 #: Beside ``arc_inflow_monthly.csv``, and copied into each rim-inflow SV folder: the manifest
@@ -221,7 +257,7 @@ def require_chain_model(forcing: str) -> None:
     """Stop if this GENERATED folder holds a rim-inflow run of ``forcing`` (a key of
     ``CLIMATE_SETS``) by another model than ``inflow_model``: each model's chain keeps its own
     GENERATED folder (``generated_dir``), so neither its run nor its G2 record is replaced."""
-    path = get_arc_inflows(forcing).parent / INFLOW_PROVENANCE
+    path = get_model_arc_flows(forcing).parent / INFLOW_PROVENANCE
     if path.exists():
         other = json.loads(path.read_text()).get("inflow_model")
         if other != get_inflow_model():
@@ -230,12 +266,39 @@ def require_chain_model(forcing: str) -> None:
                              "(config: generated_dir)")
 
 
-def require_pinned_run(folder: Path) -> dict:
+def require_g2(forcing: str, input_sha: dict[str, str]) -> None:
+    """Require a passing result for each input and variable in the latest full G2 check."""
+    from mod_forcing.inflows.adapters import load
+
+    path = (get_module_generated_dir("mod_forcing/inflows") / "output" / "_1_build_forcing"
+            / CLIMATE_SETS[forcing]["wgen"] / "forcing_identity.csv")
+    rerun = f"run _1_build_forcing.py --forcing {forcing} --cells all"
+    if not path.is_file() or not input_sha:
+        raise RuntimeError(f"{path}: missing G2 record or inputs; {rerun}")
+    variables = load(get_inflow_model()).VARIABLES
+    pending = {(name, var) for name in input_sha for var in variables}
+    with path.open(newline="") as fh:
+        for row in csv.DictReader(fh):
+            key = (row.get("input") or "", row.get("variable") or "")
+            if key not in pending:
+                raise RuntimeError(f"{path}: unexpected or duplicate G2 result for {key}; {rerun}")
+            if row.get("pass") != "True":
+                raise RuntimeError(f"{path}: G2 did not pass for {key}; {rerun}")
+            if not row.get("input_sha256") or row["input_sha256"] != input_sha[key[0]]:
+                raise RuntimeError(f"{path}: G2 input hash mismatch for {key}; {rerun}")
+            pending.remove(key)
+    if pending:
+        raise RuntimeError(f"{path}: missing G2 result for {min(pending)}; {rerun}")
+
+
+def require_pinned_run(folder: Path, refined: bool | None = None) -> dict:
     """Return the run manifest of the rim-inflow model outputs in ``folder``, and stop unless
     they come from the configured model (``inflow_model``) at the pinned version
-    (``inflow_pin``) with no modified files, in a run that passed every gate, on the inputs G2
-    last checked (``forcing_identity.csv`` of ``_1_build_forcing.py``). A run is clean only
-    when the version it found is its pin, so the pin it records stands for the version."""
+    (``inflow_pin``) with no modified files, in a run that passed every gate, on inputs that
+    passed the latest full G2 check (``forcing_identity.csv``), refined with the
+    tracked parameters if ``refined`` and not refined otherwise (``refined`` None: as
+    ``subarc_refinement`` says). A run is clean only when the version it found is its pin, so
+    the pin it records stands for the version."""
     path = folder / INFLOW_PROVENANCE
     if not path.exists():
         raise FileNotFoundError(f"{folder}: no {INFLOW_PROVENANCE}, so the run behind these "
@@ -258,14 +321,19 @@ def require_pinned_run(folder: Path) -> dict:
         raise RuntimeError(f"{path}: the run was made with --allow-dirty (off the pin, modified "
                            "files, or an environment that runs another folder), so it is not "
                            "the pinned version's")
-    identity = (get_module_generated_dir("mod_forcing/inflows") / "output" / "_1_build_forcing"
-                / CLIMATE_SETS[manifest["forcing"]]["wgen"] / "forcing_identity.csv")
-    with open(identity, newline="") as fh:
-        checked = {r["input"]: r["input_sha256"] for r in csv.DictReader(fh)}
     used = {k: manifest["sha256"].get(k) for k in manifest["files"]["inputs"]}
-    if used != checked:
-        raise RuntimeError(f"{path}: the run read other inputs than G2 last checked ({identity}); "
-                           "re-run mod_forcing/inflows/_2_run_product.py and the rim-inflow builder")
+    require_g2(manifest["forcing"], used)
+    want = get_subarc_refinement() if refined is None else refined
+    record = manifest.get("subarc_refinement")
+    rerun = ("re-run mod_forcing/inflows/_4_apply_subarc_refinement.py and the rim-inflow "
+             "builder")
+    if (record is not None) != want:
+        raise RuntimeError(f"{folder}: built {'with' if record else 'without'} the sub-arc "
+                           f"refinement, but the config sets subarc_refinement "
+                           f"{str(get_subarc_refinement()).lower()}; {rerun}")
+    if record and record["parameters_sha256"] != sha256_text(SUBARC_FIT_DIR / "parameters.csv"):
+        raise RuntimeError(f"{folder}: refined with other parameters than "
+                           f"{SUBARC_FIT_DIR / 'parameters.csv'}; {rerun}")
     return manifest
 
 
@@ -277,8 +345,8 @@ def get_rim_inflow_outputs(product: str) -> dict:
     - ``dir``: the product's folder. Product B holds ``<CalSim>_qmo_n01.csv`` ...
       ``_n10.csv`` there (CalSim, Matched_inflow, Year, Month, qmap_postAdj).
     - ``ts`` (historical, A): ``calsim_qmap_validation_TS.csv``, one long table of every SV
-      (CalSim, Matched_inflow, Year, Month, qmap_postAdj), over WY1916-2018, the whole model
-      run.
+      (CalSim, Matched_inflow, Year, Month, qmap_postAdj), over every water year of the
+      model run (SAC-SMA: WY1922-2018).
     - ``sv``, ``sv_dir`` (historical, A): the values over ``DELIVERY_WY`` in SV format (Part B,
       Part C, Year, Month, Value), e.g. ``_riminflow_productA_1922_2018.csv``, and the
       delivery folder that holds it, which the compiler scans.
@@ -333,6 +401,12 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 24), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def sha256_text(path: Path) -> str:
+    """The sha256 of a tracked text file with its line endings read as LF, so that the line
+    endings of a checkout (git core.autocrlf) do not change it."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def remove_tree(path: Path) -> None:
