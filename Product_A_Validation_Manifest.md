@@ -47,12 +47,17 @@
 ```
 Tier 1  FORCING (mod_forcing)
     Rim-inflow model (config inflow_*; SAC-SMA, or VIC under WSL). The historical run is
-    also the one the absorb fits of the second stage read, so build it first:
+    also the one the absorb fits of the second stage read, so build it first. With
+    subarc_refinement on (the default), _4 refines the sub-arcs of each run; _3 fits the
+    refinement once per pin:
         python mod_forcing/inflows/_1_build_forcing.py --forcing historical --cells all
         python mod_forcing/inflows/_2_run_product.py --forcing historical
+        python mod_forcing/inflows/_3_fit_subarc_refinement.py                (once per pin)
+        python mod_forcing/inflows/_4_apply_subarc_refinement.py --forcing historical
         python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product historical
         python mod_forcing/inflows/_1_build_forcing.py --forcing A --cells all
         python mod_forcing/inflows/_2_run_product.py --forcing A
+        python mod_forcing/inflows/_4_apply_subarc_refinement.py --forcing A
     Climate:
         python mod_forcing/climate/_1_pp_point_locations.py --product A
         python mod_forcing/climate/_2_uhh_basin_averages.py --product A
@@ -159,7 +164,9 @@ identical inputs.
 | Script | Command | Inputs | Outputs |
 |---|---|---|---|
 | inflows/_1 | `python mod_forcing/inflows/_1_build_forcing.py --forcing A --cells all` | WGEN met files of the set (VIC: and the LTO wind) | the model's input where its folder does not hold it (VIC: a forcing file per cell) and its G2 check against BASE |
-| inflows/_2 | `python mod_forcing/inflows/_2_run_product.py --forcing A` | the model at the pin; the inputs above | `arc_inflow_monthly.csv` (date, WY, month, arc, taf, kind) and `run_manifest.json` (with G1: the run repeats what the model tracks) |
+| inflows/_2 | `python mod_forcing/inflows/_2_run_product.py --forcing A` | the model at the pin; the inputs above | the model's own `arc_inflow_monthly.csv` (date, WY, month, arc, taf, kind) and `run_manifest.json` (with G1: the run repeats what the model tracks) |
+| inflows/_3 | `python mod_forcing/inflows/_3_fit_subarc_refinement.py`, once per pin | `_2`'s Historical_Unsplit flows; the baseline's arc series (with `--climate-response`, also the model at the pin, run at 16 climate points) | the tracked parameters of the sub-arc refinement (`mod_forcing/inflows/reference/subarc_refinement/`) |
+| inflows/_4 | `python mod_forcing/inflows/_4_apply_subarc_refinement.py --forcing A` (with `subarc_refinement` on, the default) | `_2`'s flows; the parameters | `arc_inflow_monthly.csv` with the 139 sub-arcs refined (`model_taf` the model's flow) and `run_manifest.json` with the refinement's record; the rim-inflow builder reads these |
 | inflows, historical | `--forcing historical` for both, then `python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product historical` | as above, on Historical_Unsplit | the Historical_Unsplit rim inflows, which the absorb fits of every set read (`utils/qmap_fit.py`); they refuse a run from another pin |
 | climate/_1 | `python mod_forcing/climate/_1_pp_point_locations.py --product A` | WGEN met files; PP point reference | per-location monthly precip CSVs + the set's `_pp_precip` delivery CSV |
 | climate/_2 | `python mod_forcing/climate/_2_uhh_basin_averages.py --product A` | WGEN met files; CS3 baseline DSS (UHH precip); grid weights | basin-average precip/Tmax/Tmin/VPD + the set's `_uhh_*` delivery CSVs |
@@ -210,7 +217,7 @@ runs live in `<Model>_<set>_1921-2018` folders (`<set>`: `Historical_Unsplit`,
 
 1. `python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product A`
    - Inputs: the arc flows of inflows/_2 (only from a run at the pin); `CalSim3_inflow_mapping.csv`; CS3 baseline DSS (pass-through QM fits of the aliases)
-   - Outputs: `_riminflow_productA_1922_2018.csv` and `calsim_qmap_validation_TS.csv` (WY 1916-2018, the whole model run)
+   - Outputs: `_riminflow_productA_1922_2018.csv` and `calsim_qmap_validation_TS.csv` (every water year of the model run; SAC-SMA: WY 1922-2018)
 
 ### Small Watersheds (210 vars)
 

@@ -1,0 +1,3 @@
+model,mu,kge_med,kge_p10,rule
+model split,,0.8159088393286779,0.5570328040528442,higher out-of-fold median KGE
+refinement,0.0,0.8799273929667367,0.7617878163967936,higher out-of-fold median KGE

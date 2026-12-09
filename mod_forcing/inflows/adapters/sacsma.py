@@ -1,15 +1,18 @@
 """
-SAC-SMA dPL-CalSim
-==================
-Adapter of the rim-inflow model SAC-SMA (``inflow_model`` ``sacsma``): its dPL-CalSim model
-(run ``8_calsim`` at the pin) with its share model, which divides each multi-arc
-system's flow among its arcs. It runs through the product command of SAC-SMA's CLI, in the
-conda environment ``inflow_env`` with ``inflow_repo`` first on PYTHONPATH:
+SAC-SMA dPL-Calibrated
+======================
+Adapter of the rim-inflow model SAC-SMA (``inflow_model`` ``sacsma``): its dPL-Calibrated model
+(the product run ``7qrn_snow-soil-roots-volume`` at the pin, on the network of the seed SAC-SMA
+chose for the product). It runs through the product command of SAC-SMA's CLI, in the conda
+environment ``inflow_env`` with ``inflow_repo`` first on PYTHONPATH:
 
     conda run -n <inflow_env> sacsma dpl calsim product apply --forcing <store> --out <folder>
 
-Without ``--out``, SAC-SMA writes into its own tracked ``artifacts/product/calsim3/``, the
-series G1 compares the run with.
+The command runs the model's arc-flow pass over the forcing (about 50 minutes for a
+historical-length record, in SAC-SMA's git-ignored ``artifacts/_local/product/calsim3/``) and
+writes the product into ``--out``. Without ``--out``, SAC-SMA writes into its own tracked
+``artifacts/product/calsim3/``, which holds the Historical_Unsplit series G1 compares the run
+with.
 
 Input. A run reads a NetCDF store of the 4,410 grid cells SAC-SMA uses (``prcp``, ``tmin``,
 ``tmax``, daily), not the WGEN text files. Historical_Unsplit and Product A are in its checkout
@@ -24,33 +27,37 @@ make on purpose:
   (``prcp_x10_artifacts.csv``), so G2 compares those (cell, day) pairs with a tenth of the
   text value.
 
+Start. A pass of Historical_Unsplit or Product A starts as SAC-SMA's trainer does: from the
+periodic steady state of the record's water years 1916-21, with the forcing then run day by
+day, so the series begins on 1921-10-01. The Historical_Unsplit pass also keeps the model
+state of that day (``START_STATE``), from which Product B starts.
+
 Product B. One pass cannot hold 1,008 stamp years: SAC-SMA keeps time as datetime64, which
 spans 584 years, and dates the days on the Gregorian calendar. The adapter runs Product B in 10
-segments, one per chunk (utils.wgen_calendar); segment 1 also takes the 9 months before chunk
-1, so it starts on the first day of the record. build_inputs shifts each segment's stamp years
-to 1904-2004, which puts the stamp leap days (years 1, 5, 9, ...) on Gregorian ones.
+segments, one per chunk (utils.wgen_calendar). build_inputs shifts each segment's stamp years
+to 1904-2004, which puts the stamp leap days (years 1, 5, 9, ...) on Gregorian ones; the store
+of segment 1 also holds the 9 months before chunk 1, which no pass runs.
 _1_build_forcing.py writes the 10 stores (``wgen_product_b_segNN.nc``) from
 BASE/WGEN/Product_B/1, and run() then:
 
-1. runs the segments' passes in order (``product apply --forcing <store> --start --end``):
-   segment 1 from SAC-SMA's cycle spin-up, each later one from the model state the one before
-   kept on its last day (``--save-state``, ``--init-state``; some SAC-SMA stores keep their
-   initial state for decades, ``sacsma/dpl/spinup.py``), so the 10 passes give the flow of
-   one unbroken run of the record (``sacsma verify learned`` checks this split, bit for bit);
+1. runs the segments' passes in order (``product apply --forcing <store> --start --end``),
+   each over the months of its chunk: segment 1 from the Historical_Unsplit state of
+   1921-10-01 (the relabelled stores do not hold the trainer's spin-up years), each later one
+   from the model state the one before kept on its last day (``--save-state``,
+   ``--init-state``; some SAC-SMA stores keep their initial state for years), so the 10
+   passes give the flow of one unbroken run of the record (``sacsma verify learned`` checks
+   this split, bit for bit);
 2. checks gate G6: each pass ran the span of its segment, the spans follow each other day by
-   day, and each later pass started from the state file the one before wrote (by sha256,
-   which the pass records in its ``tier2_run_info.json``);
-3. joins the chunks' months of the 10 passes into one pass, labelled with the stamp year plus
-   1000 (pandas writes a year below 1000 without its leading zeros, so the months would not
-   read back as written);
-4. applies the share model once to the joined pass (``product apply --tier2 <joined>
-   --centre-wy all``), centred on the whole record, the stationary climate's counterpart of
-   the fit years WY1950-2015.
+   day, segment 1 started from ``START_STATE`` and each later pass from the state file the
+   one before wrote (by sha256, which the pass records in its ``arc_flows_run_info.json``);
+3. joins the 10 passes into one pass, labelled with the stamp year plus 1000 (pandas writes a
+   year below 1000 without its leading zeros, so the months would not read back as written);
+4. writes the product of the joined pass (``product apply --arc-flows <joined>``).
 
-Output. ``rim_inflow_monthly.csv`` (arc, month, taf, dpl_taf, kind) holds the 199 arcs:
-``taf`` is the product flow, ``kind`` share, single-arc system or non-anchor.
-``tier2/tier2_monthly.csv`` holds the Sacramento valley node I_SRBB_VAL (UNIMP_SRBB is the sum
-of its 8 arcs and this node), and ``tier2/tier2_run_info.json`` names the checkpoint and
+Output. ``rim_inflow_monthly.csv`` (arc, month, taf) holds the model's flow on the 199 rim
+arcs, which ``arc_flows`` returns. ``arc_flows/arc_flows_monthly.csv`` is the pass the series
+was made from; it also holds the Sacramento valley node I_SRBB_VAL (UNIMP_SRBB is the sum of
+its 8 arcs and this node). ``arc_flows/arc_flows_run_info.json`` names the checkpoint and
 extension cells the run used. A Product B run also writes segments/segNN/, joined/ and
 g6_handoff.json into the run folder.
 
@@ -80,12 +87,21 @@ FORCINGS = {"historical": "historical_livneh_unsplit", "A": "wgen_product_a",
             "B": "wgen_product_b"}
 BUILT = {"B"}
 
-# relative to the SAC-SMA repository; apply uses the default share model
+# relative to the SAC-SMA repository
 STORE_DIR = Path("data") / "inputs" / "forcing"
 X10_CSV = STORE_DIR / "prcp_x10_artifacts.csv"
 CELLS_STORE = STORE_DIR / "wgen_product_a.nc"   # the 4,410 cells, in the order every store keeps
 PRODUCT_DIR = Path("artifacts") / "product" / "calsim3"
-SHARE_MODEL = PRODUCT_DIR / "share_model.pt"
+RUN = (Path("artifacts") / "models" / "dpl" / "multifamily"
+       / "7qrn_snow-soil-roots-volume")          # the product's run
+EXTENSION_CELLS = RUN / "extension_cells.csv"    # traced flow lengths of the extrapolated arcs
+PASS_DIR = "arc_flows"                           # a product's pass, beside its series
+PASS_TABLE = "arc_flows_monthly.csv"
+PASS_ARCS = "extended_arcs.csv"
+PASS_RECORD = "arc_flows_run_info.json"
+# the model state on 1921-10-01, which the Historical_Unsplit pass keeps (git-ignored)
+START_STATE = (Path("artifacts") / "_local" / "product" / "calsim3" / "historical_livneh_unsplit"
+               / RUN.name / PASS_DIR / "start_state.npz")
 VALLEY_NODE = "I_SRBB_VAL"
 N_ARCS = 199
 VARIABLES = ("prcp", "tmin", "tmax")
@@ -126,14 +142,16 @@ def _sub_env(repo: Path) -> dict:
 
 
 def segments() -> list[dict]:
-    """Product B's segments: per chunk, the first and last stamp day (y, m, d) of its pass and
+    """Product B's segments: per chunk, the first and last stamp day (y, m, d) of its store
+    (``start``, ``end``), the first day of its pass (``run_start``, the chunk's first day) and
     the year offset that shifts it to 1904-2004 with the leap days in place."""
     out = []
     for k in range(1, N_CHUNKS + 1):
         (y0, _), (y1, _) = chunk_span(k)
         start = (1, 1, 1) if k == 1 else (y0, 10, 1)
         offset = GREGORIAN_START - start[0]
-        out.append({"segment": k, "start": start, "end": (y1, 9, 30), "offset": offset})
+        out.append({"segment": k, "start": start, "run_start": (y0, 10, 1), "end": (y1, 9, 30),
+                    "offset": offset})
     return out
 
 
@@ -327,38 +345,103 @@ def check_environment(repo: Path, env: str) -> dict:
     return {"conda_env": env, "package": str(package), "ok": package == repo.resolve()}
 
 
+def _apply_cmd(env: str, args: list[str]) -> list[str]:
+    return [conda(), "run", "-n", env, "--no-capture-output",
+            "sacsma", "dpl", "calsim", "product", "apply", *args]
+
+
 def _apply(repo: Path, env: str, args: list[str]) -> list[str]:
-    cmd = [conda(), "run", "-n", env, "--no-capture-output",
-           "sacsma", "dpl", "calsim", "product", "apply", *args]
+    cmd = _apply_cmd(env, args)
     print("Running:", " ".join(cmd[1:]), flush=True)
     subprocess.run(cmd, cwd=repo, check=True, env=_sub_env(repo))
     return cmd
 
 
 def run(repo: Path, env: str, forcing: str, files: list[Path], out_dir: Path) -> list[list[str]]:
-    """``product apply`` on the forcing; for Product B the 10 segments, each from the state the
-    one before kept, G6, the join and one application of the share model (module docstring)."""
+    """``product apply`` on the forcing; for Product B the 10 segments, the first from
+    ``START_STATE`` and each later one from the state the one before kept, G6, the join and the
+    product of the joined pass (module docstring). A segment ``out_dir`` already holds is not
+    run again."""
     if forcing not in BUILT:
         return [_apply(repo, env, ["--forcing", FORCINGS[forcing], "--out", str(out_dir)])]
-    cmds, state = [], None
-    # product apply always applies the share model, and its default centre years (WY1950-2015)
-    # lie outside 1904-2004, hence --centre-wy all; the segments' own products are not used.
+    state = repo / START_STATE
+    if not state.exists():
+        raise SystemExit(f"{state} is missing: the Historical_Unsplit pass at this pin writes it "
+                         "(_2_run_product.py --forcing historical)")
+    cmds = []
     for s, f in zip(segments(), files):
         seg_dir = out_dir / "segments" / f"seg{s['segment']:02d}"
-        seg_dir.mkdir(parents=True)
-        cmds.append(_apply(repo, env, [
-            "--forcing", str(f), "--start", _gregorian(s["start"], s["offset"]),
-            "--end", _gregorian(s["end"], s["offset"]), "--centre-wy", "all",
-            *(["--init-state", str(state)] if state else []),
-            "--save-state", str(seg_dir / STATE_FILE), "--out", str(seg_dir)]))
+        seg_dir.mkdir(parents=True, exist_ok=True)
+        args = ["--forcing", str(f), "--start", _gregorian(s["run_start"], s["offset"]),
+                "--end", _gregorian(s["end"], s["offset"]), "--init-state", str(state),
+                "--save-state", str(seg_dir / STATE_FILE), "--out", str(seg_dir)]
+        # a run folder that stays may hold the segment: its state and the pass's record, the
+        # last file the command writes (G6 checks the chain of states either way)
+        if (seg_dir / STATE_FILE).exists() and (seg_dir / PASS_DIR / PASS_RECORD).exists():
+            print(f"segment {s['segment']}: already in {seg_dir}", flush=True)
+            cmds.append(_apply_cmd(env, args))
+        else:
+            cmds.append(_apply(repo, env, args))
         state = seg_dir / STATE_FILE
-    if not handoff(out_dir)["pass"]:
+    if not handoff(repo, out_dir)["pass"]:
         raise SystemExit("G6 failed: " + (out_dir / "g6_handoff.json").read_text())
     join(out_dir, FORCINGS[forcing])
-    cmds.append(_apply(repo, env, ["--tier2", str(out_dir / "joined"), "--forcing",
-                                   FORCINGS[forcing], "--centre-wy", "all",
-                                   "--out", str(out_dir)]))
+    cmds.append(_apply(repo, env, ["--arc-flows", str(out_dir / "joined"), "--forcing",
+                                   FORCINGS[forcing], "--out", str(out_dir)]))
     return cmds
+
+
+def run_climate_points(repo: Path, env: str, points: dict[str, tuple[float, float]],
+                       out_dir: Path) -> list[list[str]]:
+    """The passes the climate-response fit of the sub-arc refinement needs: the product's run
+    (``RUN``) on Historical_Unsplit, SAC-SMA's training forcing, over WY1950 to December 2018,
+    once per climate point (name -> (degC added to the temperatures, precipitation scale),
+    spin-up included) into ``out_dir/<name>``. Unperturbed, such a pass gives the flows of the
+    Historical_Unsplit product over those years. One command per pass, about 50 minutes each;
+    a pass whose tables ``out_dir`` already holds is not run again. Returns the commands run."""
+    cmds = []
+    for name, (t, s) in points.items():
+        if (out_dir / name / PASS_ARCS).exists():      # the last file a pass writes
+            print(f"{name}: pass already in {out_dir / name}", flush=True)
+            continue
+        cmd = [conda(), "run", "-n", env, "--no-capture-output", "sacsma", "dpl", "calsim",
+               "arc-flows", RUN.name, "--forcing", FORCINGS["historical"],
+               "--extension-cells", str(EXTENSION_CELLS),
+               "--perturbations", f"{name}={t:g}:{s:g}", "--out", str(out_dir)]
+        print("Running:", " ".join(cmd[1:]), flush=True)
+        subprocess.run(cmd, cwd=repo, check=True, env=_sub_env(repo))
+        cmds.append(cmd)
+    return cmds
+
+
+def climate_point_flows(out_dir: Path, names) -> dict[str, pd.DataFrame]:
+    """The flows of ``run_climate_points``'s passes: per name ``arc, year, month, taf`` on
+    every arc over the pass's months."""
+    out = {}
+    for n in names:
+        t = pd.read_csv(out_dir / n / PASS_TABLE, usecols=["arc", "month", "sim_taf"])
+        y, m = _stamp_months(t, 0)
+        out[n] = pd.DataFrame({"arc": t["arc"], "year": y, "month": m, "taf": t["sim_taf"]})
+    return out
+
+
+def climate_point_records(out_dir: Path, points: dict[str, tuple[float, float]]) -> dict[str, dict]:
+    """Per pass of ``run_climate_points``, its record: checkpoint, forcing, envelope and the
+    perturbation it ran under. Stops if a pass ran another run's network, another forcing or
+    another perturbation than its point's."""
+    keys = ("checkpoint", "forcing", "envelope", "temp_delta_degC", "precip_scale",
+            "extension_cells")
+    out = {}
+    for n, (t, s) in points.items():
+        rec = json.loads((out_dir / n / PASS_RECORD).read_text())
+        out[n] = {k: rec.get(k) for k in keys}
+        if (RUN.name not in Path(rec["checkpoint"]).parts
+                or rec["forcing"] != FORCINGS["historical"]
+                or (rec["temp_delta_degC"], rec["precip_scale"]) != (t, s)):
+            raise SystemExit(f"{out_dir / n}: not the pass of {RUN.name} on "
+                             f"{FORCINGS['historical']} at {t:+g} degC, precipitation x{s:g}: "
+                             f"{out[n]}")
+    return out
 
 
 def _stamp_months(t: pd.DataFrame, offset: int) -> tuple[np.ndarray, np.ndarray]:
@@ -367,86 +450,99 @@ def _stamp_months(t: pd.DataFrame, offset: int) -> tuple[np.ndarray, np.ndarray]
     return ym[0].to_numpy() - offset, ym[1].to_numpy()
 
 
-def handoff(out_dir: Path) -> dict:
-    """Gate G6 (module docstring): per segment its span, the span its pass ran, how it started
-    and the sha256 of the state it kept, in ``g6_handoff.json``."""
+def handoff(repo: Path, out_dir: Path) -> dict:
+    """Gate G6 (module docstring): per segment its span, the span its pass ran, the sha256 of
+    the state it started from and of the state it kept, in ``g6_handoff.json``."""
     rows, prev = [], None
+    start_sha = sha256_file(repo / START_STATE)
     for s in segments():
         seg_dir = out_dir / "segments" / f"seg{s['segment']:02d}"
-        info = json.loads((seg_dir / "tier2" / "tier2_run_info.json").read_text())
-        row = {"segment": s["segment"], "start": s["start"], "end": s["end"],
-               "envelope": info.get("envelope"), "spinup": info.get("spinup"),
+        info = json.loads((seg_dir / PASS_DIR / PASS_RECORD).read_text())
+        row = {"segment": s["segment"], "start": s["run_start"], "end": s["end"],
+               "envelope": info.get("envelope"),
                "init_state_sha256": info.get("init_state_sha256"),
                "state_sha256": sha256_file(seg_dir / STATE_FILE)}
-        ran = row["envelope"] == [_gregorian(s["start"], s["offset"]),
+        ran = row["envelope"] == [_gregorian(s["run_start"], s["offset"]),
                                   _gregorian(s["end"], s["offset"])]
-        first = stamp_day_index(*s["start"])
+        first = stamp_day_index(*s["run_start"])
         if prev is None:
-            row["pass"] = ran and first == 0 and row["spinup"] == "cycle"
+            row["pass"] = (ran and first == stamp_day_index(*chunk_span(1)[0], 1)
+                           and row["init_state_sha256"] == start_sha)
         else:
             row["pass"] = (ran and first == stamp_day_index(*prev["end"]) + 1
-                           and row["spinup"] == "state"
                            and row["init_state_sha256"] == prev["state_sha256"])
         rows.append(row)
         prev = row
-    summary = {"segments": rows, "pass": all(r["pass"] for r in rows)}
+    summary = {"start_state": START_STATE.as_posix(), "start_state_sha256": start_sha,
+               "segments": rows, "pass": all(r["pass"] for r in rows)}
     (out_dir / "g6_handoff.json").write_text(json.dumps(summary, indent=1))
     bad = [r["segment"] for r in rows if not r["pass"]]
-    print(f"G6: {len(rows)} segments, each from the state the one before kept; "
+    print(f"G6: {len(rows)} segments, the first from the Historical_Unsplit start state and "
+          "each later one from the state the one before kept; "
           + ("PASS" if not bad else f"FAIL at segment(s) {bad}"), flush=True)
     return summary
 
 
 def join(out_dir: Path, forcing_name: str) -> Path:
-    """The chunks' months of the segment passes as one pass in ``out_dir/joined``, labelled
-    with the stamp year plus ``JOIN_OFFSET``."""
+    """The segment passes as one pass in ``out_dir/joined`` (its monthly table, the arcs' table
+    of segment 1 and a record), labelled with the stamp year plus ``JOIN_OFFSET``."""
     dest = out_dir / "joined"
-    dest.mkdir()
+    dest.mkdir(exist_ok=True)
     segs = segments()
-    for name in ("tier2_monthly.csv", "tier2_components_monthly.csv"):
-        parts = []
-        for s in segs:
-            t = pd.read_csv(out_dir / "segments" / f"seg{s['segment']:02d}" / "tier2" / name)
-            y, m = _stamp_months(t, s["offset"])
-            keep = (chunk_months(y, m)["chunk"] == s["segment"]).to_numpy()
-            t = t[keep].copy()
-            t["month"] = [f"{a + JOIN_OFFSET:04d}-{b:02d}" for a, b in zip(y[keep], m[keep])]
-            parts.append(t)
-        arcs = {frozenset(p["arc"]) for p in parts}
-        if len(arcs) != 1:
-            raise SystemExit(f"{name}: the segments' passes hold different arcs")
-        joined = pd.concat(parts, ignore_index=True)
-        if "ref_taf" in joined:
-            joined["ref_taf"] = np.nan      # CalSim3 has no stamp years
-        n = joined.groupby("arc")["month"].nunique()
-        if (n != N_CHUNKS * CHUNK_MONTHS).any() or joined.duplicated(["arc", "month"]).any():
-            raise SystemExit(f"{name}: the joined pass is not the {N_CHUNKS * CHUNK_MONTHS} "
-                             "chunk months once per arc")
-        joined.sort_values(["arc", "month"]).to_csv(dest / name, index=False)
-    info = json.loads((out_dir / "segments" / "seg01" / "tier2" / "tier2_run_info.json")
-                      .read_text())
+    parts = []
+    for s in segs:
+        t = pd.read_csv(out_dir / "segments" / f"seg{s['segment']:02d}" / PASS_DIR / PASS_TABLE)
+        y, m = _stamp_months(t, s["offset"])
+        keep = (chunk_months(y, m)["chunk"] == s["segment"]).to_numpy()
+        t = t[keep].copy()
+        t["month"] = [f"{a + JOIN_OFFSET:04d}-{b:02d}" for a, b in zip(y[keep], m[keep])]
+        parts.append(t)
+    arcs = {frozenset(p["arc"]) for p in parts}
+    if len(arcs) != 1:
+        raise SystemExit(f"{PASS_TABLE}: the segments' passes hold different arcs")
+    joined = pd.concat(parts, ignore_index=True)
+    n = joined.groupby("arc")["month"].nunique()
+    if (n != N_CHUNKS * CHUNK_MONTHS).any() or joined.duplicated(["arc", "month"]).any():
+        raise SystemExit(f"{PASS_TABLE}: the joined pass is not the {N_CHUNKS * CHUNK_MONTHS} "
+                         "chunk months once per arc")
+    joined.sort_values(["arc", "month"]).to_csv(dest / PASS_TABLE, index=False)
+    seg1 = out_dir / "segments" / "seg01" / PASS_DIR
+    shutil.copyfile(seg1 / PASS_ARCS, dest / PASS_ARCS)
+    info = json.loads((seg1 / PASS_RECORD).read_text())
     first, last = (*chunk_span(1)[0], 1), segs[-1]["end"]
     info.update(forcing=forcing_name,
                 envelope=[f"{first[0] + JOIN_OFFSET:04d}-{first[1]:02d}-{first[2]:02d}",
                           f"{last[0] + JOIN_OFFSET:04d}-{last[1]:02d}-{last[2]:02d}"],
-                joined=f"the chunks of {len(segs)} segment passes, stamp year + {JOIN_OFFSET}")
-    (dest / "tier2_run_info.json").write_text(json.dumps(info, indent=1))
+                save_state=None,
+                joined=f"{len(segs)} segment passes, stamp year + {JOIN_OFFSET}")
+    (dest / PASS_RECORD).write_text(json.dumps(info, indent=1))
     return dest
 
 
+def _in_repo(repo: Path, path: str) -> str:
+    """``path`` as the pass recorded it, relative to the checkout."""
+    p = Path(path)
+    return p.resolve().relative_to(repo.resolve()).as_posix() if p.is_absolute() else p.as_posix()
+
+
 def describe(repo: Path, forcing: str, out_dir: Path) -> dict:
-    """The checkpoint and extension cells the run used, as its record names them."""
-    info = json.loads((out_dir / "tier2" / "tier2_run_info.json").read_text())
+    """The checkpoint and extension cells the run used, as its record names them, and the
+    start state: the one the Historical_Unsplit pass wrote, or the one Product B started from."""
+    info = json.loads((out_dir / PASS_DIR / PASS_RECORD).read_text())
+    ckpt = Path(_in_repo(repo, info["checkpoint"]))
+    seed = next((p for p in ckpt.parts if p.startswith("seed") and p[4:].isdigit()), None)
     run_info = {"pass_envelope": info.get("envelope")}
+    files = {"checkpoint": ckpt.as_posix(),
+             "extension_cells": _in_repo(repo, info["extension_cells"])}
     if forcing in BUILT:
-        run_info.update(segments=segments(), segment_start="the state the one before kept",
-                        centre_wy="all", join_offset=JOIN_OFFSET)
-    return {"model": f"SAC-SMA dPL-CalSim (run {Path(info['checkpoint']).parents[1].name}) "
-                     "with its share model",
-            "files": {"checkpoint": info["checkpoint"],
-                      "extension_cells": info["extension_cells"],
-                      "share_model": SHARE_MODEL.as_posix()},
-            "run": run_info}
+        run_info.update(segments=segments(), join_offset=JOIN_OFFSET,
+                        segment_start="segment 1 from the Historical_Unsplit state of "
+                                      "1921-10-01, each later one from the state the one "
+                                      "before kept")
+    if forcing in BUILT or forcing == "historical":
+        files["start_state"] = START_STATE.as_posix()
+    return {"model": f"SAC-SMA dPL-Calibrated (run {RUN.name}{', ' + seed if seed else ''})",
+            "files": files, "run": run_info}
 
 
 def rel_diff(new: pd.Series, old: pd.Series) -> dict:
@@ -457,14 +553,14 @@ def rel_diff(new: pd.Series, old: pd.Series) -> dict:
 
 
 def valley(run_dir: Path, months) -> pd.DataFrame:
-    t = pd.read_csv(run_dir / "tier2" / "tier2_monthly.csv", usecols=["arc", "month", "sim_taf"])
+    t = pd.read_csv(run_dir / PASS_DIR / PASS_TABLE, usecols=["arc", "month", "sim_taf"])
     return t[(t["arc"] == VALLEY_NODE) & t["month"].isin(months)]
 
 
 def reproduce(repo: Path, forcing: str, out_dir: Path) -> dict:
-    """Gate G1: the run against the series SAC-SMA tracks for the same forcing: ``taf`` and
-    ``dpl_taf`` of every arc-month to a relative difference of 1e-5, the same ``kind``, and
-    I_SRBB_VAL. A missing value on either side fails."""
+    """Gate G1: the run against the series SAC-SMA tracks for the same forcing: ``taf`` of
+    every arc-month to a relative difference of 1e-5, and I_SRBB_VAL. A missing value on
+    either side fails."""
     tracked_dir = repo / PRODUCT_DIR / FORCINGS[forcing]
     a = pd.read_csv(out_dir / "rim_inflow_monthly.csv")
     b = pd.read_csv(tracked_dir / "rim_inflow_monthly.csv")
@@ -475,30 +571,31 @@ def reproduce(repo: Path, forcing: str, out_dir: Path) -> dict:
     vb = valley(tracked_dir, set(a["month"]))
     v = va.merge(vb, on="month", how="outer", suffixes=("", "_tracked"))
     out = {"tracked": str(tracked_dir), "arc_months": int(len(m)), "unmatched_rows": unmatched,
-           "kind_mismatches": int((m["kind"] != m["kind_tracked"]).sum()),
            "taf": rel_diff(m["taf"], m["taf_tracked"]),
-           "dpl_taf": rel_diff(m["dpl_taf"], m["dpl_taf_tracked"]),
            "valley_months": int(len(v)),
            "valley": rel_diff(v["sim_taf"], v["sim_taf_tracked"])}
-    diffs = [out[k] for k in ("taf", "dpl_taf", "valley")]
-    out["pass"] = bool(unmatched == 0 and out["kind_mismatches"] == 0
-                       and out["valley_months"] == a["month"].nunique()
+    diffs = [out[k] for k in ("taf", "valley")]
+    out["pass"] = bool(unmatched == 0 and out["valley_months"] == a["month"].nunique()
                        and all(d["missing"] == 0 and d["max_rel_diff"] <= G1_RTOL for d in diffs))
     return out
 
 
 def gates(repo: Path, forcing: str, out_dir: Path) -> dict:
-    """G1 against SAC-SMA's tracked series; for Product B, which SAC-SMA does not track, G6."""
+    """G1 where SAC-SMA tracks the forcing's series (Historical_Unsplit); G6 for Product B."""
     if forcing in BUILT:
         return {"G6": json.loads((out_dir / "g6_handoff.json").read_text())}
-    return {"G1": reproduce(repo, forcing, out_dir)}
+    if (repo / PRODUCT_DIR / FORCINGS[forcing] / "rim_inflow_monthly.csv").exists():
+        return {"G1": reproduce(repo, forcing, out_dir)}
+    return {}
 
 
 def arc_flows(forcing: str, out_dir: Path) -> pd.DataFrame:
-    """The 199 arcs and the valley node (``kind`` valley) over the product's months."""
-    prod = pd.read_csv(out_dir / "rim_inflow_monthly.csv", usecols=["arc", "month", "taf", "kind"])
+    """The model's own flow on the 199 arcs (``kind`` arc) and the valley node (``kind``
+    valley) over the product's months."""
+    prod = pd.read_csv(out_dir / "rim_inflow_monthly.csv", usecols=["arc", "month", "taf"])
     if prod["arc"].nunique() != N_ARCS:
         raise SystemExit(f"{out_dir}: {prod['arc'].nunique()} arcs, expected {N_ARCS}")
+    prod = prod.assign(kind="arc")
     months = set(prod["month"])
     val = valley(out_dir, months)
     if len(val) != len(months):

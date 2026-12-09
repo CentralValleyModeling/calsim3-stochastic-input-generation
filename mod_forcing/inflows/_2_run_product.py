@@ -1,10 +1,13 @@
 """
 Run the Rim-Inflow Model
 ========================
-Runs the rim-inflow model on one forcing, checks the run, and writes its monthly arc flows, the
-table the rim-inflow SVs are built from. The model is ``inflow_model`` (adapters/sacsma.py:
-SAC-SMA dPL-CalSim with its share model; adapters/vic.py: VIC), run as an external command
-in its folder ``inflow_repo`` and environment ``inflow_env``, into a temporary folder.
+Runs the rim-inflow model on one forcing, checks the run, and writes the model's own monthly arc
+flows: the table the rim-inflow SVs are built from, or with ``subarc_refinement`` on, the table
+_4_apply_subarc_refinement.py refines. The model is ``inflow_model`` (adapters/sacsma.py:
+SAC-SMA dPL-Calibrated; adapters/vic.py: VIC), run as an external command in its folder
+``inflow_repo`` and environment ``inflow_env``, into a temporary folder. ``--run-dir`` names a
+folder that stays instead: a run in segments (Product B, about 9 hours) that stops part way
+goes on, with the same command, from the segments the folder holds.
 
 Forcings
 --------
@@ -39,7 +42,7 @@ Outputs
 - <generated>/mod_forcing/inflows/output/_2_run_product/<Historical_Unsplit|Product_A/1|Product_B/1>/
   (deleted first)
   - arc_inflow_monthly.csv  (date, WY, month, arc, taf, kind; Product B adds chunk first),
-                            utils.paths.get_arc_inflows: the model's arcs over the complete
+                            utils.paths.get_model_arc_flows: the model's arcs over the complete
                             water years of the run (for SAC-SMA the 199 arcs and the
                             Sacramento valley node I_SRBB_VAL); date is the month end, flows
                             in TAF per month. Product B's months carry the labels of their
@@ -58,6 +61,7 @@ Usage
     python mod_forcing/inflows/_2_run_product.py --forcing historical
     python mod_forcing/inflows/_2_run_product.py --forcing A
     python mod_forcing/inflows/_2_run_product.py --forcing B
+    python mod_forcing/inflows/_2_run_product.py --forcing B --run-dir <folder>   # can be taken up again
     python mod_forcing/inflows/_2_run_product.py --forcing A --allow-dirty   # off the pin, recorded
 """
 
@@ -65,6 +69,7 @@ import argparse
 import json
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -72,8 +77,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from mod_forcing.inflows.adapters import label, load
-from utils.paths import (CLIMATE_SETS, INFLOW_PROVENANCE, get_arc_inflows, get_inflow_env,
-                         get_inflow_model, get_inflow_pin, get_inflow_repo,
+from utils.paths import (CLIMATE_SETS, INFLOW_PROVENANCE, get_inflow_env, get_inflow_model,
+                         get_inflow_pin, get_inflow_repo, get_model_arc_flows,
                          get_module_generated_dir, remove_tree, require_chain_model,
                          sha256_file)
 from utils.wgen_calendar import chunk_months, water_year
@@ -95,6 +100,31 @@ def check_g2(forcing: str, input_sha: dict[str, str]) -> dict:
     if checked != input_sha:
         raise SystemExit(f"{path}: G2 checked other inputs, or other versions of them; {rerun}")
     return {"inputs": len(input_sha), "pass": True}
+
+
+@contextmanager
+def run_folder(kept: Path | None, forcing: str, version: str, input_sha: dict[str, str]):
+    """The folder the model runs in: a temporary one, or ``kept`` (--run-dir), which stays.
+    ``kept`` holds one run: run_folder.json names its forcing, model version and inputs, and a
+    folder of another run stops the script."""
+    if kept is None:
+        with tempfile.TemporaryDirectory(prefix="inflow_run_") as tmp:
+            yield Path(tmp)
+        return
+    kept = kept.resolve()
+    kept.mkdir(parents=True, exist_ok=True)
+    record = {"forcing": forcing, "model": get_inflow_model(), "model_version": version,
+              "inputs": input_sha}
+    path = kept / "run_folder.json"
+    if path.exists():
+        if json.loads(path.read_text()) != record:
+            raise SystemExit(f"{kept} holds another run ({path.name}); name an empty folder")
+        print(f"Run folder {kept}: taking up the run it holds")
+    elif any(kept.iterdir()):
+        raise SystemExit(f"{kept} is not empty and holds no {path.name}; name an empty folder")
+    else:
+        path.write_text(json.dumps(record, indent=1))
+    yield kept
 
 
 def tidy(forcing: str, flows: pd.DataFrame) -> pd.DataFrame:
@@ -127,6 +157,9 @@ def main():
     ap.add_argument("--forcing", choices=list(model.FORCINGS), required=True)
     ap.add_argument("--allow-dirty", action="store_true",
                     help="run even if the model is off the pin or has modified files")
+    ap.add_argument("--run-dir", type=Path,
+                    help="keep the model's run in this folder instead of a temporary one; a run "
+                         "in segments takes up the segments the folder already holds")
     args = ap.parse_args()
 
     repo, env, pin = get_inflow_repo(), get_inflow_env(), get_inflow_pin()
@@ -153,11 +186,10 @@ def main():
     remove_tree(out_dir)
     out_dir.mkdir(parents=True)
 
-    with tempfile.TemporaryDirectory(prefix="inflow_run_") as tmp:
-        run_dir = Path(tmp)
+    with run_folder(args.run_dir, args.forcing, found["version"], input_sha) as run_dir:
         started = datetime.now(timezone.utc)
         cmds = model.run(repo, env, args.forcing, files, run_dir)
-        shown = [[Path(c[0]).stem] + [a.replace(str(run_dir), "<temporary folder>") for a in c[1:]]
+        shown = [[Path(c[0]).stem] + [a.replace(str(run_dir), "<run folder>") for a in c[1:]]
                  for c in cmds]
 
         info = model.describe(repo, args.forcing, run_dir)
@@ -195,7 +227,7 @@ def main():
         raise SystemExit(f"gate failed: {[n for n, g in gates.items() if not g['pass']]}; "
                          f"see {out_dir / INFLOW_PROVENANCE}")
 
-    path = get_arc_inflows(args.forcing)
+    path = get_model_arc_flows(args.forcing)
     arcs.to_csv(path, index=False, date_format="%Y-%m-%d", float_format="%.8g")
     print(f"{arcs['arc'].nunique()} series, WY{arcs['WY'].min()}-{arcs['WY'].max()}"
           + (f" in {manifest['chunks']} chunks" if manifest["chunks"] else "")

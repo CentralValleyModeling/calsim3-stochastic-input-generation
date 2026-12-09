@@ -20,6 +20,9 @@
     "GENERATED/mod_forcing/inflows/output/_2_run_product/Historical_Unsplit": "",
     "GENERATED/mod_forcing/inflows/output/_2_run_product/Product_A/1": "",
     "GENERATED/mod_forcing/inflows/output/_2_run_product/Product_B/1": "",
+    "GENERATED/mod_forcing/inflows/output/_4_apply_subarc_refinement/Historical_Unsplit": "",
+    "GENERATED/mod_forcing/inflows/output/_4_apply_subarc_refinement/Product_A/1": "",
+    "GENERATED/mod_forcing/inflows/output/_4_apply_subarc_refinement/Product_B/1": "",
 
     "_GENERATED_hydrology": "---- GENERATED: mod_hydrology ----",
     "GENERATED/mod_hydrology/calsimhydro": "https://cadwr.box.com/s/j55b5qhw4tqsjnn7hyem9ivpw7fn30k2",

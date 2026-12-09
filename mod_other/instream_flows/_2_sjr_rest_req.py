@@ -13,7 +13,8 @@ Method
 - REST_REQ_P is the April pulse, the Apr 16-30 rate over 16 days; REST_REQ_NP is the rest of
   April and every other month.
 - Months whose restoration year has no complete water year of UNIMP_SJ take the CalSim3 baseline
-  values (Oct 1921 - Feb 1922 of each Product B chunk).
+  values: Oct 1921 - Feb 1922 of every series that starts in Oct 1921 (each Product B chunk, and
+  a single series whose model run starts with WY1922).
 
 Inputs
 ------
@@ -431,8 +432,7 @@ def get_default_calsim_rest_req(
     part_c: str = "RELEASE-HYDROGRAPH",
 ) -> dict[str, pd.Series]:
     """The baseline REST_REQ_NP and REST_REQ_P of the DSS, which fill the months without a
-    complete water year of UNIMP_SJ: Oct 1921 - Feb 1922 of each Product B chunk (the single
-    series start years before their first delivered month)."""
+    complete water year of UNIMP_SJ: Oct 1921 - Feb 1922 of a series that starts in Oct 1921."""
     series_map = dss_io.read_monthly_pairs(dssfile, [(nonpulse_bpart, part_c), (pulse_bpart, part_c)],
                                            DEFAULT_DSS_READ_START, DEFAULT_DSS_READ_END)
     return {b: series_map.get((b.upper(), part_c.upper()), pd.Series(dtype=float))

@@ -42,10 +42,13 @@ Tier 1  FORCING (mod_forcing)
     Rim-inflow model (config inflow_*; SAC-SMA, in 10 segments):
         python mod_forcing/inflows/_1_build_forcing.py --forcing B --cells all
         python mod_forcing/inflows/_2_run_product.py --forcing B
-    Historical run of the same model, which the absorb fits of the second stage read
-    (once per pin; skip if Product A already ran it at this pin):
+        python mod_forcing/inflows/_4_apply_subarc_refinement.py --forcing B   (subarc_refinement on)
+    Historical run of the same model, which the absorb fits of the second stage read, and the
+    sub-arc refinement's fit (once per pin; skip if Product A already ran them at this pin):
         python mod_forcing/inflows/_1_build_forcing.py --forcing historical --cells all
         python mod_forcing/inflows/_2_run_product.py --forcing historical
+        python mod_forcing/inflows/_3_fit_subarc_refinement.py
+        python mod_forcing/inflows/_4_apply_subarc_refinement.py --forcing historical
         python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product historical
     Climate:
         python mod_forcing/climate/_1_pp_point_locations.py --product B
@@ -177,7 +180,8 @@ byte-identical run-to-run on identical inputs.
 |---|---|---|---|
 | inflows/_1 | `python mod_forcing/inflows/_1_build_forcing.py --forcing B --cells all` | WGEN `Product_B` met files | the model's input (SAC-SMA: 10 segment stores, one per chunk) and its G2 check against BASE |
 | inflows/_2 historical | `python mod_forcing/inflows/_1_build_forcing.py --forcing historical --cells all` (G2 on the store at the pin), `python mod_forcing/inflows/_2_run_product.py --forcing historical`, then `python mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product historical` | the model checkout at the pin; its historical store | the historical rim inflows the absorb fits of the second stage read (`utils/qmap_fit.py`); they refuse a run from another pin. Once per pin, shared with Product A |
-| inflows/_2 | `python mod_forcing/inflows/_2_run_product.py --forcing B` | the model checkout at the pin; the inputs above | `arc_inflow_monthly.csv` (chunk, date, WY, month, arc, taf, kind; each chunk labelled WY1922-2021), `run_manifest.json` (with G6: each segment starts from the model state the one before kept) |
+| inflows/_2 | `python mod_forcing/inflows/_2_run_product.py --forcing B` | the model checkout at the pin; the inputs above | the model's own `arc_inflow_monthly.csv` (chunk, date, WY, month, arc, taf, kind; each chunk labelled WY1922-2021), `run_manifest.json` (with G6: each segment starts from the model state the one before kept) |
+| inflows/_4 | `python mod_forcing/inflows/_4_apply_subarc_refinement.py --forcing B` (with `subarc_refinement` on, the default) | `_2`'s flows; the parameters `_3_fit_subarc_refinement.py` fitted at this pin | `arc_inflow_monthly.csv` with the 139 sub-arcs refined over the 10 chunks taken in stamp order as one run, centered on the whole record; `run_manifest.json` with the refinement's record |
 | climate/_1 | `python mod_forcing/climate/_1_pp_point_locations.py --product B` | WGEN met files; PP point reference | per-location monthly precip CSVs (per chunk) |
 | climate/_2 | `python mod_forcing/climate/_2_uhh_basin_averages.py --product B` | WGEN met files; CS3 baseline DSS (UHH precip); grid weights | basin-average precip/Tmax/Tmin/VPD + `_product_b_final/` SV CSVs |
 

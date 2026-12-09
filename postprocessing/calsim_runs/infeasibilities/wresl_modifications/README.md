@@ -6,9 +6,12 @@ gives the analysis.
 
 Source study: `9.3.1_danube_hist`
 
-`Mok_WS.wresl`, `Merced_Ops.wresl` and `UpperStanislaus_res_ops.wresl` are the complete files of the
-v1.1 Product B runs and replace the study's files of the same name. The other files are excerpts,
-the original statement and its replacement; the v1.0 runs carried them.
+`Mok_WS.wresl`, `Merced_Ops.wresl`, `UpperStanislaus_res_ops.wresl` and `arcs-Reservoirs.wresl` are
+the complete files of the v1.1 Product B runs and replace the study's files of the same name. The other
+files are excerpts, the original statement and its replacement; the v1.0 runs carried them.
+
+Fix 12 is in the chunk n02 run only. Its guard holds in no month of the other nine chunks or of the
+Historical_Unsplit and Product A runs, so their results are the ones it gives.
 
 ## Files
 
@@ -25,6 +28,7 @@ the original statement and its replacement; the v1.0 runs carried them.
 | `SJR_Rest_Req_Cycle3.wresl` | 9: relax meetSJRR when storage < 130 TAF (proactive) | Low-storage Friant | v1.0 |
 | `SJR_Rest_Req_Cycle4.wresl` | 10: relax boundC_MLRTNmain and meetSJRR when storage < 130 TAF (proactive) | Low-storage Friant | v1.0 |
 | `UpperStanislaus_res_ops.wresl` | 11: floor the Lyons water available at zero in the level 3 lookup | Low water at Lyons (n10 Jun 2006) | v1.1 |
+| `arcs-Reservoirs.wresl` | 12: take Echo Lake's area from the secant through zero storage when the evaporation at zero storage exceeds inflow plus storage | Near-zero inflow at Echo Lake (n02 Jul 2008) | v1.1 |
 
 ## Original file locations (relative to Run/)
 
@@ -39,3 +43,4 @@ the original statement and its replacement; the v1.0 runs carried them.
 - `SanJoaquin/Friant/SJR_Rest_Req_Cycle3.wresl`
 - `SanJoaquin/Friant/SJR_Rest_Req_Cycle4.wresl`
 - `SanJoaquin/UpperStanislaus/Phoenix/UpperStanislaus_res_ops.wresl`
+- `System/SystemTables_UpperAmerican/arcs-Reservoirs.wresl`

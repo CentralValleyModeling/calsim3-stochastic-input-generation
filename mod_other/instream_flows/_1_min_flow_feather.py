@@ -23,13 +23,14 @@ the spreadsheet.
 Inputs
 ------
 - <base>/CalSim3/__calsim_sv_default__.dss: UNIMP_OROV/FLOW-UNIMPAIRED (validation input, and
-  WY1921 ahead of each Product B chunk for the CY1921 schedule and the WY1922 two-year mean) and
-  MINFLOWFEATHER/FLOW-MIN-REQUIRED (validation Value_CS3)
+  WY1921 ahead of each series that starts in Oct 1921, for the CY1921 schedule and the WY1922
+  two-year mean: every Product B chunk, and a single series whose model run starts with WY1922)
+  and MINFLOWFEATHER/FLOW-MIN-REQUIRED (validation Value_CS3)
 - <generated>/mod_other/instream_flows/term_development/MINFLOWFEATHER/
   MIF_FEATHER_Logic_Reconstruction.xlsx, sheet Main_WA: thresholds and Value_Spreadsheet
   (validation)
 - Historical_Unsplit, Product A: UNIMP_OROV rows of the set's calsim_qmap_validation_TS.csv
-  (utils.paths.get_rim_inflow_outputs), WY1916-2018
+  (utils.paths.get_rim_inflow_outputs), every water year of the model run
 - Product B: UNIMP_OROV_qmo_n01.csv ... _n10.csv (qmap_postAdj; utils.paths.get_rim_inflow_outputs)
 
 Outputs
@@ -439,6 +440,16 @@ def _read_single_unimp_orov(product: str) -> pd.Series:
     return pd.Series(df['qmap_postAdj'].astype(float).to_numpy(), index=idx).sort_index()
 
 
+def _with_year_before(unimp: pd.Series, baseline: pd.Series) -> pd.Series:
+    """``unimp`` with the baseline's water year before its first in front: that year gives the
+    schedule of the first six months (the CY of the year before) and the first two-year mean."""
+    wy = int(_water_year(unimp.index[:1])[0])
+    seed = baseline.loc[f'{wy - 2}-10-31':f'{wy - 1}-09-30']
+    if len(seed) != 12:
+        raise ValueError(f"the baseline UNIMP_OROV holds {len(seed)} months of WY{wy - 1}")
+    return pd.concat([seed, unimp]).sort_index()
+
+
 def run_single(product: str):
     """Output 2: Historical_Unsplit or Product A (utils.paths.DELIVERY_WY)."""
     name = CLIMATE_SETS[product]["name"]
@@ -447,7 +458,12 @@ def run_single(product: str):
     print("-" * 65)
 
     unimp = _read_single_unimp_orov(product)
-    mf = compute_min_flow_feather(unimp)
+    first = unimp.index[0]
+    if int(_water_year(unimp.index[:1])[0]) == DELIVERY_WY[0]:
+        # the model run holds no water year before the first delivered one: the baseline's
+        # stands in front, as for a Product B chunk
+        unimp = _with_year_before(unimp, _read_dss(UNIMP_OROV_KEY)[UNIMP_OROV_KEY])
+    mf = compute_min_flow_feather(unimp).loc[first:]
     df = to_calsim_csv(mf, 'MINFLOWFEATHER', 'FLOW-MIN-REQUIRED')
     out = write_delivery_csv(df, delivery_dir(_gen / "output", product), '_minflowfeather', product)
     print(f"  Written : {out}")
@@ -485,9 +501,7 @@ def run_product_b():
 
     # The baseline's WY1921 (Oct 1920 - Sep 1921) gives the CY1921 schedule and the WY1922
     # two-year mean
-    seed_wy = LABEL_WY[0] - 1
     unimp_hist = _read_dss(UNIMP_OROV_KEY)[UNIMP_OROV_KEY]
-    _cs3_seed  = unimp_hist.loc[f'{seed_wy - 1}-10-31':f'{seed_wy}-09-30'].copy()
 
     chunks = []
     for n in range(1, N_CHUNKS + 1):
@@ -500,7 +514,7 @@ def run_product_b():
                                     "mod_hydrology/rim_inflow/_1_build_rim_inflow.py --product B")
 
         unimp_pb       = _load_product_b_chunk(n)
-        unimp_combined = pd.concat([_cs3_seed, unimp_pb]).sort_index()
+        unimp_combined = _with_year_before(unimp_pb, unimp_hist)
         mf_combined    = compute_min_flow_feather(unimp_combined)
         mf_pb          = mf_combined.loc[unimp_pb.index[0]:unimp_pb.index[-1]].copy()
         df_pb          = to_calsim_csv(mf_pb, 'MINFLOWFEATHER', 'FLOW-MIN-REQUIRED')

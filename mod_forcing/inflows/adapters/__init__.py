@@ -47,9 +47,22 @@ gates(repo, forcing, out_dir) -> dict
     the one the model tracks at the pin) where the model tracks one, G6 (each segment of a run
     made in segments starts from the state the one before kept).
 arc_flows(forcing, out_dir) -> DataFrame
-    The run's flows: ``arc`` (CalSim3 name), ``year`` and ``month`` (calendar months; the
-    stamp months of utils.wgen_calendar for Product B), ``taf`` (TAF in the month) and
-    ``kind``, over complete water years.
+    The run's flows, the model's own: ``arc`` (CalSim3 name), ``year`` and ``month`` (calendar
+    months; the stamp months of utils.wgen_calendar for Product B), ``taf`` (TAF in the month)
+    and ``kind``, over complete water years.
+
+The sub-arc refinement is fitted on any model's Historical_Unsplit flows
+(_3_fit_subarc_refinement.py). For its optional climate-response fit a model also defines:
+
+run_climate_points(repo, env, points, out_dir) -> list[list[str]]
+    Run the model on Historical_Unsplit once per climate point of ``points`` (name -> (degC
+    added to the temperatures, precipitation scale)) into ``out_dir/<name>``, over the fit's
+    water years, skipping the passes ``out_dir`` already holds; return the commands run.
+climate_point_records(out_dir, points) -> dict[str, dict]
+    What each of those passes ran, for the fit's record; stops if a pass is not the one its
+    name stands for.
+climate_point_flows(out_dir, names) -> dict[str, DataFrame]
+    The flows of those passes, per name: ``arc``, ``year``, ``month``, ``taf``.
 
 The rim-inflow builder takes the arcs named in mod_hydrology/rim_inflow/reference/
 CalSim3_inflow_mapping.csv, so a model must deliver those arcs.

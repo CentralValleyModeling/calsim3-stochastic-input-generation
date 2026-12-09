@@ -14,6 +14,7 @@
 
 - `mod_forcing/inflows/` runs any rainfall-runoff model that simulates monthly flow on the CalSim 3 rim-inflow arcs, through an adapter in `mod_forcing/inflows/adapters/`. The config names the model (`inflow_model`), its folder, its environment and its pinned version (`inflow_pin`).
 - The `sacsma` adapter runs SAC-SMA's dPL-CalSim model, pinned by a git commit. v1.1 delivers its flows.
+- The sub-arc refinement re-divides the flow of each multi-arc system among its sub-arcs (139 in all) with a model fitted to the CalSim 3 baseline's arcs; each system's water-year volume stays the model's (`mod_forcing/inflows/_4_apply_subarc_refinement.py`). `_3_fit_subarc_refinement.py` fits it once per pin on the model's Historical_Unsplit flows, and `--climate-response` also holds the arcs' response to climate near the model's. The config key `subarc_refinement` (on by default) makes the rim-inflow builder read the refined flows.
 - The `vic` adapter runs VIC under WSL, pinned by the sha256 of its files.
 - A run counts only if the model is at its pin and unmodified, its climate input matches BASE on every cell, and it passes the adapter's checks; `run_manifest.json` records each. The rim-inflow builder, the absorb fits and both compilers stop on any other run (`utils.paths.require_pinned_run`).
 - `mod_hydrology/rim_inflow/_1_build_rim_inflow.py` builds the rim-inflow SVs from the model's arcs without bias correction, and sums arcs into the UNIMP anchors.
@@ -80,7 +81,7 @@ Each module compares a single set with a reference over WY1922-2018, flows in TA
 - Removed: the VIC quantile-map scripts of `mod_hydrology/rim_inflow`, `utils/calculate_correlations_finder.py`, CalSimHydro's `_2_compile_et.py` and `_0_compare_et_cshydro_vic.py`, and `mod_forcing/vic`, whose wind append and routing are in the VIC adapter and whose GridInfo weights are in `mod_forcing/climate/reference/GridInfo/`.
 - Quantile-map and hybrid scripts run through `utils/qmap_driver.py` and `utils/hybrid_driver.py`, and every DSS read through `utils/dss_io.py`.
 - `GENERATED_v1.0` holds the v1.0 outputs, read-only (`utils.paths.get_archive_dir()`).
-- `config.json` overrides `config_default.json` key by key and stops on an unknown key. New keys: `archive_dir`, `generated_dir`, `inflow_model`, `inflow_repo`, `inflow_env`, `inflow_pin`. `CSSTOCHASTIC_CONFIG` names another config file.
+- `config.json` overrides `config_default.json` key by key and stops on an unknown key. New keys: `archive_dir`, `generated_dir`, `inflow_model`, `inflow_repo`, `inflow_env`, `inflow_pin`, `subarc_refinement`. `CSSTOCHASTIC_CONFIG` names another config file.
 - `environment.yml` adds geopandas and pandoc (for the report's changelog), and `data_management.py` syncs `BASE/CIMIS` and `BASE/PyCUP` for the reference ET.
 - The documentation is a LaTeX report in `report/`, which `report/build_report.py` builds into a tagged PDF that each GitHub release carries. It replaces the Sphinx site and its GitHub Pages deployment.
 - `CHANGELOG.md` holds this changelog. The report prints it after the contents, and each release's notes are its section of the file.
@@ -91,7 +92,7 @@ Each module compares a single set with a reference over WY1922-2018, flows in TA
 - `single_series_compilation.py` box-plots monthly R2 and normalized NSE (`1 / (2 - NSE)`) by input category. `--stats-period` limits the statistics to part of the delivery period, and `--archive` draws them from the v1.0 Product A compile (WY1972-2018).
 - The compilers' statistics use a storage SV's end-of-September value. v1.0 summed storage over the water year, 12 times its mean.
 - `_productB_postproc.py` overlays Product A through WY2018. `--benchmark-period 1949 2018` compares the chunks with the baseline over the water years WGEN resamples. Results: Chapter 10 of the report.
-- The Product B study needs WRESL Fixes 1, 2 and 11 (`postprocessing/calsim_runs/infeasibilities/wresl_modifications/`); v1.0 also needed 3 to 10. Fix 11 floors the Lyons water available at zero (chunk n10, June 2006).
+- The Product B study needs WRESL Fixes 1, 2, 11 and 12 (`postprocessing/calsim_runs/infeasibilities/wresl_modifications/`); v1.0 also needed 3 to 10. Fix 11 floors the Lyons water available at zero (chunk n10, June 2006). Fix 12 takes Echo Lake's area from the secant through zero storage in months where the evaporation at zero storage would exceed inflow plus storage (chunk n02, July 2008).
 - The diagnostics of the report's Appendix E read the v1.0 Product B data from a 1.9 MB extract that `build_v10_extract.py` writes from `GENERATED_v1.0`.
 - Chapter 8 of the report traces the Historical_Unsplit run's differences from the baseline to their inputs with four swap runs.
 

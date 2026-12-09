@@ -156,13 +156,16 @@ WGEN -> rim-inflow model (mod_forcing/inflows) -> rim_inflow builder -> [water_y
 
 ### mod_forcing/inflows/
 
-The config names the model (`inflow_model`, an adapter in `adapters/`), its folder, environment and pin (`inflow_pin`); `generated_dir` names the GENERATED folder of its chain.
+The config names the model (`inflow_model`, an adapter in `adapters/`), its folder, environment and pin (`inflow_pin`); `generated_dir` names the GENERATED folder of its chain. `subarc_refinement` (default true) makes the rim-inflow builder read the refined arc flows of `_4` instead of the model's own.
 
 | Script | Purpose | Product |
 |--------|---------|---------|
 | `_1_build_forcing.py` | Build the model's input from BASE where its folder lacks it (VIC: a forcing file per cell with the LTO wind) and check it against BASE (G2) | historical, A, B (`--forcing`, `--cells`; `--cells all` builds) |
-| `_2_run_product.py` | Run the model at the pin and write `arc_inflow_monthly.csv` + `run_manifest.json` | historical, A, B (`--forcing`, `--allow-dirty`) |
-| `adapters/sacsma.py` | SAC-SMA dPL-CalSim with its share model; Product B in 10 segments (G1, G6) | delivered in v1.1 |
+| `_2_run_product.py` | Run the model at the pin and write its own `arc_inflow_monthly.csv` + `run_manifest.json` | historical, A, B (`--forcing`, `--allow-dirty`; `--run-dir` keeps the run folder, from which a stopped Product B run goes on) |
+| `_3_fit_subarc_refinement.py` | Fit the sub-arc refinement once per pin for the current climate: `_2`'s Historical_Unsplit flows against the baseline's arcs; writes the tracked `reference/subarc_refinement/`. `--climate-response` also holds the arcs' climate response near the model's, with 16 more model passes | once per pin (`--climate-response`, `--passes`, `--mu`) |
+| `_4_apply_subarc_refinement.py` | Re-divide each multi-arc system's flow among its 139 sub-arcs with the fitted parameters; water-year volumes stay the model's | historical, A, B (`--forcing`) |
+| `subarc_refinement.py` | The refinement's method: inputs, timing factor, closure, the fit with its gradient, the out-of-fold selection and the optional climate-response penalty | library |
+| `adapters/sacsma.py` | SAC-SMA dPL-Calibrated, its own arc flows; Product B in 10 segments from the Historical_Unsplit start state (G1, G6); the climate-point passes of the optional climate-response fit | delivered in v1.1 |
 | `adapters/vic.py` | VIC under WSL, pinned by the sha256 of its files; arcs routed from GridInfo; xz-compressed flux store reused while model and inputs match (G1: 8 cells rerun byte for byte) | selectable |
 
 ### mod_forcing/climate/
@@ -306,7 +309,7 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 | `_historical_modified_pickle_builder.py`, `_historical_modified_postproc.py` | Historical against a modified historical run (Freeport / Vernalis metrics) | -- |
 | `infeasibilities/n09.py`, `n1_n4_n5_n6.py`, `n3_n7.py` | WRIMS infeasibility diagnostics of the v1.0 Product B chunks (sjr_infeasibility_report.md); they read the v1.0 extract in `infeasibilities/reference/`, which `build_v10_extract.py` writes from the archive | B (v1.0) |
 | `infeasibilities/n10.py` | Writes the n10 SV DSS with the baseline's first month (rerun after every Product B compile, which deletes the stale `ProductB_SV_n10_fixed.dss`) | B |
-| `infeasibilities/wresl_modifications/` | The WRESL fixes of the Product B studies: Fixes 1, 2 and 11 (v1.1) in full, Fixes 3 to 10 (v1.0 only) as excerpts; `README.md` lists them | B |
+| `infeasibilities/wresl_modifications/` | The WRESL fixes of the Product B studies: Fixes 1, 2, 11 and 12 (v1.1) in full, Fixes 3 to 10 (v1.0 only) as excerpts; `README.md` lists them | B |
 
 ### postprocessing/sv_compile/
 
