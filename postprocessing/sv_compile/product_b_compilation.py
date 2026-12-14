@@ -6,17 +6,15 @@ labelled Oct 1921 to Sep 2021 (``utils.wgen_calendar.LABEL_MONTHS``): the CalSim
 with every provided SV replaced, cross-checked against the master inventory and compared with
 the baseline.
 
-1. Reads the chunk CSVs (``*_n01.csv`` ... ``*_n10.csv``) of each module folder of
-   ``MODULE_CONFIG_B``. Stops when a module, or one of the chunks compiled, has no CSVs, unless
-   ``--allow-missing``; stops when no module has CSVs, and when the rim inflows' run is not the
-   configured model at its pin (``utils.paths.require_pinned_run``).
-2. Cross-references the inventory (sheet MASTER): expected SVs provided or missing, and SVs it
-   does not expect; SVs flagged Missing = T or Used in DCR = F are skipped.
+1. Reads the selected chunks' CSVs from each module in ``MODULE_CONFIG_B``. Rejects malformed
+   rows and checks the rim-inflow run against the configured pin (``utils.paths.require_pinned_run``).
+2. Uses the MASTER sheet to identify required SVs. Entries marked Missing = T or Used in DCR = F
+   are not required.
 3. Fills each Constant/Rept SV that no module provides with the baseline's last complete water
    year, repeated over the 1,200 label months.
-4. Merges each chunk's rows within the label months. Stops when an SV has two rows for one
-   month (in one module or from two modules). Reports an SV without 1,200 months. Once every
-   chunk has merged, copies the source CSVs to compiled_input_files/<module>/ and writes
+4. Requires each selected chunk to contain every required SV and each series to have one value
+   per label month. ``--allow-missing`` retains baseline values for gaps, but duplicate months
+   still stop the compile. After validation, copies source CSVs to compiled_input_files/<module>/ and writes
    ProductB_SV_<chunk>.csv, then ProductB_SV_<chunk>.dss: a copy of the baseline with the
    chunk's values written into the baseline records of its SVs. ``--skip-dss`` deletes the
    chunk's DSS of an earlier compile instead, so no DSS is left beside a CSV it does not match.
@@ -90,6 +88,7 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 from collections import OrderedDict
+from pydsstools.core import UNDEFINED
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
@@ -153,7 +152,7 @@ _parser.add_argument(
 )
 _parser.add_argument(
     "--skip-dss", action="store_true", default=False,
-    help="Skip DSS file generation (CSV only).",
+    help="Write CSVs only and delete the selected chunks' existing DSS files and sidecars.",
 )
 _parser.add_argument(
     "--chunks", nargs="+", type=int,
@@ -162,8 +161,8 @@ _parser.add_argument(
 )
 _parser.add_argument(
     "--allow-missing", action="store_true", default=False,
-    help="Compile even if a module, or one of the chunks compiled, has no CSVs; the "
-         "baseline then fills its SVs. Without it the script stops.",
+    help="Keep baseline values for missing modules, series or months. Invalid rows and "
+         "duplicate months still stop the compile.",
 )
 _parser.add_argument(
     "--summary-figures", action="store_true", default=False,
@@ -326,57 +325,45 @@ def detect_chunk_tag(filename: str) -> str:
 # ======================================================================
 # Reading the module CSVs
 # ======================================================================
-def read_standard_csv(csv_path: Path) -> pd.DataFrame:
-    """Read a standard SV CSV (Part B, Part C, Year, Month, Value) without its NaN values;
-    empty when a column is missing."""
-    _p = str(csv_path)
-    if sys.platform == "win32" and len(_p) >= 260 and not _p.startswith("\\\\?\\"):
-        _p = "\\\\?\\" + _p
-    df = pd.read_csv(_p)
+def read_chunk_csv(csv_path: Path, reader_type: str) -> pd.DataFrame:
+    """Normalize both module formats without dropping bad rows or truncating dates."""
+    try:
+        df = pd.read_csv(csv_path)
+    except ValueError as exc:
+        sys.exit(f"ERROR: {csv_path}: {exc}")
     df.columns = [c.strip() for c in df.columns]
-    required = {"Part B", "Part C", "Year", "Month", "Value"}
-    if not required.issubset(set(df.columns)):
-        missing = required - set(df.columns)
-        print(f"    WARNING: {csv_path.name} missing columns {sorted(missing)} -- skipping")
-        return pd.DataFrame(columns=["Part B", "Part C", "Year", "Month", "Value"])
-    df["Part B"] = df["Part B"].apply(excel_to_part)
-    df["Part C"] = df["Part C"].apply(excel_to_part)
-    df["Year"]   = df["Year"].astype(int)
-    df["Month"]  = df["Month"].astype(int)
-    df["Value"]  = pd.to_numeric(df["Value"], errors="coerce")
-    return df[["Part B", "Part C", "Year", "Month", "Value"]].dropna(subset=["Value"])
+    rim = reader_type == "rim_inflow"
+    if rim:
+        names = {"calsim": "Part B", "qmap_postadj": "Value"}
+        df = df.rename(columns=lambda c: names.get(c.lower(), c))
+    parts = ["Part B"] if rim else ["Part B", "Part C"]
+    missing = set(parts + ["Year", "Month", "Value"]) - set(df.columns)
+    if missing or len(set(df.columns)) != len(df.columns) or df.empty:
+        sys.exit(f"ERROR: {csv_path}: empty or malformed CSV; missing columns: {sorted(missing)}")
+    for col in parts:
+        blank = df[col].isna() | df[col].astype(str).str.strip().eq("")
+        if blank.any():
+            sys.exit(f"ERROR: {csv_path}: blank {col} at row {blank.idxmax() + 2}")
+        df[col] = df[col].apply(excel_to_part)
+    if rim:
+        df["Part C"] = df["Part B"].map(_inventory_partc_map()).fillna("FLOW-INFLOW")
 
-
-def read_rim_inflow_csv(csv_path: Path) -> pd.DataFrame:
-    """Read a rim-inflow CSV (CalSim, Matched_inflow, Year, Month, qmap_postAdj) as a standard
-    one (Part B, Part C, Year, Month, Value), Part C from the inventory (FLOW-INFLOW for an SV
-    it lacks)."""
-    _p = str(csv_path)
-    if sys.platform == "win32" and len(_p) >= 260 and not _p.startswith("\\\\?\\"):
-        _p = "\\\\?\\" + _p
-    df = pd.read_csv(_p)
-    df.columns = [c.strip() for c in df.columns]
-    if "CalSim" not in df.columns or "qmap_postAdj" not in df.columns:
-        # Case-insensitive lookup
-        col_map = {c.lower(): c for c in df.columns}
-        if "calsim" not in col_map or "qmap_postadj" not in col_map:
-            print(f"    WARNING: {csv_path.name} missing CalSim/qmap_postAdj columns -- skipping")
-            return pd.DataFrame(columns=["Part B", "Part C", "Year", "Month", "Value"])
-        calsim_col = col_map["calsim"]
-        value_col  = col_map["qmap_postadj"]
-    else:
-        calsim_col = "CalSim"
-        value_col  = "qmap_postAdj"
-
-    partc_map = _inventory_partc_map()
-
-    out = pd.DataFrame()
-    out["Part B"] = df[calsim_col].apply(excel_to_part)
-    out["Part C"] = out["Part B"].map(partc_map).fillna("FLOW-INFLOW")
-    out["Year"]   = df["Year"].astype(int)
-    out["Month"]  = df["Month"].astype(int)
-    out["Value"]  = pd.to_numeric(df[value_col], errors="coerce")
-    return out[["Part B", "Part C", "Year", "Month", "Value"]].dropna(subset=["Value"])
+    for col in ("Year", "Month", "Value"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    year, month = df["Year"], df["Month"]
+    # DSS stores single precision. Test the stored value, including its missing marker.
+    with np.errstate(over="ignore"):
+        stored = df["Value"].to_numpy(dtype=np.float32)
+    valid = (year.eq(np.floor(year)) & month.eq(np.floor(month)) & month.between(1, 12)
+             & year.between(LABEL_WY[0] - 1, LABEL_WY[1])
+             & (year * 100 + month).between(PB_FIRST_YM, PB_LAST_YM)
+             & np.isfinite(stored) & (stored != UNDEFINED))
+    if not valid.all():
+        row = df.loc[valid.idxmin()]
+        sys.exit(f"ERROR: {csv_path}: {row['Part B']}/{row['Part C']} has invalid date or value "
+                 f"at row {row.name + 2}: {row['Year']}-{row['Month']}, {row['Value']}")
+    df["Year"], df["Month"] = year.astype(int), month.astype(int)
+    return df[["Part B", "Part C", "Year", "Month", "Value"]]
 
 
 def scan_module_csvs(label, src_dir, reader_type):
@@ -391,19 +378,14 @@ def scan_module_csvs(label, src_dir, reader_type):
     if not src_dir.is_dir():
         return chunk_data, 0, set(), []
 
-    csv_files = sorted(src_dir.glob("*.csv"))
-    reader_fn = read_rim_inflow_csv if reader_type == "rim_inflow" else read_standard_csv
-
-    for csv_path in csv_files:
+    for csv_path in sorted(src_dir.glob("*.csv")):
         tag = detect_chunk_tag(csv_path.name)
         if not tag:
             continue  # not a chunk CSV (could be a summary or report file)
-        if tag not in chunk_data:
+        if tag not in ACTIVE_TAGS:
             continue
 
-        df = reader_fn(csv_path)
-        if df.empty:
-            continue
+        df = read_chunk_csv(csv_path, reader_type)
 
         chunk_data[tag].append(df)
         n_files += 1
@@ -1902,12 +1884,11 @@ inv_const_rept_all = inventory_df[
 ].copy()
 const_rept_all_keys = set(zip(inv_const_rept_all["Part_B"], inv_const_rept_all["Part_C"]))
 
-# Expected SVs: not missing, used in DCR, not Constant/Rept, in a category with a module
+# Every active, nonrepeating inventory entry needs a generated series.
 expected_svs = inventory_df[
     (~inventory_df["Missing"])
     & (inventory_df["Used_in_DCR"])
     & (~inventory_df["Constant_Rept"])
-    & (inventory_df["Input_Category"].isin(inv_category_map.keys()))
 ].copy()
 expected_svs["Module"] = expected_svs["Input_Category"].map(inv_category_map).fillna("(no module)")
 expected_keys = set(zip(expected_svs["Part_B"], expected_svs["Part_C"]))
@@ -2010,10 +1991,6 @@ for chunk_idx in ACTIVE_CHUNKS:
 
     compiled = pd.concat(frames, ignore_index=True)
 
-    # Trim to canonical Product B window (Oct 1921 - Sep 2021)
-    ym = compiled["Year"] * 100 + compiled["Month"]
-    compiled = compiled[(ym >= PB_FIRST_YM) & (ym <= PB_LAST_YM)].copy()
-
     # Two rows for one SV and month would leave the chunk with whichever came last
     dup = compiled[compiled.duplicated(["Part B", "Part C", "Year", "Month"], keep=False)]
     if not dup.empty:
@@ -2028,17 +2005,25 @@ for chunk_idx in ACTIVE_CHUNKS:
 
     compiled_chunks[tag] = compiled
 
-    sv_keys = set(zip(compiled["Part B"], compiled["Part C"]))
-    chunk_sv_sets[tag] = sv_keys
-
-    # Per-SV month counts for this chunk
     sv_counts = compiled.groupby(["Part B", "Part C"]).size()
     chunk_sv_month_counts[tag] = sv_counts
+    sv_keys = set(sv_counts.index)
+    chunk_sv_sets[tag] = sv_keys
+    missing = (expected_keys | const_rept_all_keys) - sv_keys
+    if missing:
+        examples = ", ".join(f"{b}/{c}" for b, c in sorted(missing)[:5])
+        message = f"{tag}: missing {len(missing)} inventory SV(s): {examples}"
+        if not CLI_ARGS.allow_missing:
+            sys.exit(f"ERROR: {message}. Regenerate the inputs or use --allow-missing.")
+        print(f"WARNING: {message}. Keeping baseline values.")
+    # Dates are valid and unique, so a full count covers every label month.
     wrong_months = sv_counts[sv_counts != CHUNK_MONTHS]
     if not wrong_months.empty:
-        print(f"  {tag}: WARNING -- {len(wrong_months)} SVs with != {CHUNK_MONTHS} months:")
-        for (b, c), cnt in wrong_months.items():
-            print(f"    {b} / {c}: {cnt} months")
+        examples = ", ".join(f"{b}/{c}: {cnt}" for (b, c), cnt in wrong_months.head().items())
+        message = f"{tag}: expected {CHUNK_MONTHS} months per SV; got {examples}"
+        if not CLI_ARGS.allow_missing:
+            sys.exit(f"ERROR: {message}. Regenerate the inputs or use --allow-missing.")
+        print(f"WARNING: {message}. Keeping baseline values for missing months.")
 
     chunk_stats[tag] = {
         "n_rows": len(compiled),
@@ -2053,7 +2038,30 @@ print("-" * 72)
 print(f"  Merge completed in {time.time()-t0_compile:.1f}s")
 print()
 
-# Every chunk merged without a stop, so the outputs of an earlier compile can be replaced
+if not CLI_ARGS.skip_dss:
+    # Check the destination blocks before replacing any previous CSV or DSS.
+    baseline_ts_cache = {}
+    label_dates = set(LABEL_MONTHS.itertuples(index=False, name=None))
+    with dss_io.open_dss(BASELINE_DSS, version=6, catalog_flag=True) as dss_in:
+        for pk in sorted(set().union(*chunk_sv_sets.values())):
+            missing_dates = label_dates.copy()
+            for pathname in baseline_bucket.get(pk, []):
+                ts = dss_in.read_ts(pathname, trim_missing=False)
+                eom = dss_eom(ts.pytimes)
+                years, months = eom.year.to_numpy(), eom.month.to_numpy()
+                missing_dates.difference_update(zip(years, months))
+                baseline_ts_cache[pathname] = {
+                    'start_dt': ts.pytimes[0].strftime("%d%b%Y %H:%M"),
+                    'values': np.array(ts.values, dtype=float),
+                    'units': ts.units, 'type': ts.type, 'interval': ts.interval,
+                    'eom_years': years, 'eom_months': months,
+                }
+            if missing_dates:
+                sys.exit(f"ERROR: baseline DSS lacks {len(missing_dates)} months for {pk}, "
+                         f"starting with {min(missing_dates)}")
+    print(f"  Cached {len(baseline_ts_cache):,} baseline pathnames")
+
+# Every chunk passed validation, so the outputs of an earlier compile can be replaced
 print("  Copying source CSVs into compiled_input_files/ ...")
 remove_tree(COMPILED_CSV)
 COMPILED_CSV.mkdir(parents=True)
@@ -2098,7 +2106,7 @@ if not CLI_ARGS.skip_dss:
     # -- 4b-i: Pre-build chunk lookups ---------------------------------
     print("  Building per-chunk value lookups ...")
     chunk_lookups = {}   # tag -> {(B,C): {(year,month): value}}
-    all_compiled_pks = set()
+
 
     for chunk_idx in ACTIVE_CHUNKS:
         tag = f"n{chunk_idx:02d}"
@@ -2110,39 +2118,9 @@ if not CLI_ARGS.skip_dss:
             ym_dict = dict(zip(zip(grp["Year"].astype(int), grp["Month"].astype(int)),
                                grp["Value"]))
             lookup[(b, c)] = ym_dict
-            all_compiled_pks.add((b, c))
         chunk_lookups[tag] = lookup
 
-    # -- 4b-ii: Cache baseline TS data (read each pathname once) -------
-    print("  Caching baseline time series data ...")
-    t0_cache = time.time()
-    baseline_ts_cache = {}  # pathname -> dict
-
-    with dss_io.open_dss(BASELINE_DSS, version=6, catalog_flag=True) as dss_in:
-        for pk in sorted(all_compiled_pks):
-            if pk not in baseline_bucket:
-                continue
-            for pathname in baseline_bucket[pk]:
-                if pathname in baseline_ts_cache:
-                    continue
-                try:
-                    ts = dss_in.read_ts(pathname, trim_missing=False)
-                except Exception:
-                    continue
-                eom = dss_eom(ts.pytimes)
-                eom_pd = pd.DatetimeIndex(eom)
-                baseline_ts_cache[pathname] = {
-                    'start_dt':   ts.pytimes[0].strftime("%d%b%Y %H:%M"),
-                    'values':     np.array(ts.values, dtype=float),
-                    'units':      ts.units,
-                    'type':       ts.type,
-                    'interval':   ts.interval,
-                    'eom_years':  eom_pd.year.values.copy(),
-                    'eom_months': eom_pd.month.values.copy(),
-                }
-    print(f"  Cached {len(baseline_ts_cache):,} baseline pathnames ({time.time()-t0_cache:.1f}s)")
-
-    # -- 4b-iii: Prepare output files (copy baseline sequentially) -----
+    # -- 4b-ii: Prepare output files (copy baseline sequentially) ------
     # One junction serves every chunk write, so the writes open their DSS with
     # use_junction=False.
     link = None
@@ -2166,7 +2144,7 @@ if not CLI_ARGS.skip_dss:
             if src.exists():
                 shutil.copy2(src, chunk_dss.with_suffix(ext))
 
-    # -- 4b-iv: Write one chunk ----------------------------------------
+    # -- 4b-iii: Write one chunk ---------------------------------------
     def _write_chunk(tag):
         """Overlay cached baseline with chunk values and write to DSS."""
         chunk_dss = COMPILED_DIR / f"ProductB_SV_{tag}.dss"
@@ -2179,11 +2157,7 @@ if not CLI_ARGS.skip_dss:
         with dss_io.open_dss(dss_str, version=6, catalog_flag=False,
                              use_junction=False) as dss_out:
             for pk, ym_vals in lookup.items():
-                if pk not in baseline_bucket:
-                    continue
                 for pathname in baseline_bucket[pk]:
-                    if pathname not in baseline_ts_cache:
-                        continue
                     cached = baseline_ts_cache[pathname]
                     ts_vals = cached['values'].copy()
 
@@ -2212,7 +2186,7 @@ if not CLI_ARGS.skip_dss:
 
         return tag, n_paths_written, len(n_svs_written)
 
-    # -- 4b-v: Execute (sequential) ------------------------------------
+    # -- 4b-iv: Execute (sequential) -----------------------------------
     # The HEC-DSS C library keeps global state, so concurrent writes, even to separate
     # files, can corrupt them.
     tags_to_write = sorted(chunk_lookups)

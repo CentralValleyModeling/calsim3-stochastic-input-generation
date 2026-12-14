@@ -1,9 +1,8 @@
 """
 Delivery-File Check of the Single Series
 ========================================
-Lists every module's delivery CSVs of Historical_Unsplit and Product A
-(utils.paths.delivery_dirs, the folders the SV compiler reads) and checks them
-before a compile:
+Requires at least one delivery CSV in each module folder that the SV compiler
+reads (utils.paths.delivery_dirs). Checks both sets unless --product selects one:
 
 1. Name: each CSV is ``<stem>_<tag>_<first WY>_<last WY>.csv`` with the set's tag
    (utils.csv_io.delivery_name), holds Part B, Part C, Year, Month and Value, and
@@ -96,9 +95,14 @@ def check_set(product: str, problems: list) -> dict:
     found, source_of = {}, {}
     print(f"\n{CLIMATE_SETS[product]['name']} ({DELIVERY[product]['dir']})")
     for module, folder in delivery_dirs(product).items():
-        files = sorted(folder.glob("*.csv")) if folder.is_dir() else []
+        exists = folder.is_dir()
+        files = sorted(f for f in folder.glob("*.csv") if f.is_file()) if exists else []
         print(f"  {module:26s} {len(files):3d} CSV(s)  {rel(folder)}")
         found[module] = {}
+        if not files:
+            reason = "no delivery CSVs" if exists else "missing delivery folder"
+            problems.append(f"{rel(folder)}: {reason}")
+            continue
         frames = []
         for f in files:
             checked = check_file(f, tag, problems)
