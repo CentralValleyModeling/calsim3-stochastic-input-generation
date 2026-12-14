@@ -14,6 +14,8 @@ Moves the data folders between this machine and Box as zip archives.
   .ipynb_checkpoints, Thumbs.db, .DS_Store and .pyc files.
 - acquire: downloads the zips that ``data_links.json`` names through the Box API and unpacks them
   under ``--data-dir``; an entry whose folder already holds files is skipped unless ``--force``.
+  Bulk requests skip unpublished archives. A failed download or an unavailable archive named
+  on the command line returns exit code 1. ``--dry-run`` checks the selection without downloading.
 
 Inputs
 ------
@@ -36,7 +38,7 @@ Usage
     python data_management.py sync --dry-run
     python data_management.py sync --box-dir <Box Drive folder>
     python data_management.py acquire --token <Box token>
-    python data_management.py acquire --force BASE/CalSim3 BASE/PRISM
+    python data_management.py acquire --dry-run BASE/CalSim3
 """
 
 import os
@@ -582,6 +584,7 @@ def load_links(
     base_only: bool,
     generated_only: bool,
 ) -> dict:
+    """Keep unpublished entries so acquire can distinguish them from unknown keys."""
     if not LINKS_FILE.exists():
         print(f"ERROR: {LINKS_FILE} not found.")
         print("Create it from the template in the repo and fill in Box shared links.")
@@ -600,10 +603,7 @@ def load_links(
             continue
         if keys_filter and key not in keys_filter:
             continue
-        if not url:
-            print(f"  [no link]      {key}  (skipped -- add URL to data_links.json)")
-            continue
-        result[key] = url
+        result[key] = (url or "").strip()
 
     return result
 
@@ -669,7 +669,8 @@ def acquire(
     force: bool,
     dry_run: bool,
     token: str | None = None,
-) -> bool:
+) -> str:
+    """Return the archive status for the command summary."""
     # The loose-file zip unpacks into its root (BASE), not a folder named after the key, and
     # has no populated check: it is small, so every run refreshes it.
     is_loose = key == LOOSE_FILES_KEY
@@ -679,7 +680,7 @@ def acquire(
 
     if not is_loose and not force and is_populated(extract_root):
         print(f"  [exists]       {key}")
-        return True
+        return "existing"
 
     if dry_run:
         if is_loose:
@@ -687,7 +688,7 @@ def acquire(
         else:
             status = "re-download" if is_populated(extract_root) else "new"
         print(f"  [would fetch]  {key}  ({status})")
-        return True
+        return "planned"
 
     extract_root.mkdir(parents=True, exist_ok=True)
     tmp = extract_root.parent / f".{extract_root.name}.zip.tmp"
@@ -706,11 +707,11 @@ def acquire(
 
         size_mb = tmp.stat().st_size / 1_048_576
         print(f"\r  [done]         {key}  ({n} files from {size_mb:.1f} MB zip)")
-        return True
+        return "fetched"
 
     except Exception as e:
         print(f"\n  [ERROR]        {key}: {e}")
-        return False
+        return "failed"
 
     finally:
         tmp.unlink(missing_ok=True)
@@ -797,31 +798,35 @@ def cmd_acquire(args) -> None:
         generated_only=args.generated_only,
     )
 
-    if not links:
-        print("Nothing to download.")
-        return
+    unavailable = set(args.keys) - links.keys()
+    for key in sorted(unavailable):
+        print(f"  [unavailable]  {key}  (unknown key or excluded by the selected filter)")
+    unpublished = [key for key, url in links.items() if not url]
+    for key in unpublished:
+        print(f"  [no link]      {key}  (unpublished)")
 
     if args.data_dir is None:
         args.data_dir = _default_data_dir()
     print(f"Data root: {args.data_dir}\n")
 
-    token = args.token or os.environ.get(BOX_TOKEN_ENV)
-    if not token and not args.dry_run:
+    token = None if args.dry_run else args.token or os.environ.get(BOX_TOKEN_ENV)
+    if not token and not args.dry_run and any(links.values()):
         print(
             f"WARNING: no Box token provided. Set --token or {BOX_TOKEN_ENV} env var.\n"
             "         Generate a Developer Token at developer.box.com (valid 60 min).\n"
         )
 
-    ok = 0
-    failed = 0
+    counts = {"existing": 0, "planned": 0, "fetched": 0, "failed": 0}
     for key, url in links.items():
-        if acquire(key, url, args.data_dir, force=args.force, dry_run=args.dry_run, token=token):
-            ok += 1
-        else:
-            failed += 1
+        if url:
+            status = acquire(key, url, args.data_dir, force=args.force, dry_run=args.dry_run, token=token)
+            counts[status] += 1
 
-    verb = "would fetch" if args.dry_run else "fetched"
-    print(f"\nDone: {ok} {verb}, {failed} failed")
+    action = "planned" if args.dry_run else "fetched"
+    print(f"\nDone: {counts[action]} {action}, {counts['existing']} existing, "
+          f"{len(unpublished)} unpublished, {len(unavailable)} unavailable, {counts['failed']} failed")
+    if counts["failed"] or unavailable or (args.keys and unpublished):
+        raise SystemExit(1)
 
 # ---------------------------------------------------------------------------
 # CLI
