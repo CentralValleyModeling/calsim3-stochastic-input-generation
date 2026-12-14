@@ -14,7 +14,7 @@
 > `<data_dir>/GENERATED/<module>`). Data lives outside the repo and is
 > git-ignored.
 >
-> Run the commands from the repository root after [setting up the model and data](README.md#3-data).
+> Run the commands from the repository root after [setting up the model and data](SETUP.md#model-and-data).
 > Run the external `DCD.py` from the study copy specified in Tier 4.
 > Section A lists the inflow steps for both sets. For Historical_Unsplit, use
 > `--product historical` in place of `--product A` in the remaining steps. Skip

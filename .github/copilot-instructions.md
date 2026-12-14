@@ -1,57 +1,54 @@
-# CalSim Stochastic Input Generation
+# CalSim 3 stochastic hydroclimate inputs
 
-Generate synthetic hydroclimate inputs for CalSim 3.0 (California DWR water system model) for stochastic water supply planning.
+Use the [setup guide](../SETUP.md) for the environment, model checkout and data. Follow section A of the [single-series runbook](../Product_A_Validation_Manifest.md) or [Product B runbook](../Product_B_Production_Manifest.md) for execution order. Run commands from the repository root unless a step says otherwise. The module tables below list the scripts and flags.
 
-## Formatting & Style 
-Do not use emojis or non-ASCII characters in code or outputs.
+## Climate sets and calendars
 
----
+- Historical_Unsplit (`historical`) retains the historical temperature trend. Product A (`A`) removes it. Each delivers one series per study variable (SV) for WY1922-2018 (`utils.paths.DELIVERY_WY`).
+- Product B (`B`) skips January through September of WGEN stamp year 1 once. The next 1,000 water years form ten consecutive 100-year chunks (`n01` through `n10`). Each uses the same CalSim 3 labels, October 1921 through September 2021 (WY1922-2021). Keep the chunk number with each date.
+- Read weather files with `utils/wgen.py`. Use `utils/wgen_calendar.py` for water years, WGEN leap days and chunk boundaries. Do not infer leap days from CalSim 3 labels.
+- Most scripts take `--product historical|A|B`. In `mod_forcing/inflows/`, steps 1, 2 and 4 take `--forcing` instead. Step 3 fits the refinement once per model version. Product B postprocessors and `product_b_compilation.py` take no `--product` flag.
 
-## Products
+## Data paths and model runs
 
-**Historical_Unsplit** (`--product historical`, WY1922-2018): the historical climate record without the temperature detrending (WGEN `Historical_Unsplit`). Single continuous time series per SV; the validation basis.
+Resolve paths through `utils/paths.py`. The file named by `CSSTOCHASTIC_CONFIG` replaces `config.json` as the override for `config_default.json`. Keep `BASE/` and the v1.0 archive (`get_archive_dir()`) read-only. Use a separate `generated_dir` for each inflow model.
 
-**Product A** (`--product A`, WY1922-2018, `utils.paths.DELIVERY_WY`): the historical record with its temperature detrended (WGEN scenario 1). Single continuous time series per SV.
+- Run Historical_Unsplit first. SAC-SMA needs its initial state for Product B. Only VIC uses wind, from the corresponding LTO day for the single series or the resampled day for Product B.
+- Before running or reusing inflows, `require_g2()` checks the latest full forcing comparison (`--cells all`). Every input and variable must pass exactly once and the file hashes must match.
+- Reuse `--run-dir` only with the same model, version, climate set, input hashes and checkout status. If `run_folder.json` lacks `model_clean` or the status changed, use an empty folder. Reserve `--allow-dirty` for experiments.
+- Both compilers call `require_pinned_run()` to check `run_manifest.json`, including the model version, clean status, forcing checks and any refinement parameters.
 
-**Product B** (1000 years): stochastic planning sequences (WGEN scenario 1). 10 chunks x 100 water years (`*_n01.csv` through `*_n10.csv`); each chunk skips the first 9 months of its stamp years so it starts in October, and every chunk is labelled WY1922-2021 (`utils/wgen_calendar.py`).
+## Pipeline conventions
 
-Only the VIC adapter reads wind: the LTO wind of the same day for Historical_Unsplit and Product A, of the day WGEN resampled for Product B.
+Use ASCII in code and outputs. Give each numbered script a title underlined with `===`, then `Inputs`, `Outputs`, `Dependencies` and `Usage` sections. Group standard library, third-party and local imports. Use `main()` and an `if __name__ == "__main__":` guard, not `# %%` cell markers.
 
----
+For scripts two directories below the repository root:
 
-## Repository Structure
+```python
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from utils.paths import get_base_dir, get_module_generated_dir
+```
+
+Open DSS files through `utils.dss_io.open_dss` for Windows long paths and catalog handling. Monthly pathnames have six parts (`/A/B/C/D/1MON/F/`). The monthly readers match Part B and Part C and join time blocks by Part D.
+
+Write script results under `_gen / "output" / "_N_script_name"`. Use `utils.paths.delivery_dir()` for single-series deliveries. For Product B, follow `MODULE_CONFIG_B` in `product_b_compilation.py` to locate each module's `_product_b_final/` folder.
+
+**CSV formats**: Standard SV: `Part B, Part C, Year, Month, Value`. Product B long: `date, WY, month, WYT, term, value`. WYT framework: `WaterYear, Month, value`.
+
+## Checks before compilation
+
+Run `python utils/check_scripts.py` and `python -s -W error::RuntimeWarning -m unittest discover -s tests` in `csstochastic`. GitHub Actions runs only the script check on pushes and pull requests. When adding a pipeline script, update the lists in `utils/check_scripts.py` and the relevant runbook and module table.
+
+- For Historical_Unsplit and Product A, run `python utils/check_outputs.py` after generating delivery CSVs. Each module's delivery folder must contain a CSV. Use `--product historical` or `--product A` to check just one set.
+- For Product B, require one valid value per required SV for each of the 1,200 label months in every selected chunk. Use `--allow-missing` only for deliberate gaps that should retain baseline values. Duplicate months still fail.
+- Recompiling n10 removes the corrected DSS. After writing its DSS, rerun `postprocessing/calsim_runs/infeasibilities/n10.py` and use `ProductB_SV_n10_fixed.dss` for the study.
+
+## Shared utilities
 
 ```
-root/
-|-- mod_forcing/              Rim-inflow model runs and climate extractions
-|   |-- inflows/              Run the configured rim-inflow model (SAC-SMA or VIC) and write its arc flows
-|   `-- climate/              Point precip, basin-avg climate (T, PPT, VPD); GridInfo basin weights;
-|                             CIMIS adjusted reference ETo and crop ET (_3_refet_f1_factors, _4_refet_product_et)
-|
-|-- mod_hydrology/            Sacramento Valley, East Side, rim inflow, Delta, WYTs
-|   |-- calsimhydro/          Sac Valley: compile precip and pan evaporation, postprocess the single series & Product B
-|   |-- calsimhydro_ee/       External elements: compile precip, postprocess
-|   |-- rim_inflow/           Build the rim-inflow SVs from the model's arc flows
-|   |-- water_year_types/     Sac 40-30-30, SJ 60-20-20 WYT classification
-|   |-- delta_channel_depletion/  DETAW/DCD Delta ag demands
-|   |-- small_watersheds/     SWS precipitation compilation and postprocessing
-|   `-- tulare_gw_terms/      Tulare GW terms: WYT monthly average reconstruction
-|
-|-- mod_reservoir/            Reservoir evaporation and storage
-|   |-- evaporation/          Hargreaves-Samani for 95 reservoirs
-|   `-- storage_curves/       Storage-level index curves, Mammoth Pool QM, Oroville daily precip and Level 5
-|
-|-- mod_other/                Supplementary terms
-|   |-- closure_terms/        Product B closure terms from the WGEN resampling record
-|   |-- day_volume_fractions/ Product B daily VOL-FRACTION patterns (date-stitching)
-|   |-- instream_flows/       Feather River minimum instream flow, SJR restoration
-|   |-- miscellaneous/        Misc SVs (extract baseline, NDOI accretion, WYT/hybrid/QM) and I_JBP006
-|   `-- upper_watershed/      Lower Yuba, Don Pedro: WYT/QM/hybrid reconstruction
-|
-|-- postprocessing/           Final compilation and validation
-|   |-- calsim_runs/          Postprocess the external CalSim 3 runs (pickle caches, validation, infeasibility diagnostics)
-|   `-- sv_compile/           Merge all module outputs into DSS (single_series_compilation.py, product_b_compilation.py)
-|
 |-- utils/                    Shared utilities
 |   |-- paths.py              Config & path resolution (data_dir, BASE, GENERATED dirs), CLIMATE_SETS, DELIVERY_WY
 |   |-- wgen.py               WGEN climate reader (met_path, nearest_cell, read_met, weighted_daily)
@@ -59,7 +56,7 @@ root/
 |   |-- hargreaves_samani.py  Daily Hargreaves-Samani kernel (ra_daily, hs_eto_mm) of the reference ET and the Gerber pan evaporation
 |   |-- env_check.py          require_env(): stop a run outside the pipeline's environment
 |   |-- check_outputs.py      Check the delivery CSVs of Historical_Unsplit and Product A before a compile
-|   |-- check_scripts.py      Script convention check (CI)
+|   |-- check_scripts.py      Script conventions and coverage of the script lists
 |   |-- validation_plots.py   Validation figure (time series + CDF) and R2 / NSE / PBIAS
 |   |-- qmap_fit.py           Fit window, predictor sources and pairs file (read_qmap_pairs) of the rim-inflow quantile maps
 |   |-- dss_io.py             open_dss() context manager: Windows long-path junction + catalog_flag (THE canonical DSS open)
@@ -71,86 +68,7 @@ root/
 |   |-- hybrid_driver.py      hybrid_main(): command line and run of the modules' (WYT + QM) / 2 hybrid scripts
 |   |-- wyt_monthlyavg_framework.py  compute_wyt_monthlyavg(): WYT x month reconstruction
 |   `-- dss_pickle_builder.py CalView-style DSS cache (values/diffs/units pkl); routes through dss_io
-|
-|-- inventory/                Master CalSim SV inventory spreadsheet + screening
-|-- data/                     Large data (git-ignored): BASE/ (read-only) + GENERATED/ (outputs)
-|-- report/                   Report: LaTeX source, figures and build script
-|-- CHANGELOG.md              Changes by version (also printed in the report)
-|-- config_default.json       Default config (data_dir = ./data)
-`-- environment.yml           Conda environment spec
 ```
-
----
-
-## Configuration & Data Paths
-
-`utils/paths.py` resolves all data paths. `config.json` (git-ignored) overrides `config_default.json`; both specify `data_dir` (relative paths resolve from repo root).
-
-```python
-from utils.paths import get_data_dir, get_base_dir, get_generated_dir, get_module_generated_dir, get_inventory_dir
-# get_data_dir()            -> <data_dir>
-# get_base_dir()            -> <data_dir>/BASE (read-only source data)
-# get_generated_dir()       -> <data_dir>/GENERATED (script outputs)
-# get_module_generated_dir("mod_hydrology/calsimhydro")  -> GENERATED/mod_hydrology/calsimhydro
-# get_inventory_dir()       -> <repo_root>/inventory
-```
-
-Data layout: `BASE/WGEN/Historical_Unsplit/`, `BASE/WGEN/{Product_A,Product_B}/1/`, `BASE/Historical_Climate_LTO/1_Historical/`, `BASE/CalSim3/__calsim_sv_default__.dss`. Outputs mirror module structure under `GENERATED/`.
-
----
-
-## Code Patterns
-
-**Path setup** (all scripts):
-```python
-import sys; from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_base_dir, get_module_generated_dir
-```
-
-**Climate set selection**: `--product historical|A|B` (required, no default; the keys of `utils.paths.CLIMATE_SETS`). Climate and storage curves `_3` also take `LTO` (Historical_Climate_LTO). A few scripts add a choice for non-product output (e.g., `--product validation` on `_1_min_flow_feather.py` / `_2_sjr_rest_req.py`, or a separate `--calibrate` flag on `_5_dnp_evaporation.py`). Module scripts run one set at a time; `utils/check_outputs.py` and the single-series scripts of `postprocessing/calsim_runs` default to both Historical_Unsplit and Product A. WGEN files are read through `utils/wgen.py` and dated through `utils/wgen_calendar.py` (Product B: `label`, `write_chunk_csvs`, `LABEL_MONTHS`, `LABEL_DAYS`).
-
-**Output dirs**: `_gen / "output" / "_N_script_name"`. Delivery of the single series: `utils.paths.delivery_dir(<output root>, product)`, i.e. `_historical_unsplit_validation/` or `_product_a_validation/` (all of them: `utils.paths.delivery_dirs`). Product B final: a `_product_b_final/` folder in the module's output, `output/_product_b_final/` or under a script's folder (`output/_4_postprocess_product_b/_product_b_final/`); `product_b_compilation.py` lists each in `MODULE_CONFIG_B`.
-
-**CSV formats**: Standard SV: `Part B, Part C, Year, Month, Value`. Product B long: `date, WY, month, WYT, term, value`. WYT framework: `WaterYear, Month, value`.
-
-**Water year**: `utils.wgen_calendar.water_year(year, month)`; October to December count toward the next year.
-
-**DSS I/O**: open every DSS file through `utils/dss_io.py` (`open_dss`,
-`read_monthly_series`, `read_monthly_pairs`, `read_monthly_frame`) instead of importing `HecDss`
-directly -- it centralizes the long-path / Windows-junction handling and the
-`catalog_flag` convention. DSS path format:
-`/BASIN/LOCATION//PARAM/01JAN1921/1MONTH/RUN/`.
-
----
-
-## Script Convention
-
-Numbered pipeline scripts (`_0_*.py`, `_1_*.py`, ...) run in numeric order and
-follow a uniform shape. `utils/check_scripts.py` (run locally and in CI on push/PR,
-`.github/workflows/lint.yml`) checks the rules its docstring lists, among them ASCII only,
-no `# %%` markers, a docstring with the `===` title underline, pyflakes, DSS files opened
-through `utils.dss_io` and no hard-coded `../data`. The shape:
-
-- Header docstring: a `Title` line, a `===` underline, then
-  `Inputs` / `Outputs` / `Dependencies` / `Usage` sections.
-- ASCII only: no non-ASCII characters anywhere in code or output
-  (CLAUDE.md hard rule).
-- Grouped imports: stdlib, then third-party, then local
-  (`from utils ...` after the `sys.path` bootstrap).
-- CLI: a `main()` plus an `if __name__ == "__main__":`
-  guard; no `# %%` Jupyter cell markers.
-- Paths via `utils/paths.py`; never hard-code `../../data/`.
-
----
-
-## Data Flow & Dependencies
-
-WGEN -> rim-inflow model (mod_forcing/inflows) -> rim_inflow builder -> [water_year_types, mod_other, ...]; WGEN -> [climate, calsimhydro, calsimhydro_ee, evaporation, ...] -> postprocessing/sv_compile -> Final DSS
-
-**Tiers**: (1) mod_forcing/inflows, (2) mod_forcing/climate (its reference ET, `_4_refet_product_et.py`, after `mod_hydrology/calsimhydro/_1_compile_precip.py`, whose precipitation step 13 reads), (3) mod_hydrology/*, (4) water_year_types, (5) delta_channel_depletion + small_watersheds, (6) mod_reservoir/evaporation (independent), (7) mod_other/*, (8) postprocessing/sv_compile
-
----
 
 ## Module Details
 
@@ -160,15 +78,17 @@ The config names the model (`inflow_model`, an adapter in `adapters/`), its fold
 
 | Script | Purpose | Product |
 |--------|---------|---------|
-| `_1_build_forcing.py` | Build the model's input from BASE where its folder lacks it (VIC: a forcing file per cell with the LTO wind) and check it against BASE (G2) | historical, A, B (`--forcing`, `--cells`; `--cells all` builds) |
+| `_1_build_forcing.py` | Check the inputs against BASE (G2). With `--cells all`, build the inputs for SAC-SMA Product B or any VIC set before checking | historical, A, B (`--forcing`, `--cells`; `--cells all` builds) |
 | `_2_run_product.py` | Run the model at the pin and write its own `arc_inflow_monthly.csv` + `run_manifest.json` | historical, A, B (`--forcing`, `--allow-dirty`; `--run-dir` keeps the run folder, from which a stopped Product B run goes on) |
 | `_3_fit_subarc_refinement.py` | Fit the sub-arc refinement once per pin for the current climate: `_2`'s Historical_Unsplit flows against the baseline's arcs; writes the tracked `reference/subarc_refinement/`. `--climate-response` also holds the arcs' climate response near the model's, with 16 more model passes | once per pin (`--climate-response`, `--passes`, `--mu`) |
-| `_4_apply_subarc_refinement.py` | Re-divide each multi-arc system's flow among its 139 sub-arcs with the fitted parameters; water-year volumes stay the model's | historical, A, B (`--forcing`) |
+| `_4_apply_subarc_refinement.py` | Redistribute flow across 139 sub-arcs while preserving the annual volume of each system | historical, A, B (`--forcing`) |
 | `subarc_refinement.py` | The refinement's method: inputs, timing factor, closure, the fit with its gradient, the out-of-fold selection and the optional climate-response penalty | library |
 | `adapters/sacsma.py` | SAC-SMA dPL-Calibrated, its own arc flows; Product B in 10 segments from the Historical_Unsplit start state (G1, G6); the climate-point passes of the optional climate-response fit | delivered in v1.1 |
 | `adapters/vic.py` | VIC under WSL, pinned by the sha256 of its files; arcs routed from GridInfo; xz-compressed flux store reused while model and inputs match (G1: 8 cells rerun byte for byte) | selectable |
 
 ### mod_forcing/climate/
+
+Run `mod_hydrology/calsimhydro/_1_compile_precip.py` before `_4_refet_product_et.py` for each climate set. Step 13 reads the daily precipitation that CalSimHydro's script produces.
 
 | Script | Purpose | Product |
 |--------|---------|---------|
@@ -308,7 +228,7 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 | `_productB_pickle_builder.py`, `_productB_postproc.py` | The chunks of the Product B runs against the baseline: annual statistics, worst rolling-window means, CDFs, block box plots; the 1000-year figure overlays Product A from its cache (`calsim_runs/product_a/pickle_files/`) over WY1922-2018; `--benchmark-period 1949 2018` compares with those baseline years in `product_b/output/benchmark_WY1949_2018/` | B (`--product-a-end-wy`, `--product-a-pickle-dir`, `--benchmark-period`) |
 | `_historical_modified_pickle_builder.py`, `_historical_modified_postproc.py` | Historical against a modified historical run (Freeport / Vernalis metrics) | -- |
 | `infeasibilities/n09.py`, `n1_n4_n5_n6.py`, `n3_n7.py` | WRIMS infeasibility diagnostics for the v1.0 Product B chunks (Appendix E, `report/E-sjr-infeasibility.tex`). They read the v1.0 extract that `build_v10_extract.py` writes to `infeasibilities/reference/` from the archive. | B (v1.0) |
-| `infeasibilities/n10.py` | Writes the n10 SV DSS with the baseline's first month (rerun after every Product B compile, which deletes the stale `ProductB_SV_n10_fixed.dss`) | B |
+| `infeasibilities/n10.py` | Writes the n10 SV DSS with the baseline's first month (rerun after recompiling n10) | B |
 | `infeasibilities/wresl_modifications/` | The WRESL fixes of the Product B studies: Fixes 1, 2, 11 and 12 (v1.1) in full, Fixes 3 to 10 (v1.0 only) as excerpts; `README.md` lists them | B |
 
 ### postprocessing/sv_compile/
@@ -327,7 +247,7 @@ Rim components: Sac (SRBB+OROV+YUBA+FOLS), SJ (ST+TU+ME+SJ).
 | Quantile Mapping (QM) | Empirical CDF mapping of a rim-inflow predictor onto a CalSim3 term, fitted on WY1950-2018 as a pass or absorb fit (`utils/qmap_fit.py`). `utils/quantile_mapping.py::qmap_single()`. |
 | WYT Averaging | Monthly averages by WYT class (W/AN/BN/D/C) for weak correlation. `utils/wyt_monthlyavg_framework.py::compute_wyt_monthlyavg()`. |
 | Hybrid (QM + WYT) | `(QM + WYT) / 2` for low correlation or peak overshoot. |
-| Direct Calculation | Physical formulas and Flow (or index) -to-value relationships with optimized thresholds. |
+| Direct Calculation | Physical formulas and thresholds based on flow or an index. |
 | Date-Stitching | Bootstrap from closest matching year by 4/8-river index (day volume fractions). |
 
 ---

@@ -12,7 +12,7 @@
 > `<data_dir>/GENERATED/<module>`). Data lives outside the repo and is
 > git-ignored.
 >
-> Run the commands from the repository root after [setting up the model and data](README.md#3-data).
+> Run the commands from the repository root after [setting up the model and data](SETUP.md#model-and-data).
 > Run `DCD.py` from the study copy specified in Tier 4.
 >
 > **One climate set per call.** The module scripts take a required
