@@ -1,0 +1,30 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{diagram-style}
+\begin{document}
+\begin{tikzpicture}[node distance=6mm and 22mm,
+    ask/.append style={minimum width=40mm, minimum height=15mm},
+    box/.append style={text width=34mm}]
+  \node[box] (start) {Variable to reconstruct};
+  \node[ask, below=of start] (phys) {Physical\\model?};
+  \node[ask, below=of phys] (formula) {Known physical\\relationship?};
+  \node[ask, below=of formula] (corr) {\textit{R}\textsuperscript{2} with\\inflow?};
+  \node[ask, below=of corr] (pattern) {Regular seasonal\\pattern?};
+  \node[key, right=of phys] (model) {Model-based generation};
+  \node[key, right=of formula] (direct) {Direct calculation};
+  \node[key, right=of corr] (qm) {Quantile mapping\\(or hybrid)};
+  \node[key, right=of pattern] (wyt) {WYT monthly averaging};
+  \node[key, below=10mm of pattern] (stitch) {WGEN date-stitching};
+  \node[key] (flowidx) at (stitch -| wyt) {Flow index matching};
+
+  \draw[flow] (start) -- (phys);
+  \draw[flow] (phys) -- node[lbl, right] {No} (formula);
+  \draw[flow] (formula) -- node[lbl, right] {No} (corr);
+  \draw[flow] (corr) -- node[lbl, right] {Below 0.5} (pattern);
+  \draw[flow] (pattern) -- node[lbl, left, pos=0.3] {No} (stitch);
+  \draw[flow] ($(pattern.south)!0.4!(stitch.north)$) -| (flowidx.north);
+  \draw[flow] (phys) -- node[lbl, above] {Yes} (model);
+  \draw[flow] (formula) -- node[lbl, above] {Yes} (direct);
+  \draw[flow] (corr) -- node[lbl, above] {Above 0.5} (qm);
+  \draw[flow] (pattern) -- node[lbl, above] {Yes} (wyt);
+\end{tikzpicture}
+\end{document}

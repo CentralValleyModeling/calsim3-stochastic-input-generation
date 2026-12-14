@@ -1,0 +1,47 @@
+\section{Delta channel depletion}\label{sec:mod-hydrology-delta-channel-depletion}
+
+Net channel depletion is the volume of water withdrawn from Delta channels by diversion and seepage, less the drainage that returns to the channels. CalSim 3 treats drainage as an accretion and the sum of diversion and seepage as a depletion (DWR 2022, Chapter 17, pp. 17-12 to 17-14).
+
+For each climate set, the project prepares 28 SVs using DWR's Delta Evapotranspiration of Applied Water (DETAW) and Delta Channel Depletion (DCD) models in the DCR 2023 baseline's ``planning study'' configuration.
+
+\subsection{Methodology}
+
+DETAW calculates crop water demands from daily precipitation at seven stations and daily maximum and minimum temperatures at Lodi. Precipitation at each station is the mean of the daily precipitation at the WGEN grid cells assigned to the station. The Lodi temperatures require no further processing. DCD version 1.2 uses the crop water demands to simulate agricultural water use, seepage and return flows on the Delta islands (DWR 2024a, p. 17-6).
+
+The planning study assumes equilibrium groundwater and land use conditions. The groundwater contribution rate is fixed at 0.4, and the historical 2015 land use applies to all years. The ``historical study'' configuration includes year-specific calibration adjustments that a synthetic climate cannot reproduce.
+
+Crop dates and coefficients depend on the Sacramento Valley water year type calculated for each climate set. DETAW uses a separate table of dates and coefficients for Dry and Critical years.
+
+DCD supplies 24 series directly. Each of seven Delta subregions has a series for irrigation diversions, one for seepage and one for drainage. Byron-Bethany Irrigation District, demand unit 50\_PA2, has a separate set of these series (DWR 2022, pp. 17-11 to 17-12).
+
+The other four SVs represent deep percolation (DP\_DELTA\_DCD, DP\_WBA50\_DCD) and groundwater flow (GW\_DELTA\_DCD, GW\_WBA50\_DCD) for the Delta and WBA 50. For each of these SVs, the module weights the flow from each of 168 islands by the share assigned to the area and sums the contributions. Mohammad Hasan of DWR's Modeling Support Office provided the shares. Each island's Delta and WBA 50 shares sum to 1.
+
+Each Product B chunk extends through WY2021, three years beyond the end of the planning study's groundwater rate table. For Product B, the table is extended through 2021 at the same rate of 0.4.
+
+If DETAW fails, DCD can continue to run with DETAW output left from a previous run. To prevent reuse of those data, each run starts with empty output folders. A run is accepted only if the DETAW precipitation output matches the climate data and calendar for the run and the node and island records end in the last month of that calendar.
+
+\begin{figure}[htbp]
+\caption{Mean annual volume of the 28 DCD SVs, Historical\_Unsplit minus the planning study run, WY1922-2018}\label{fig:g-dcd-differences}
+\includegraphics[width=\textwidth,alt={Two bar charts over the 28 DCD SVs, the difference in mean annual volume in TAF per year on top and in percent below, with bars colored by Part C. In TAF per year the largest bars are DRN_SAC_SOUTH at 9.1 below zero and DP_DELTA_DCD at 6.0 below zero, the irrigation bars reach 2.0 above zero, and the seepage bars stay near zero.}]{figures/input-generation/dcd_annual-difference-by-sv.png}
+\dwrnote{Difference in TAF/yr (top) and percent (bottom), colored by Part C.}
+\end{figure}
+
+\subsection{Comparison with the baseline}
+
+The planning study run reproduces the baseline mean annual volumes to within 0.05\% over WY1922-2018. The comparison therefore uses the planning study run as the reference for the 28 Historical\_Unsplit SVs (Figure~\ref{fig:g-dcd-differences}). Monthly flows in cfs are converted to volumes in TAF and summed by water year before the annual volumes are averaged.
+
+The largest differences in mean annual volume are in drainage at Sacramento South and deep percolation in the Delta. Historical\_Unsplit drainage at Sacramento South (DRN\_SAC\_SOUTH) is 9.1 TAF/yr (3.1\%) below the planning study estimate. Delta deep percolation (DP\_DELTA\_DCD) is 6.0 TAF/yr (7.9\%) below the planning study estimate, and six other drainage SVs are 0.4 to 3.6 TAF/yr below.
+
+The percentage differences for two SVs are relatively large because the planning study volumes are small. Historical\_Unsplit drainage (DRN\_50\_PA2) is 0.5 TAF/yr (12.7\%) above the planning study estimate, and deep percolation (DP\_WBA50\_DCD) is 0.2 TAF/yr (5.7\%) above.
+
+At every node, Historical\_Unsplit irrigation is within 1.5\% of the planning study estimate and seepage is within 0.3\%. The differences are at most 2.0 TAF/yr for irrigation and less than 0.25 TAF/yr for seepage. For groundwater flow, the differences between the two runs do not exceed 1.2 TAF/yr or 0.7\%.
+
+\begin{codenotes}
+\codeitem{Delta channel depletion module}{\texttt{mod\_hydrology/delta\_channel\_depletion/}}
+\codeitem{Station precipitation and Lodi temperature}{\texttt{\_1\_compile\_precip\_DETAW.py}}
+\codeitem{Run folder of a set, with its water year types}{\texttt{\_1b\_prepare\_dcd\_run.py}; the models run with \texttt{DCD.py}}
+\codeitem{The 28 SVs and the checks on a finished run}{\texttt{\_1c\_build\_cs3sv\_dss.py}}
+\codeitem{Island shares of the Delta and WBA 50}{\texttt{reference/WeightedRatiosForDCD.csv}}
+\codeitem{Groundwater rate table}{\texttt{GW\_RATES\_CALSIM3.TXT} in the run folder}
+\codeitem{Comparison with the planning study run}{\texttt{\_2\_postprocess\_single.py}}
+\end{codenotes}

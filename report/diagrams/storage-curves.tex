@@ -1,0 +1,33 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{diagram-style}
+\begin{document}
+\begin{tikzpicture}[node distance=6mm and 7mm,
+    box/.append style={text width=36mm},
+    key/.append style={text width=36mm}]
+  \node[key, text width=62mm] (precip) {Daily Feather River basin precipitation};
+  \node[box, below=of precip, text width=62mm] (wet)
+    {Wetness index\\\var[\textit{t}]{x} = 0.97\,\var[\textit{t}\textminus1]{x} + \var[\textit{t}]{p}};
+  \node[box, below=of wet, text width=62mm] (res)
+    {Required flood reservation \textit{R}(\textit{x})\\368.2 to 737.3 TAF};
+  \node[box, below=of res, text width=62mm] (smin)
+    {Flood season storage target\\\var[min]{S} = \var[max]{S} \textminus\ \textit{R}(\textit{x})};
+  \node[box, below=16mm of smin] (hold) {Oct 15 to Mar 31\\target follows \var[min]{S}};
+  \node[box, left=of hold] (ramp) {Sep 15 to Oct 15\\linear drawdown to \var[min]{S}};
+  \node[box, right=of hold] (refill) {Mar 31 to Sep 15\\refill to \var[max]{S}};
+  \begin{scope}[on background layer]
+    \node[band, fit=(ramp)(refill), inner ysep=4mm, yshift=1.6mm] (season) {};
+  \end{scope}
+  \node[bandlabel, anchor=north west] at (season.north west) {Seasonal rule curve};
+  \node[box, below=10mm of hold, text width=62mm] (eom) {End-of-month values};
+  \node[key, below=of eom, text width=62mm] (out) {CalSim input series S\_OROVLLEVEL5};
+
+  \draw[flow] (precip) -- (wet);
+  \draw[flow] (wet) -- (res);
+  \draw[flow] (res) -- (smin);
+  \draw[flow] (smin) -- (season);
+  \draw[flow] (ramp) -- (hold);
+  \draw[flow] (hold) -- (refill);
+  \draw[flow] (season) -- (eom);
+  \draw[flow] (eom) -- (out);
+\end{tikzpicture}
+\end{document}

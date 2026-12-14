@@ -1,0 +1,68 @@
+\section{Tulare groundwater terms}\label{sec:mod-hydrology-tulare-gw}
+
+CalSim 3 passes groundwater pumping and deep percolation for seven Tulare Basin subregions to its groundwater dynamic link library (DLL) (DWR 2022, Figure 15-9, p. 15-21). The 14 inputs are indexed by subregion: GP\_GWR15 to GP\_GWR21 for pumping and DP\_GWR15 to DP\_GWR21 for deep percolation.
+
+The surface water network covers the Sacramento River and San Joaquin River Hydrologic Regions, the Delta and only the northwestern part of the Tulare Lake Hydrologic Region. The groundwater grid extends farther into the Tulare Lake region. DWR (2022, p. 15-3) describes a full Tulare Lake module as under development.
+
+\subsection{Methodology}
+
+The Tulare groundwater terms are monthly averages by San Joaquin Valley water year type. The averages are placeholders that keep groundwater conditions within a reasonable range but do not simulate Tulare Basin groundwater conditions. Running the California Central Valley Simulation Model (C2VSim) for 1,000 years would require land use projections, agricultural demand assumptions and computing resources beyond the scope of this work.
+
+Year-type averaging is more stable than quantile mapping for the Tulare groundwater terms. Screening showed only weak to moderate correlations with candidate rim-inflow predictors, below 0.8 for all 14 terms.
+
+For each term, the Tulare groundwater module groups the WY1922-2021 baseline volumes by calendar month and by the San Joaquin Valley water year type reported by the California Data Exchange Center (CDEC). The module calculates the mean volume for each month and year type (Section~\ref{sec:alternative-methods}). For each water year in a climate set, the module selects the monthly means for the year type calculated from that set's rim inflows (Section~\ref{sec:mod-hydrology-water-year-types}).
+
+\subsection{Comparison with the baseline}
+
+Over WY1922-2018, the total Historical\_Unsplit volume for each of the 14 terms is within 1.2\% of the corresponding baseline volume. Monthly pumping follows the baseline more closely than monthly deep percolation in every subregion. Table~\ref{tab:h-1} gives the monthly Nash-Sutcliffe efficiency (NSE) and percent bias (PBIAS) for each term.
+
+Figures~\ref{fig:h-gp-gwr15} and~\ref{fig:h-dp-gwr21} compare the Historical\_Unsplit and baseline monthly time series and non-exceedance curves for the terms with the highest and lowest NSE, respectively. Figures~\ref{fig:h-gp-gwr16} to~\ref{fig:h-dp-gwr20} in Appendix~\ref{app:input-figures} present the same comparisons for the other twelve terms.
+
+\begin{table}[htbp]
+\caption{NSE and PBIAS of the 14 Tulare groundwater terms, Historical\_Unsplit against the CalSim 3 baseline, monthly values, WY1922-2018}\label{tab:h-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{60pt}>{\raggedleft\arraybackslash}p{75pt}>{\raggedleft\arraybackslash}p{85pt}>{\raggedleft\arraybackslash}p{95pt}>{\raggedleft\arraybackslash}p{100pt}@{}}
+\toprule
+\thead{Subregion} &\thead{Pumping NSE} & \thead{Pumping PBIAS (\%)} & \thead{Deep percolation NSE} & \thead{Deep percolation PBIAS (\%)} \\
+\midrule
+GWR15 & 0.96 & +0.5 & 0.59 & -0.6 \\
+GWR16 & 0.79 & +0.8 & 0.51 & -0.3 \\
+GWR17 & 0.87 & +1.2 & 0.63 & -0.7 \\
+GWR18 & 0.94 & +0.5 & 0.60 & -0.8 \\
+GWR19 & 0.71 & +0.5 & 0.47 & -0.2 \\
+GWR20 & 0.87 & +0.1 & 0.42 & -0.6 \\
+GWR21 & 0.91 & +0.3 & 0.31 & -0.5 \\
+\bottomrule
+\end{tabular}
+\dwrnote{Each row holds the pumping term GP\_GWRnn and the deep percolation term DP\_GWRnn of one subregion. PBIAS is the Historical\_Unsplit volume minus the baseline volume, in percent of the baseline volume.}
+\end{table}
+
+Monthly averaging limits the fit more than differences in water year classification. Historical\_Unsplit and CDEC assign different San Joaquin Valley water year types in 20 of the 97 years (Section~\ref{sec:mod-hydrology-water-year-types}). Selecting the same monthly averages using CDEC's year types instead of the Historical\_Unsplit year types changes the NSE of each term by no more than 0.02 (Table~\ref{tab:h-1}).
+
+\subsubsection{Groundwater pumping terms}
+
+Total Historical\_Unsplit pumping is slightly above the baseline in every subregion, but averaging reduces peak monthly pumping. For GP\_GWR19, the pumping term with the lowest NSE, the maximum monthly volume is 117.0 TAF in Historical\_Unsplit compared with 173.5 TAF in the baseline.
+
+\begin{figure}[htbp]
+\caption{Groundwater pumping, Historical\_Unsplit against the CalSim 3 baseline, WY1922-2018: GP\_GWR15}\label{fig:h-gp-gwr15}
+\includegraphics[width=\textwidth,alt={Monthly time series of GP_GWR15 groundwater pumping in TAF, Historical_Unsplit in red and the CalSim 3 baseline in blue, over WY1922-2018 on the left. Their non-exceedance curves against probability in percent are on the right.}]{figures/input-generation/tulare-gw_gp-gwr15.png}
+\dwrnote{GP\_GWR15 has the highest monthly NSE of the pumping terms (NSE = 0.96, PBIAS = +0.5\%). Historical\_Unsplit is shown in red and the CalSim 3 baseline in blue.}
+\end{figure}
+
+\subsubsection{Deep percolation terms}
+
+Deep percolation varies less consistently with San Joaquin Valley water year type than pumping does. Total Historical\_Unsplit deep percolation is slightly below the baseline in every subregion. The closest monthly fit among the deep percolation terms is for DP\_GWR17.
+
+Averaging reduces the range of monthly deep percolation volumes. For DP\_GWR18, the maximum is 228.0 TAF in Historical\_Unsplit compared with 531.6 TAF in the baseline. For DP\_GWR21, the minimum is 38.8 TAF in Historical\_Unsplit compared with 26.0 TAF in the baseline.
+
+\begin{figure}[htbp]
+\caption{Deep percolation, Historical\_Unsplit against the CalSim 3 baseline, WY1922-2018: DP\_GWR21}\label{fig:h-dp-gwr21}
+\includegraphics[width=\textwidth,alt={Monthly time series of DP_GWR21 deep percolation in TAF, Historical_Unsplit in red and the CalSim 3 baseline in blue, over WY1922-2018 on the left. Their non-exceedance curves against probability in percent are on the right.}]{figures/input-generation/tulare-gw_dp-gwr21.png}
+\dwrnote{DP\_GWR21 has the lowest monthly NSE of the Tulare groundwater terms (NSE = 0.31, PBIAS = -0.5\%). Historical\_Unsplit is shown in red and the CalSim 3 baseline in blue.}
+\end{figure}
+
+\begin{codenotes}
+\codeitem{Tulare groundwater module}{\texttt{mod\_hydrology/tulare\_gw\_terms/\_1\_wyt\_monthlyavg.py}}
+\codeitem{Year-type averaging}{\texttt{utils/wyt\_monthlyavg\_framework.py}}
+\codeitem{Terms and the year type each reads}{\texttt{reference/wyt\_avg\_terms.csv}}
+\codeitem{The same averages on CDEC's year types}{\texttt{monthly\_avg\_historical/tulare\_gw\_terms\_actual\_vs\_reconstructed.csv} in the module's output}
+\end{codenotes}

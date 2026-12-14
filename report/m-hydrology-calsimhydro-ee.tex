@@ -1,0 +1,33 @@
+\section{CalSimHydroEE}\label{sec:mod-hydrology-calsimhydro-ee}
+
+The groundwater grid extends beyond the CalSim 3 water budget areas. CalSimHydroEE estimates deep percolation for external elements (EE) in that part of the grid. CalSim 3 passes the estimates to the groundwater dynamic link library (DLL) as recharge, one SV for each of 17 zones (DWR 2022, p. 15-3 and Table 18-3).
+
+\subsection{Methodology}
+
+For each climate set, CalSimHydroEE averages precipitation across the WGEN grid cells in each area and uses the same ET inputs as CalSimHydro (Section~\ref{sec:reference-et}).
+
+\subsection{Comparison with the baseline}
+
+The 17 deep percolation SVs of the Historical\_Unsplit run are compared with the baseline SVs over WY1922-2018. A run of the same model on CalSim 3's historical climate, called here the historical-climate run, stands beside them: it gives 20.8 TAF/yr in total, 3.4\% above the baseline's 20.1 TAF/yr, so the model itself reproduces the baseline closely.
+
+The Historical\_Unsplit run gives 36.0 TAF/yr, 79\% above the baseline, and every SV is at or above its baseline volume (Figure~\ref{fig:e-dp-difference}). The 16 SVs with a baseline volume are 52\% to 432\% above it, with a median of 81\%, and DP\_EA\_50 is zero in both. Four SVs, DP\_EA\_06, DP\_EA\_02, DP\_EA\_73 and DP\_EA\_03, make up 11.1 TAF/yr of the 15.9 TAF/yr difference. The largest percentages fall on the smallest volumes, such as the +432\% of DP\_EA\_NBAY, whose baseline volume is 0.22 TAF/yr.
+
+\begin{figure}[htbp]
+\caption{Deep percolation of the 17 External Element SVs minus the CalSim 3 baseline, WY1922-2018}\label{fig:e-dp-difference}
+\includegraphics[width=\textwidth,alt={Two bar charts over the 17 DP_EA SVs, the difference in mean annual deep percolation from the baseline in TAF per year on top and in percent below. Bars for the Historical_Unsplit run are zero or above, largest at DP_EA_06 and DP_EA_02, while dots for the run on CalSim 3 historical climate sit near zero.}]{figures/input-generation/calsimhydro-ee_annual-difference-by-sv.png}
+\dwrnote{Difference in mean annual deep percolation in TAF/yr (top) and percent (bottom). Bars give the Historical\_Unsplit run, dots the historical-climate run.}
+\end{figure}
+
+Precipitation does not account for the difference between the Historical\_Unsplit run and the historical-climate run. Over the 142 element series of \texttt{MonthlyPrecipEE.dss}, the Historical\_Unsplit run averages 17.4 in/yr against 17.7 in/yr in the historical-climate run, and the median element is 1.5\% drier. The ET input accounts for the difference. All 142 elements carry native vegetation, whose ET in the \texttt{CS3\_ET.dss} of Historical\_Unsplit averages 7.0 in from October to April against 10.3 in for the historical-climate run, while May to September stays near 28.9 in in both. Rerun with the \texttt{CS3\_ET.dss} of the historical-climate run, the Historical\_Unsplit model gives 21.0 TAF/yr of deep percolation, and rerun with the historical-climate precipitation it gives 35.5 TAF/yr. The ET input therefore accounts for 15.0 TAF/yr of the 15.2 TAF/yr by which the Historical\_Unsplit run exceeds the historical-climate run.
+
+The root-zone budget of the elements (\texttt{IDC\_BUDGET\_EE.DSS}) places the extra deep percolation in the months of lower ET. October-April ET is 230 TAF/yr in the Historical\_Unsplit run against 308 TAF/yr in the historical-climate run, and May-September ET is 313 TAF/yr against 247 TAF/yr. Deep percolation, almost all of it from October to April, is 15.2 TAF/yr higher, although precipitation is 20 TAF/yr lower and runoff 23 TAF/yr lower.
+
+DWR's 2025 PyCUP historical run gives WBA 02 native vegetation 8.7 in of ET from October to April and 0.6 in in September, close to the 8.5 in and 0.5 in of v1.1 on Historical\_Unsplit, while the baseline's \texttt{CS3\_ET.dss}, which the historical-climate run reads, gives 11.9 in and 1.8 in. The native-vegetation ET difference therefore lies between the CUP+ of v1.1 and the ET behind the baseline's file, and it reaches every set. The same native-vegetation ET accounts for 245 TAF/yr of CalSimHydro's deep percolation (Section~\ref{sec:mod-hydrology-calsimhydro}).
+
+\begin{codenotes}
+\codeitem{CalSimHydroEE module}{\texttt{mod\_hydrology/calsimhydro\_ee/}}
+\codeitem{Area precipitation}{\texttt{\_1\_compile\_precip\_EE.py}}
+\codeitem{Delivery and comparison with the baseline}{\texttt{\_2\_postprocess\_single.py}}
+\codeitem{DWR's 2025 PyCUP historical run}{\texttt{BASE/PyCUP/assets}}
+\codeitem{The baseline's \texttt{CS3\_ET.dss}}{\texttt{BASE/CalSim3/CSHydro\_Existing}}
+\end{codenotes}

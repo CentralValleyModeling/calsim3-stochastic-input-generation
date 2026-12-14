@@ -1,43 +1,56 @@
 """
-Reservoir Evaporation Processing Script (Product A & B)
-=======================================================
-Processes WGEN gridded climate data to calculate evaporation time series
-for CalSim 3.0 reservoirs using the Hargreaves-Samani method.
-Automatically finds the nearest weather file for each reservoir.
+Reservoir Evaporation Processing Script
+=======================================
+Monthly evaporation rate (in/month) of the CalSim 3.0 reservoirs by the Hargreaves-Samani method
+(evaporation.py), from the daily climate data of one set at the cell nearest each reservoir,
+as ER_<CODE>/EVAPORATION-RATE.
 
 Inputs
 ------
-- WGEN gridded climate (Product_A / Product_B)
-- reference/reservoir_parameters.json (from _0_extract_reservoir_database)
+- WGEN daily climate data of the --product set (utils.wgen.read_met, through evaporation.py)
+- reference/reservoir_parameters.json (_0_extract_reservoir_database.py --extract)
+- --product A figures: <generated>/mod_reservoir/evaporation/output/_1_excel_to_python_validation/
+  validation_results.csv and reservoir_details/<CODE>.csv
+- --compare-a: the Product A combined_evaporation.csv and the Product B chunk CSVs below
+- Historical_Unsplit and Product A: <base>/CalSim3/__calsim_sv_default__.dss, the CalSim 3
+  baseline ER_<CODE>/EVAPORATION-RATE
+
+Outputs
+-------
+Under <generated>/mod_reservoir/evaporation/output/_2_run_reservoir_evap/, <set> being
+Historical_Unsplit or Product_A:
+- <set>/individual_reservoirs/<Sacramento_Valley|San_Joaquin_Valley|Other>/<CODE>.csv,
+  Oct 1921 - Sep 2018
+- <set>/combined_evaporation.csv (month x reservoir) and <set>/summary_statistics.csv
+- _historical_unsplit_validation/_reservoir_evaporation_historicalUnsplit_1922_2018.csv,
+  _product_a_validation/_reservoir_evaporation_productA_1922_2018.csv
+- <set>/baseline/annual_evaporation_by_reservoir.csv and annual_evaporation_vs_baseline.png: mean
+  annual evaporation of each reservoir against the CalSim 3 baseline over utils.paths.DELIVERY_WY
+  (after a run of every reservoir, or alone with --compare-baseline)
+- Product_A/figures/annual_evaporation_distribution.png, temperature_range_comparison.png,
+  climate_variable_comparison.png (--product A)
+- _product_b_final/reservoir_evaporation_productB_n01.csv ... _n10.csv (--product B)
+- _compare_ab/comparison_monthly_aggregated.csv and comparison_monthly_by_reservoir.csv: monthly
+  means of Product A and of each Product B chunk (--compare-a)
+
+Delivery and chunk CSVs: Part B, Part C, Year, Month, Value.
+
+Reservoir codes after --product historical or A rerun only those reservoirs' individual files
+and rebuild the delivery CSV from every individual file; the combined, summary, baseline and
+figure outputs stay as they are. Product B takes no codes.
 
 Dependencies
 ------------
-- evaporation.py  (Hargreaves-Samani engine)
-- utils/paths.py  (data-dir resolution)
+evaporation.py; utils.paths, utils.csv_io, utils.dss_io, utils.wgen, utils.wgen_calendar;
+pydsstools, matplotlib
 
-Usage:
-    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product A             # Product A, all reservoirs
-    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product A FOLSM       # Product A, single reservoir
-    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product A FOLSM SHSTA OROVL  # Product A, specific reservoirs
-    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product B             # Product B, all reservoirs
-    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product B FOLSM       # Product B, single reservoir
-    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --compare-a             # Compare B vs A (reads pre-generated outputs)
-
-Output (Product A):
-    - Individual CSV files: output/_2_run_reservoir_evap/Product_A/individual_reservoirs/{Region}/{CODE}.csv
-    - Combined CSV file:    output/_2_run_reservoir_evap/Product_A/combined_evaporation.csv
-    - Summary statistics:   output/_2_run_reservoir_evap/Product_A/summary_statistics.csv
-    - Validation CSV:       output/_2_run_reservoir_evap/_product_a_validation/_reservoir_evaporation_productA_{start_wy}_{end_wy}.csv
-
-Output (Product B):
-    - Chunk CSVs: output/_2_run_reservoir_evap/_product_b_final/reservoir_evaporation_productB_n01.csv ... n10.csv
-    - Format: Part B, Part C, Year, Month, Value (long format)
-
-Output (--compare-a):
-    - output/_2_run_reservoir_evap/_compare_ab/comparison_monthly_aggregated.csv
-        Monthly mean evaporation averaged across all reservoirs; Product A vs B.
-    - output/_2_run_reservoir_evap/_compare_ab/comparison_monthly_by_reservoir.csv
-        Monthly mean evaporation per reservoir; Product A vs B.
+Usage
+-----
+    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product historical
+    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product B
+    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product A FOLSM SHSTA
+    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --product historical --compare-baseline
+    python mod_reservoir/evaporation/_2_run_reservoir_evap.py --compare-a
 """
 
 import sys
@@ -50,14 +63,18 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_module_generated_dir, get_base_dir
+from utils import dss_io
+from utils.csv_io import write_delivery_csv
+from utils.paths import DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
+from utils.wgen import dates
+from utils.wgen_calendar import N_CHUNKS, label, water_year, write_chunk_csvs
 
 _gen = get_module_generated_dir("mod_reservoir/evaporation")
+BASELINE_DSS = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
 
 from evaporation import (
     EvaporationCalculator,
-    load_climate_data,
-    find_nearest_weather_file,
+    reservoir_climate,
     get_all_reservoir_codes,
     get_reservoir_info
 )
@@ -67,134 +84,64 @@ _MONTH_NAMES = {
     7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dec',
 }
 
-
-def _load_climate_data_product_b(file_path: str) -> pd.DataFrame:
-    """
-    Load Product B WGEN climate data using a PeriodIndex - consistent with all
-    other project scripts that handle the 1000-year stochastic sequence.
-
-    Product B WGEN files use years 1-1008 (below pandas Timestamp min ~1677),
-    so date construction into a DatetimeIndex fails.  A daily PeriodIndex
-    anchored at 2025-01-01 (368,172 periods) spans the full 1000-year sequence
-    and is compatible with pandas resample() for monthly aggregation.
-    """
-    data = np.loadtxt(file_path)
-    dates = pd.period_range(start='2025-01-01', periods=len(data), freq='D')
-    return pd.DataFrame({
-        'precip_mm': data[:, 3],
-        'tmax_c':    data[:, 4],
-        'tmin_c':    data[:, 5],
-    }, index=dates)
+#: First and last day of a single series' delivery window, utils.paths.DELIVERY_WY
+DELIVERY_START = f'{DELIVERY_WY[0] - 1}-10-01'
+DELIVERY_END = f'{DELIVERY_WY[1]}-09-30'
+DELIVERY_SPAN = f'Oct {DELIVERY_WY[0] - 1} - Sep {DELIVERY_WY[1]}'
 
 
 def process_reservoir(
     reservoir_code: str,
-    start_date: str = '1921-10-01',
-    end_date: str = '2018-09-30',
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A',
-    weather_dir: str = '../_00_Data/WGEN/Product_A/1',
-    product_b: bool = False,
+    product: str,
+    output_dir: str,
+    start_date: str = DELIVERY_START,
+    end_date: str = DELIVERY_END,
 ) -> pd.DataFrame:
     """
-    Process one reservoir and save results.
+    Monthly evaporation (in/month) of one reservoir in the climate set ``product``.
 
-    Parameters:
-    -----------
-    reservoir_code : str
-        Reservoir code
-    start_date : str
-        Start date for Product A clipping (default: 1921-10-01)
-    end_date : str
-        End date for Product A clipping (default: 2018-09-30)
-    output_dir : str
-        Output directory
-    weather_dir : str
-        Directory containing WGEN met files
-    product_b : bool
-        If True, skip date clipping and individual file output
-
-    Returns:
-    --------
-    pd.DataFrame
-        Monthly evaporation time series
+    A single series keeps the days from ``start_date`` to ``end_date``, is written to
+    ``output_dir``/individual_reservoirs/<region>/<CODE>.csv and is returned as evaporation_in
+    on month-end dates. Product B is returned whole as Year, Month (stamp months) and
+    evaporation_in, and is not written.
     """
-    try:
-        # Find weather file
-        weather_file = find_nearest_weather_file(reservoir_code, weather_dir=weather_dir)
-        if weather_file is None:
-            print("    No weather file found")
-            return None
+    daily = reservoir_climate(reservoir_code, product)
+    calc = EvaporationCalculator(reservoir_code)
+    if product == 'B':
+        return calc.process_daily_to_monthly(daily)
 
-        # Load daily data
-        if product_b:
-            daily_data = _load_climate_data_product_b(weather_file)
-        else:
-            daily_data = load_climate_data(weather_file)
-            daily_data = daily_data.loc[start_date:end_date]
+    day = dates(daily)
+    evap = calc.process_daily_to_monthly(daily[(day >= start_date) & (day <= end_date)])
+    month_end = pd.DatetimeIndex(pd.to_datetime(dict(year=evap['Year'], month=evap['Month'], day=1))
+                                 + pd.offsets.MonthEnd(0))
+    evap_df = pd.DataFrame({'evaporation_in': evap['evaporation_in'].to_numpy()}, index=month_end)
 
-        # Calculate evaporation
-        calc = EvaporationCalculator(reservoir_code)
-        evap_df = calc.process_daily_to_monthly(daily_data)
-
-        # Product A only: save individual reservoir CSV
-        if not product_b:
-            params = get_reservoir_info(reservoir_code)
-            region = params['region']
-            region_folder = region.replace(' ', '_').replace('/', '_')
-            output_path = Path(output_dir) / 'individual_reservoirs' / region_folder
-            output_path.mkdir(parents=True, exist_ok=True)
-            output_file = output_path / f'{reservoir_code}.csv'
-            evap_df.to_csv(output_file)
-
-        return evap_df
-
-    except Exception as e:
-        print(f"    Error: {e}")
-        return None
+    params = get_reservoir_info(reservoir_code)
+    region_folder = params['region'].replace(' ', '_').replace('/', '_')
+    output_path = Path(output_dir) / 'individual_reservoirs' / region_folder
+    output_path.mkdir(parents=True, exist_ok=True)
+    evap_df.to_csv(output_path / f'{reservoir_code}.csv')
+    return evap_df
 
 
 def process_reservoirs(
+    product: str,
+    output_dir: str,
     reservoir_codes: list = None,
-    start_date: str = '1921-10-01',
-    end_date: str = '2018-09-30',
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A',
-    weather_dir: str = '../_00_Data/WGEN/Product_A/1',
-    product_b: bool = False,
+    start_date: str = DELIVERY_START,
+    end_date: str = DELIVERY_END,
 ) -> dict:
-    """
-    Process multiple reservoirs.
-
-    Parameters:
-    -----------
-    reservoir_codes : list, optional
-        List of reservoir codes. If None, processes all.
-    start_date : str
-        Start date (Product A clipping)
-    end_date : str
-        End date (Product A clipping)
-    output_dir : str
-        Output directory
-    weather_dir : str
-        Directory containing WGEN met files
-    product_b : bool
-        If True, use Product B weather data; skip individual files
-
-    Returns:
-    --------
-    dict
-        Dictionary of evaporation DataFrames by reservoir code
-    """
+    """:func:`process_reservoir` of each of ``reservoir_codes`` (default all); returns the frames
+    by reservoir code."""
     if reservoir_codes is None:
         reservoir_codes = get_all_reservoir_codes()
 
-    product_label = "Product B" if product_b else "Product A"
     print("="*80)
-    print(f"{product_label} Reservoir Evaporation Processing")
+    print(f"{CLIMATE_SETS[product]['name']} Reservoir Evaporation Processing")
     print("="*80)
-    if not product_b:
+    if product != 'B':
         print(f"Period: {start_date} to {end_date}")
     print(f"Reservoirs: {len(reservoir_codes)}")
-    print(f"Weather:  {weather_dir}")
     print(f"Output:   {output_dir}")
     print("="*80)
 
@@ -203,18 +150,10 @@ def process_reservoirs(
 
     for i, code in enumerate(reservoir_codes, 1):
         print(f"[{i:3d}/{len(reservoir_codes)}] {code:6s}: ", end='', flush=True)
-
-        evap_df = process_reservoir(
-            code, start_date, end_date, output_dir,
-            weather_dir=weather_dir, product_b=product_b
-        )
-
-        if evap_df is not None:
-            results[code] = evap_df
-            annual_avg = evap_df['evaporation_in'].mean() * 12
-            print(f"OK {len(evap_df):4d} months | {annual_avg:5.1f} in/yr")
-        else:
-            print("FAILED")
+        evap_df = process_reservoir(code, product, output_dir, start_date, end_date)
+        results[code] = evap_df
+        annual_avg = evap_df['evaporation_in'].mean() * 12
+        print(f"OK {len(evap_df):4d} months | {annual_avg:5.1f} in/yr")
 
     elapsed = time.time() - start_time
 
@@ -228,22 +167,12 @@ def process_reservoirs(
 
 def create_combined_output(
     results: dict,
-    output_file: str = 'output/_2_run_reservoir_evap/Product_A/combined_evaporation.csv'
+    output_file: str
 ):
-    """
-    Combine all reservoir results into a single wide-format file.
-
-    Parameters:
-    -----------
-    results : dict
-        Dictionary of evaporation DataFrames
-    output_file : str
-        Output CSV file path
-    """
+    """Write the evaporation of every reservoir to ``output_file``, a column per reservoir."""
     if len(results) == 0:
         return
 
-    # Create wide format DataFrame
     all_data = []
     for code, df in results.items():
         df_copy = df[['evaporation_in']].copy()
@@ -252,7 +181,6 @@ def create_combined_output(
 
     combined = pd.concat(all_data, axis=1)
 
-    # Save
     output_path = Path(output_file)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     combined.to_csv(output_file)
@@ -263,18 +191,9 @@ def create_combined_output(
 
 def create_summary_statistics(
     results: dict,
-    output_file: str = 'output/_2_run_reservoir_evap/Product_A/summary_statistics.csv'
+    output_file: str
 ):
-    """
-    Create summary statistics for all reservoirs.
-
-    Parameters:
-    -----------
-    results : dict
-        Dictionary of evaporation DataFrames
-    output_file : str
-        Output CSV file path
-    """
+    """Write a row of location and evaporation statistics per reservoir to ``output_file``."""
     if len(results) == 0:
         return
 
@@ -297,64 +216,42 @@ def create_summary_statistics(
     summary_df = pd.DataFrame(summary_data)
     summary_df = summary_df.sort_values('reservoir')
 
-    # Save
     output_path = Path(output_file)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     summary_df.to_csv(output_file, index=False)
 
     print(f"\nSummary statistics: {output_file}")
 
-    # Print summary
     print("\nStatistics:")
     print(f"  Mean annual evaporation: {summary_df['annual_total_in'].mean():.2f} in/yr")
     print(f"  Range: {summary_df['annual_total_in'].min():.2f} - {summary_df['annual_total_in'].max():.2f} in/yr")
 
 
-def create_validation_csv(
-    output_dir=None,
-    validation_dir=None,
-    start_wy: int = 1972,
-    end_wy: int = 2018
-):
+def create_validation_csv(product, output_dir=None):
     """
-    Create a combined validation CSV from individual reservoir files.
-
-    Reads processed individual reservoir CSVs and creates a long-format CSV
-    with columns Part B, Part C, Year, Month, Value for the validation period.
-
-    Parameters:
-    -----------
-    output_dir : path-like, optional
-        Directory containing individual_reservoirs/ subfolders
-    validation_dir : path-like, optional
-        Output directory for the validation CSV
-    start_wy : int
-        Start water year (default: 1972)
-    end_wy : int
-        End water year (default: 2018)
+    Write the delivery CSV of ``product`` (historical or A) over utils.paths.DELIVERY_WY from
+    every file under ``output_dir``/individual_reservoirs/ (default the set's output folder).
     """
+    start_wy, end_wy = DELIVERY_WY
     if output_dir is None:
-        output_dir = _gen / 'output' / '_2_run_reservoir_evap' / 'Product_A'
-    if validation_dir is None:
-        validation_dir = _gen / 'output' / '_2_run_reservoir_evap' / '_product_a_validation'
+        output_dir = _gen / 'output' / '_2_run_reservoir_evap' / CLIMATE_SETS[product]['name']
+    validation_dir = delivery_dir(_gen / 'output' / '_2_run_reservoir_evap', product)
     individual_dir = Path(output_dir) / 'individual_reservoirs'
     if not individual_dir.exists():
         print(f"Error: {individual_dir} not found. Run _2_run_reservoir_evap.py first.")
         return
 
-    # Validation period: Oct of start_wy through Sep of end_wy
     start_date = pd.Timestamp(start_wy - 1, 10, 1)
     end_date = pd.Timestamp(end_wy, 9, 30)
 
     print("=" * 80)
-    print("Creating Validation CSV")
+    print(f"Creating {CLIMATE_SETS[product]['name']} Delivery CSV")
     print("=" * 80)
     print(f"Period: WY {start_wy}-{end_wy} ({start_date.strftime('%b %Y')} - {end_date.strftime('%b %Y')})")
     print(f"Source: {individual_dir}")
 
     all_rows = []
 
-    # Iterate through region subfolders
     for region_dir in sorted(individual_dir.iterdir()):
         if not region_dir.is_dir():
             continue
@@ -366,10 +263,9 @@ def create_validation_csv(
         for csv_file in csv_files:
             reservoir_code = csv_file.stem
 
-            # Read individual reservoir CSV (index is date, column is evaporation_in)
+            # Index: month-end dates; column: evaporation_in
             df = pd.read_csv(csv_file, index_col=0, parse_dates=True)
 
-            # Filter to validation period
             mask = (df.index >= start_date) & (df.index <= end_date)
             df_filtered = df.loc[mask].copy()
 
@@ -377,7 +273,6 @@ def create_validation_csv(
                 print(f"    {reservoir_code}: no data in validation period")
                 continue
 
-            # Build long-format rows
             part_b = f'ER_{reservoir_code}'
             part_c = 'EVAPORATION-RATE'
 
@@ -396,19 +291,14 @@ def create_validation_csv(
         print("\nNo data found for validation period.")
         return
 
-    # Create output DataFrame
     result_df = pd.DataFrame(all_rows)
     result_df = result_df.sort_values(['Part B', 'Year', 'Month']).reset_index(drop=True)
 
-    # Save
-    val_path = Path(validation_dir)
-    val_path.mkdir(parents=True, exist_ok=True)
-    output_file = val_path / f'_reservoir_evaporation_productA_{start_wy}_{end_wy}.csv'
-    result_df.to_csv(output_file, index=False)
+    output_file = write_delivery_csv(result_df, validation_dir, '_reservoir_evaporation', product)
 
     n_reservoirs = result_df['Part B'].nunique()
     print(f"\n{'=' * 80}")
-    print(f"Validation CSV: {output_file}")
+    print(f"Delivery CSV: {output_file}")
     print(f"  {n_reservoirs} reservoirs x {len(result_df)} total rows")
     print(f"  Period: WY {start_wy}-{end_wy}")
     print("=" * 80)
@@ -416,71 +306,35 @@ def create_validation_csv(
 
 def create_product_b_chunk_outputs(
     results: dict,
-    output_dir: str = 'output/_2_run_reservoir_evap/_product_b_final'
+    output_dir: str
 ):
-    """
-    Write Product B evaporation into 10 long-format chunk CSVs (100 WYs each).
-    Skips first 9 months (Jan-Sep of synthetic year 1) to align to Oct WY start.
-    Template dates: Oct 1921 - Sep 2021 (WY1922-WY2021).
-    Output format columns: Part B, Part C, Year, Month, Value
-    """
+    """Write Product B evaporation as the 10 chunk CSVs of utils.wgen_calendar (100 WYs each,
+    labelled WY1922-2021)."""
     if not results:
         return
-    months_per_chunk = 1200   # 100 WYs x 12 months
-    skip_months = 9            # Jan-Sep of synthetic year 1
-    total_chunks = 10
-    total_needed = skip_months + months_per_chunk * total_chunks
-
-    date_template = pd.date_range('1921-10-31', periods=months_per_chunk, freq='ME')
-    output_path = Path(output_dir)
-    output_path.mkdir(parents=True, exist_ok=True)
-
-    print(f"\nWriting Product B chunk files ({total_chunks} chunks x {months_per_chunk} months)...")
-    for i in range(total_chunks):
-        rows = []
-        for code, df in results.items():
-            vals = df['evaporation_in'].values
-            if len(vals) < total_needed:
-                raise ValueError(f"{code}: need {total_needed} months, got {len(vals)}")
-            chunk_vals = vals[skip_months + i * months_per_chunk:
-                              skip_months + (i + 1) * months_per_chunk]
-            part_b = f"ER_{code}"
-            for j, val in enumerate(chunk_vals):
-                rows.append({
-                    'Part B': part_b,
-                    'Part C': 'EVAPORATION-RATE',
-                    'Year':  int(date_template[j].year),
-                    'Month': int(date_template[j].month),
-                    'Value': val,
-                })
-        chunk_df = pd.DataFrame(rows, columns=['Part B', 'Part C', 'Year', 'Month', 'Value'])
-        out_file = output_path / f"reservoir_evaporation_productB_n{i+1:02d}.csv"
-        chunk_df.to_csv(out_file, index=False)
-        print(f"  Chunk {i+1:02d}/10: {out_file.name} ({len(results)} reservoirs)")
-    print(f"Product B output: {output_dir}")
+    table = pd.concat([
+        label('B', df[['Year', 'Month', 'evaporation_in']])
+        .rename(columns={'evaporation_in': 'Value'})
+        .assign(**{'Part B': f"ER_{code}", 'Part C': 'EVAPORATION-RATE'})
+        for code, df in results.items()], ignore_index=True)
+    paths = write_chunk_csvs(table, output_dir, 'reservoir_evaporation_productB')
+    print(f"\nProduct B: {len(paths)} chunk files, {len(results)} reservoirs: {output_dir}")
 
 
 def create_temperature_range_boxplot(
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A'
+    output_dir: str
 ):
     """
-    Create boxplot comparing average daily temperature range (tmax - tmin)
-    between Original (Excel/validation) and Product A data, by region.
-
-    For Original: uses monthly-averaged tmax/tmin from validation detail CSVs.
-    For Product A: loads daily WGEN data, computes daily DTR, then monthly average.
-
-    Parameters:
-    -----------
-    output_dir : str
-        Output directory for the figure
+    Write ``output_dir``/figures/temperature_range_comparison.png: by region, box plots of each
+    reservoir's mean Tmax - Tmin over the delivery window, from the workbook months of
+    _1_excel_to_python_validation.py (Original) and from Product A's daily climate data.
     """
     output_path = Path(output_dir)
 
-    # Load validation results for region mapping
+    # validation_results.csv gives each reservoir's region
     val_file = _gen / 'output' / '_1_excel_to_python_validation' / 'validation_results.csv'
     if not val_file.exists():
-        print("\nWarning: Validation results not found. Run 1_run_validation.py first.")
+        print("\nWarning: Validation results not found. Run _1_excel_to_python_validation.py first.")
         return
 
     val_df = pd.read_csv(val_file)
@@ -506,8 +360,8 @@ def create_temperature_range_boxplot(
             detail_df = pd.read_csv(detail_file)
             detail_df['date'] = pd.to_datetime(detail_df['date'])
             filtered = detail_df[
-                (detail_df['date'] >= '1921-10-01') &
-                (detail_df['date'] <= '2018-09-30')
+                (detail_df['date'] >= DELIVERY_START) &
+                (detail_df['date'] <= DELIVERY_END)
             ]
             if len(filtered) > 0 and 'tmax_c' in filtered.columns and 'tmin_c' in filtered.columns:
                 orig_dtr = (filtered['tmax_c'] - filtered['tmin_c']).mean()
@@ -515,16 +369,12 @@ def create_temperature_range_boxplot(
 
         # --- Product A (daily WGEN data) ---
         try:
-            weather_file = find_nearest_weather_file(res_code)
-            if weather_file is not None:
-                daily = load_climate_data(weather_file)
-                daily = daily.loc['1921-10-01':'2018-09-30']
-                if len(daily) > 0:
-                    # Aggregate to monthly means first, then compute range
-                    monthly = daily.resample('ME').mean()
-                    monthly_dtr = monthly['tmax_c'] - monthly['tmin_c']
-                    pa_dtr_mean = monthly_dtr.mean()
-                    dtr_data['Product A'][region].append(pa_dtr_mean)
+            daily = reservoir_climate(res_code, 'A')
+            daily = daily.set_index(dates(daily)).loc[DELIVERY_START:DELIVERY_END]
+            if len(daily) > 0:
+                monthly = daily.resample('ME').mean()
+                monthly_dtr = monthly['tmax'] - monthly['tmin']
+                dtr_data['Product A'][region].append(monthly_dtr.mean())
         except Exception as e:
             print(f"    {res_code} Product A DTR error: {e}")
 
@@ -580,7 +430,6 @@ def create_temperature_range_boxplot(
         n_res = max(len(orig_vals), len(pa_vals))
         labels.append(f"{region}\n(n={n_res} reservoirs)")
 
-    # Legend
     legend_elements = [
         Patch(facecolor='gray', alpha=0.4, edgecolor='black', linewidth=1, label='Original (Excel)'),
         Patch(facecolor='gray', alpha=0.9, edgecolor='black', linewidth=1, label='Product A (WGEN)')
@@ -593,12 +442,11 @@ def create_temperature_range_boxplot(
     ax.set_ylabel('Mean Monthly Temperature Range (degC)', fontsize=7, fontweight='bold')
     ax.set_title(
         'Monthly Temperature Range (Tmax - Tmin) by Region\n'
-        'Average per Reservoir for Oct 1921 - Sep 2018',
+        f'Average per Reservoir for {DELIVERY_SPAN}',
         fontsize=7, fontweight='bold', pad=10
     )
     ax.grid(True, alpha=0.3, axis='y')
 
-    # Summary statistics annotation
     all_orig = [v for vals in dtr_data['Original'].values() for v in vals]
     all_pa = [v for vals in dtr_data['Product A'].values() for v in vals]
 
@@ -626,26 +474,18 @@ def create_temperature_range_boxplot(
 
 
 def create_climate_boxplots(
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A'
+    output_dir: str
 ):
     """
-    Create boxplots of average monthly precipitation, tmin, and tmax
-    comparing Original (Excel/validation) and Product A (WGEN) by region.
-
-    Original tmin/tmax from validation detail CSVs (monthly averages).
-    Product A from WGEN daily files aggregated to monthly.
-    Precipitation only available from Product A WGEN data.
-
-    Parameters:
-    -----------
-    output_dir : str
-        Output directory for the figure
+    Write ``output_dir``/figures/climate_variable_comparison.png: by region, box plots of each
+    reservoir's mean monthly Tmin and Tmax over the delivery window, from the workbook months
+    (Original) and from Product A's daily climate data.
     """
     output_path = Path(output_dir)
 
     val_file = _gen / 'output' / '_1_excel_to_python_validation' / 'validation_results.csv'
     if not val_file.exists():
-        print("\nWarning: Validation results not found. Run 1_run_validation.py first.")
+        print("\nWarning: Validation results not found. Run _1_excel_to_python_validation.py first.")
         return
 
     val_df = pd.read_csv(val_file)
@@ -658,8 +498,8 @@ def create_climate_boxplots(
     # Data structure: {variable: {source: {region: [mean_values]}}}
     regions = ['Sacramento Valley', 'San Joaquin Valley', 'Other']
     variables = {
-        'tmin_c':    {'label': 'Avg Monthly Tmin (\u00b0C)',  'has_original': True},
-        'tmax_c':    {'label': 'Avg Monthly Tmax (\u00b0C)',  'has_original': True},
+        'tmin_c':    {'label': 'Avg Monthly Tmin (deg C)',  'has_original': True, 'wgen': 'tmin'},
+        'tmax_c':    {'label': 'Avg Monthly Tmax (deg C)',  'has_original': True, 'wgen': 'tmax'},
     }
     climate_data = {}
     for var in variables:
@@ -678,8 +518,8 @@ def create_climate_boxplots(
             detail_df = pd.read_csv(detail_file)
             detail_df['date'] = pd.to_datetime(detail_df['date'])
             filtered = detail_df[
-                (detail_df['date'] >= '1921-10-01') &
-                (detail_df['date'] <= '2018-09-30')
+                (detail_df['date'] >= DELIVERY_START) &
+                (detail_df['date'] <= DELIVERY_END)
             ]
             if len(filtered) > 0:
                 if 'tmin_c' in filtered.columns:
@@ -691,19 +531,14 @@ def create_climate_boxplots(
                         filtered['tmax_c'].mean()
                     )
 
-        # --- Product A (daily WGEN data): precip, tmin, tmax ---
+        # --- Product A (daily WGEN data): tmin, tmax ---
         try:
-            weather_file = find_nearest_weather_file(res_code)
-            if weather_file is not None:
-                daily = load_climate_data(weather_file)
-                daily = daily.loc['1921-10-01':'2018-09-30']
-                if len(daily) > 0:
-                    monthly = daily.resample('ME').mean()
-                    for var in variables:
-                        if var in monthly.columns:
-                            climate_data[var]['Product A'][region].append(
-                                monthly[var].mean()
-                            )
+            daily = reservoir_climate(res_code, 'A')
+            daily = daily.set_index(dates(daily)).loc[DELIVERY_START:DELIVERY_END]
+            if len(daily) > 0:
+                monthly = daily.resample('ME').mean()
+                for var, info in variables.items():
+                    climate_data[var]['Product A'][region].append(monthly[info['wgen']].mean())
         except Exception as e:
             print(f"    {res_code} climate load error: {e}")
 
@@ -769,13 +604,11 @@ def create_climate_boxplots(
         ax.set_ylabel(var_info['label'], fontsize=7, fontweight='bold')
         ax.grid(True, alpha=0.3, axis='y')
 
-    # Shared title
     fig.suptitle(
-        'Climate Variable Comparison by Region (Oct 1921 \u2013 Sep 2018)',
+        f'Climate Variable Comparison by Region ({DELIVERY_SPAN})',
         fontsize=7, fontweight='bold', y=1.02
     )
 
-    # Legend on first axis
     legend_elements = [
         Patch(facecolor='gray', alpha=0.4, edgecolor='black', linewidth=1, label='Original (Excel)'),
         Patch(facecolor='gray', alpha=0.9, edgecolor='black', linewidth=1, label='Product A (WGEN)')
@@ -793,22 +626,19 @@ def create_climate_boxplots(
 
 
 def create_annual_boxplot(
-    output_dir: str = 'output/_2_run_reservoir_evap/Product_A'
+    output_dir: str
 ):
     """
-    Create annual evaporation distribution boxplot comparing Excel, Validation, and Product A.
-    
-    Parameters:
-    -----------
-    output_dir : str
-        Output directory containing product_a and validation data
+    Write ``output_dir``/figures/annual_evaporation_distribution.png: by region, box plots of
+    each reservoir's mean water-year evaporation over the delivery window from the workbook
+    (Excel), from evaporation.py on the workbook temperatures (Validation) and from Product A
+    (``output_dir``/individual_reservoirs/).
     """
     output_path = Path(output_dir)
     
-    # Load validation results
     val_file = _gen / 'output' / '_1_excel_to_python_validation' / 'validation_results.csv'
     if not val_file.exists():
-        print("\nWarning: Validation results not found. Run 1_run_validation.py first.")
+        print("\nWarning: Validation results not found. Run _1_excel_to_python_validation.py first.")
         return
     
     val_df = pd.read_csv(val_file)
@@ -820,14 +650,12 @@ def create_annual_boxplot(
     reservoir_details_dir = _gen / 'output' / '_1_excel_to_python_validation' / 'reservoir_details'
     product_a_dir = output_path / 'individual_reservoirs'
     
-    # Store annual average per reservoir
     annual_avg_data = {
         'Excel': {'Sacramento Valley': [], 'San Joaquin Valley': [], 'Other': []},
         'Validation': {'Sacramento Valley': [], 'San Joaquin Valley': [], 'Other': []},
         'Product A': {'Sacramento Valley': [], 'San Joaquin Valley': [], 'Other': []}
     }
     
-    # Load validation data (Excel and Python validation)
     for idx, row in val_df.iterrows():
         res_code = row['reservoir_code']
         region = row['region']
@@ -837,25 +665,21 @@ def create_annual_boxplot(
             detail_df = pd.read_csv(detail_file)
             detail_df['date'] = pd.to_datetime(detail_df['date'])
             
-            # Filter to Oct 1921 - Sep 2018
-            filtered = detail_df[(detail_df['date'] >= '1921-10-01') & 
-                                (detail_df['date'] <= '2018-09-30')]
+            filtered = detail_df[(detail_df['date'] >= DELIVERY_START) &
+                                (detail_df['date'] <= DELIVERY_END)]
             
             if len(filtered) > 0:
-                # Calculate annual totals (water years)
                 filtered = filtered.copy()
                 filtered['water_year'] = filtered['date'].apply(
                     lambda x: x.year if x.month < 10 else x.year + 1
                 )
                 
-                # Calculate mean annual evaporation for this reservoir
                 excel_annual_avg = filtered.groupby('water_year')['excel_evap_in'].sum().mean()
                 python_annual_avg = filtered.groupby('water_year')['python_evap_in'].sum().mean()
                 
                 annual_avg_data['Excel'][region].append(excel_annual_avg)
                 annual_avg_data['Validation'][region].append(python_annual_avg)
     
-    # Load Product A data
     for region_name in ['Sacramento_Valley', 'San_Joaquin_Valley', 'Other']:
         region_display = region_name.replace('_', ' ')
         region_dir = product_a_dir / region_name
@@ -864,22 +688,19 @@ def create_annual_boxplot(
             for res_file in region_dir.glob('*.csv'):
                 res_code = res_file.stem
                 
-                # Check if this reservoir is in our validation set
                 if res_code in val_df['reservoir_code'].values:
                     pa_df = pd.read_csv(res_file)
                     
-                    # Handle date column (might be 'Unnamed: 0' or 'date')
+                    # The date column is the unnamed index of process_reservoir's CSV
                     if 'Unnamed: 0' in pa_df.columns:
                         pa_df['date'] = pd.to_datetime(pa_df['Unnamed: 0'])
                     else:
                         pa_df['date'] = pd.to_datetime(pa_df['date'])
                     
-                    # Filter to Oct 1921 - Sep 2018
-                    pa_filtered = pa_df[(pa_df['date'] >= '1921-10-01') & 
-                                       (pa_df['date'] <= '2018-09-30')]
+                    pa_filtered = pa_df[(pa_df['date'] >= DELIVERY_START) &
+                                       (pa_df['date'] <= DELIVERY_END)]
                     
                     if len(pa_filtered) > 0:
-                        # Calculate annual totals
                         pa_filtered = pa_filtered.copy()
                         pa_filtered['water_year'] = pa_filtered['date'].apply(
                             lambda x: x.year if x.month < 10 else x.year + 1
@@ -891,7 +712,6 @@ def create_annual_boxplot(
     print(f"Validation data loaded: {sum(len(v) for v in annual_avg_data['Validation'].values())} reservoirs")
     print(f"Product A data loaded: {sum(len(v) for v in annual_avg_data['Product A'].values())} reservoirs")
     
-    # Create figure with three boxplots per region
     fig, ax = plt.subplots(figsize=(6.5, 4))
     
     regions = ['Sacramento Valley', 'San Joaquin Valley', 'Other']
@@ -899,7 +719,6 @@ def create_annual_boxplot(
     positions_list = []
     labels = []
     
-    # Create three side-by-side boxplots for each region
     for i, (region, color) in enumerate(zip(regions, colors)):
         excel_data = annual_avg_data['Excel'][region]
         validation_data = annual_avg_data['Validation'][region]
@@ -910,7 +729,6 @@ def create_annual_boxplot(
             pos_validation = i * 4 + 0.7
             pos_product_a = i * 4 + 1.4
             
-            # Excel boxplot (lightest)
             ax.boxplot([excel_data], positions=[pos_excel], widths=0.6,
                              patch_artist=True, showfliers=False,
                              boxprops=dict(facecolor=color, alpha=0.3, edgecolor=color, linewidth=1),
@@ -918,7 +736,6 @@ def create_annual_boxplot(
                              whiskerprops=dict(color=color, linewidth=1),
                              capprops=dict(color=color, linewidth=1))
             
-            # Validation Python boxplot (medium)
             ax.boxplot([validation_data], positions=[pos_validation], widths=0.6,
                              patch_artist=True, showfliers=False,
                              boxprops=dict(facecolor=color, alpha=0.6, edgecolor=color, linewidth=1),
@@ -926,7 +743,6 @@ def create_annual_boxplot(
                              whiskerprops=dict(color=color, linewidth=1),
                              capprops=dict(color=color, linewidth=1))
             
-            # Product A boxplot (darkest)
             ax.boxplot([product_a_data], positions=[pos_product_a], widths=0.6,
                              patch_artist=True, showfliers=False,
                              boxprops=dict(facecolor=color, alpha=0.95, edgecolor=color, linewidth=1),
@@ -937,7 +753,6 @@ def create_annual_boxplot(
             positions_list.append((pos_excel + pos_product_a) / 2)
             labels.append(f"{region}\n(n={len(excel_data)} reservoirs)")
     
-    # Add legend
     legend_elements = [
         Patch(facecolor='gray', alpha=0.3, edgecolor='black', linewidth=1, label='Original Excel'),
         Patch(facecolor='gray', alpha=0.6, edgecolor='black', linewidth=1, label='Validation (Python)'),
@@ -949,11 +764,11 @@ def create_annual_boxplot(
     ax.set_xticklabels(labels, fontsize=7)
     ax.tick_params(axis='y', labelsize=7)
     ax.set_ylabel('Annual Average Evaporation (inches/year)', fontsize=7, fontweight='bold')
-    ax.set_title('Annual Reservoir Evaporation Distribution by Region\nAverage per Reservoir for Oct 1921 - Sep 2018 (97 Water Years)', 
+    ax.set_title('Annual Reservoir Evaporation Distribution by Region\nAverage per Reservoir for '
+                 f'{DELIVERY_SPAN} ({DELIVERY_WY[1] - DELIVERY_WY[0] + 1} Water Years)',
                 fontsize=7, fontweight='bold', pad=10)
     ax.grid(True, alpha=0.3, axis='y')
     
-    # Add statistics
     all_excel = [v for vals in annual_avg_data['Excel'].values() for v in vals]
     all_validation = [v for vals in annual_avg_data['Validation'].values() for v in vals]
     all_product_a = [v for vals in annual_avg_data['Product A'].values() for v in vals]
@@ -968,7 +783,6 @@ def create_annual_boxplot(
     
     plt.tight_layout()
     
-    # Save figure
     fig_dir = output_path / 'figures'
     fig_dir.mkdir(parents=True, exist_ok=True)
     output_file = fig_dir / 'annual_evaporation_distribution.png'
@@ -977,36 +791,96 @@ def create_annual_boxplot(
     plt.close()
 
 
+def create_baseline_comparison(product, output_dir):
+    """
+    Compare the mean annual evaporation of each reservoir of a single series with the CalSim 3
+    baseline SV (ER_<CODE>/EVAPORATION-RATE of __calsim_sv_default__.dss) over
+    utils.paths.DELIVERY_WY: a CSV with a row per reservoir, and a figure of box plots by region (left)
+    and the set against the baseline per reservoir (right), naming reservoirs more than 10
+    percent off.
+    """
+    combined = Path(output_dir) / 'combined_evaporation.csv'
+    if not combined.exists():
+        print(f"Error: {combined} not found. Run --product {product} first.")
+        return
+    wide = pd.read_csv(combined, index_col=0, parse_dates=True)
+    keys = {(f"ER_{code}", 'EVAPORATION-RATE'): code for code in wide.columns}
+    with dss_io.open_dss(str(BASELINE_DSS), version=6, catalog_flag=True) as dss:
+        got = dss_io.read_monthly_series(dss, set(keys), f"{DELIVERY_WY[0] - 1}-10-31",
+                                         f"{DELIVERY_WY[1]}-09-30")
+    base = pd.DataFrame({keys[k]: s for k, s in got.items()})
+
+    def mean_annual(df):
+        wy = water_year(df.index.year, df.index.month)
+        df = df[(wy >= DELIVERY_WY[0]) & (wy <= DELIVERY_WY[1])]
+        return df.groupby(water_year(df.index.year, df.index.month)).sum(min_count=12).mean()
+
+    rows = pd.DataFrame({'baseline_in_per_yr': mean_annual(base), 'set_in_per_yr': mean_annual(wide)}).dropna()
+    rows['diff_pct'] = 100 * (rows['set_in_per_yr'] - rows['baseline_in_per_yr']) / rows['baseline_in_per_yr'].abs()
+    rows.insert(0, 'region', [get_reservoir_info(code)['region'] for code in rows.index])
+    rows.index.name = 'reservoir'
+    out_dir = Path(output_dir) / 'baseline'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows.to_csv(out_dir / 'annual_evaporation_by_reservoir.csv', float_format='%.4f')
+
+    set_label = CLIMATE_SETS[product]['label']
+    regions = ['Sacramento Valley', 'San Joaquin Valley', 'Other']
+    colors = ['#1f77b4', '#ff7f0e', '#2ca02c']
+    fig, (ax_b, ax_s) = plt.subplots(1, 2, figsize=(9.0, 4.0), gridspec_kw=dict(width_ratios=(1.2, 1)))
+    ticks, tick_labels = [], []
+    for i, (region, color) in enumerate(zip(regions, colors)):
+        sub = rows[rows['region'] == region]
+        for j, (col, alpha) in enumerate((('baseline_in_per_yr', 0.35), ('set_in_per_yr', 0.95))):
+            ax_b.boxplot([sub[col]], positions=[i * 3 + j], widths=0.7, patch_artist=True, showfliers=True,
+                         boxprops=dict(facecolor=color, alpha=alpha, edgecolor=color),
+                         medianprops=dict(color='darkred', linewidth=1.5),
+                         whiskerprops=dict(color=color), capprops=dict(color=color),
+                         flierprops=dict(marker='o', markersize=3, markeredgecolor=color))
+        ticks.append(i * 3 + 0.5)
+        tick_labels.append(f"{region}\n(n={len(sub)})")
+        ax_s.scatter(sub['baseline_in_per_yr'], sub['set_in_per_yr'], s=12, color=color, label=region)
+    ax_b.set_xticks(ticks, tick_labels, fontsize=7)
+    ax_b.set_ylabel('Mean annual evaporation (in/yr)', fontsize=8)
+    ax_b.legend(handles=[Patch(facecolor='gray', alpha=0.35, label='CalSim 3 baseline'),
+                         Patch(facecolor='gray', alpha=0.95, label=set_label)], fontsize=7, loc='upper left')
+    ax_b.grid(True, alpha=0.3, axis='y')
+    lim = (min(rows[['baseline_in_per_yr', 'set_in_per_yr']].min()) - 3,
+           max(rows[['baseline_in_per_yr', 'set_in_per_yr']].max()) + 3)
+    ax_s.plot(lim, lim, color='black', lw=0.8)
+    for code, r in rows[rows['diff_pct'].abs() > 10].iterrows():
+        ax_s.annotate(f"{code} {r['diff_pct']:+.0f}%", (r['baseline_in_per_yr'], r['set_in_per_yr']),
+                      fontsize=6, xytext=(3, -3), textcoords='offset points')
+    ax_s.set_xlim(lim)
+    ax_s.set_ylim(lim)
+    ax_s.set_xlabel('CalSim 3 baseline (in/yr)', fontsize=8)
+    ax_s.set_ylabel(f'{set_label} (in/yr)', fontsize=8)
+    ax_s.legend(fontsize=7, loc='upper left')
+    ax_s.grid(True, alpha=0.3)
+    fig.suptitle(f"Mean annual reservoir evaporation, {set_label} and the CalSim 3 baseline, "
+                 f"WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out_dir / 'annual_evaporation_vs_baseline.png', dpi=300, bbox_inches='tight', facecolor='white')
+    plt.close(fig)
+    print(f"\nBaseline comparison, WY{DELIVERY_WY[0]}-{DELIVERY_WY[1]}, {len(rows)} reservoirs: {out_dir}")
+    print(rows.groupby('region')[['baseline_in_per_yr', 'set_in_per_yr']].mean().round(2).to_string())
+    print(f"  median difference {rows['diff_pct'].median():+.2f}%, "
+          f"{int((rows['diff_pct'].abs() <= 5).sum())} reservoirs within 5%")
+
+
 def compare_product_b_with_a(
     product_a_dir=None,
     product_b_dir=None,
     output_dir=None,
 ):
     """
-    Compare Product B (n01-10) chunk outputs with Product A for reservoir evaporation.
-
-    Reads pre-generated outputs from disk:
-      - Product A: combined_evaporation.csv (wide format, date x reservoir)
-      - Product B: reservoir_evaporation_productB_n01.csv ... n10.csv (long format)
-
-    Outputs two comparison tables (columns: ProductA, n01, n02, ..., n10):
-      - comparison_monthly_aggregated.csv
-          Monthly mean evaporation averaged across ALL reservoirs.
-          Rows: month (1-12).
-      - comparison_monthly_by_reservoir.csv
-          Monthly mean evaporation per reservoir.
-
-    Parameters
-    ----------
-    product_a_dir : path-like, optional
-        Directory containing combined_evaporation.csv (Product A output).
-    product_b_dir : path-like, optional
-        Directory containing the Product B chunk CSV files.
-    output_dir : path-like, optional
-        Directory where comparison CSVs are written.
+    Mean evaporation by calendar month of Product A (combined_evaporation.csv in
+    ``product_a_dir``) and of each Product B chunk (``product_b_dir``), from the files on disk,
+    written to ``output_dir``: comparison_monthly_aggregated.csv over all reservoirs and
+    comparison_monthly_by_reservoir.csv per reservoir, with columns ProductA_mean_in and n01 ...
+    n10. The folders default to the outputs of this script.
     """
     if product_a_dir is None:
-        product_a_dir = _gen / 'output' / '_2_run_reservoir_evap' / 'Product_A'
+        product_a_dir = _gen / 'output' / '_2_run_reservoir_evap' / CLIMATE_SETS['A']['name']
     if product_b_dir is None:
         product_b_dir = _gen / 'output' / '_2_run_reservoir_evap' / '_product_b_final'
     if output_dir is None:
@@ -1020,9 +894,7 @@ def compare_product_b_with_a(
     print("Product B vs Product A Comparison -- Reservoir Evaporation")
     print("=" * 80)
 
-    # ------------------------------------------------------------------ #
-    # Load Product A
-    # ------------------------------------------------------------------ #
+    # -- Product A --
     combined_a = product_a_dir / 'combined_evaporation.csv'
     if not combined_a.exists():
         print(f"Error: Product A combined file not found: {combined_a}")
@@ -1038,15 +910,13 @@ def compare_product_b_with_a(
     print(f"Product A: {len(pa_wide)} months x {pa_wide.shape[1] - 1} reservoirs "
           f"({pa_wide.index[0].strftime('%b %Y')} - {pa_wide.index[-1].strftime('%b %Y')})")
 
-    # ------------------------------------------------------------------ #
-    # Load Product B chunks individually
-    # ------------------------------------------------------------------ #
-    chunk_files = sorted(product_b_dir.glob('reservoir_evaporation_productB_n*.csv'))
+    # -- Product B chunks --
+    chunk_files = [f for f in (product_b_dir / f'reservoir_evaporation_productB_n{k:02d}.csv'
+                               for k in range(1, N_CHUNKS + 1)) if f.exists()]
     if not chunk_files:
         print(f"Error: No Product B chunk files found in: {product_b_dir}")
         return
 
-    # Parse chunk label (n01, n02, ...) from filename
     chunk_dfs = {}
     for f in chunk_files:
         label = f.stem.split('_')[-1]   # e.g. 'n01'
@@ -1057,9 +927,7 @@ def compare_product_b_with_a(
     chunk_labels = sorted(chunk_dfs.keys())
     print(f"Product B: {len(chunk_labels)} chunks loaded: {', '.join(chunk_labels)}")
 
-    # ------------------------------------------------------------------ #
-    # Table 1: Aggregated monthly mean across ALL reservoirs
-    # ------------------------------------------------------------------ #
+    # -- Monthly mean over all reservoirs --
     pa_agg = pa_long_all.groupby('_month')['value'].mean()
 
     agg_rows = []
@@ -1072,9 +940,7 @@ def compare_product_b_with_a(
     col_order = ['month', 'month_name', 'ProductA_mean_in'] + chunk_labels
     agg_table = pd.DataFrame(agg_rows)[col_order]
 
-    # ------------------------------------------------------------------ #
-    # Table 2: Reservoir-by-reservoir monthly mean
-    # ------------------------------------------------------------------ #
+    # -- Monthly mean per reservoir --
     pa_res = (
         pa_long_all
         .groupby(['reservoir', '_month'])['value']
@@ -1101,9 +967,6 @@ def compare_product_b_with_a(
         .reset_index(drop=True)
     )
 
-    # ------------------------------------------------------------------ #
-    # Save
-    # ------------------------------------------------------------------ #
     output_dir.mkdir(parents=True, exist_ok=True)
     agg_file = output_dir / 'comparison_monthly_aggregated.csv'
     res_file = output_dir / 'comparison_monthly_by_reservoir.csv'
@@ -1111,7 +974,6 @@ def compare_product_b_with_a(
     agg_table.to_csv(agg_file, index=False)
     res_table.to_csv(res_file, index=False)
 
-    # Print aggregated table to console
     chunk_hdr = ''.join(f'  {lbl:>10}' for lbl in chunk_labels)
     hdr = f"  {'Month':<6}  {'Product A':>12}{chunk_hdr}"
     sep = "  " + "-" * (len(hdr) - 2)
@@ -1136,58 +998,50 @@ def compare_product_b_with_a(
 
 
 def main():
-    """Main entry point."""
     import argparse
     parser = argparse.ArgumentParser(
-        description='Run reservoir evaporation for Product A or Product B '
+        description='Run reservoir evaporation for one climate set '
                     '(or compare Product B output to Product A baseline).')
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument('--product', choices=['A', 'B'],
-                       help='Product to generate: A (historical 1921-2018) or B (stochastic 1000-yr chunks).')
+    group.add_argument('--product', choices=list(CLIMATE_SETS),
+                       help='Climate set: historical (Historical_Unsplit), A or B')
     group.add_argument('--compare-a', action='store_true',
                        help='Compare existing Product B outputs against the Product A baseline (no new run).')
+    parser.add_argument('--compare-baseline', action='store_true',
+                        help='With --product historical or A: compare the existing outputs of the set '
+                             'with the CalSim 3 baseline (no new run).')
     parser.add_argument('reservoirs', nargs='*',
-                        help='Optional reservoir codes to process (e.g., FOLSM SHSTA). If empty, all reservoirs.')
+                        help='Optional reservoir codes to rerun with --product historical or A '
+                             '(e.g., FOLSM SHSTA). If empty, all reservoirs.')
     args = parser.parse_args()
+    if args.reservoirs and args.product == 'B':
+        parser.error('Product B takes no reservoir codes: its chunk files hold every reservoir')
+    if args.compare_baseline and args.product not in DELIVERY:
+        parser.error('--compare-baseline takes --product historical or A')
 
     if args.compare_a:
         compare_product_b_with_a()
         return
 
-    product_b = args.product == 'B'
-    if product_b:
-        output_dir = str(_gen / 'output' / '_2_run_reservoir_evap' / '_product_b_final')
-        weather_dir = str(get_base_dir() / 'WGEN' / 'Product_B' / '1')
-        product_label = "Product B (stochastic)"
-    else:
-        output_dir = str(_gen / 'output' / '_2_run_reservoir_evap' / 'Product_A')
-        weather_dir = str(get_base_dir() / 'WGEN' / 'Product_A' / '1')
-        product_label = "Product A (1921-2018)"
-
-    print(f"\n_2_run_reservoir_evap.py  |  {product_label}")
-    print(f"  weather : {weather_dir}")
+    product = args.product
+    out_root = _gen / 'output' / '_2_run_reservoir_evap'
+    output_dir = str(out_root / ('_product_b_final' if product == 'B' else CLIMATE_SETS[product]['name']))
+    if args.compare_baseline:
+        create_baseline_comparison(product, output_dir)
+        return
+    print(f"\n_2_run_reservoir_evap.py  |  {CLIMATE_SETS[product]['name']}")
     print(f"  output  : {output_dir}\n")
 
-    if args.reservoirs:
-        codes = [code.upper() for code in args.reservoirs]
-        print(f"\nProcessing {len(codes)} reservoir(s): {', '.join(codes)}\n")
-        results = process_reservoirs(
-            reservoir_codes=codes,
-            output_dir=output_dir,
-            weather_dir=weather_dir,
-            product_b=product_b,
-        )
-    else:
-        print("\nProcessing all reservoirs...\n")
-        results = process_reservoirs(
-            output_dir=output_dir,
-            weather_dir=weather_dir,
-            product_b=product_b,
-        )
+    codes = [code.upper() for code in args.reservoirs] or None
+    results = process_reservoirs(product, reservoir_codes=codes, output_dir=output_dir)
 
     if len(results) > 0:
-        if product_b:
+        if product == 'B':
             create_product_b_chunk_outputs(results, output_dir=output_dir)
+        elif codes:
+            create_validation_csv(product, output_dir=output_dir)
+            print("Reservoir subset: combined_evaporation.csv, summary_statistics.csv and the "
+                  "figures were left as they are")
         else:
             create_combined_output(
                 results,
@@ -1197,10 +1051,13 @@ def main():
                 results,
                 output_file=str(Path(output_dir) / 'summary_statistics.csv')
             )
-            create_validation_csv(output_dir=output_dir)
-            create_annual_boxplot(output_dir=output_dir)
-            create_temperature_range_boxplot(output_dir=output_dir)
-            create_climate_boxplots(output_dir=output_dir)
+            if product in DELIVERY:
+                create_validation_csv(product, output_dir=output_dir)
+                create_baseline_comparison(product, output_dir)
+            if product == 'A':
+                create_annual_boxplot(output_dir=output_dir)
+                create_temperature_range_boxplot(output_dir=output_dir)
+                create_climate_boxplots(output_dir=output_dir)
 
         print("\n" + "="*80)
         print("Processing complete!")

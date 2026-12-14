@@ -1,33 +1,33 @@
 """
 Day-Volume Fraction Analysis and WY Matching Validation
 =======================================================
-Reverse-engineers the historical bootstrap methodology used to assign
-daily VOL-FRACTION patterns to water years 1921-1954 by matching them
-to observation-based candidate years 1955-2003 via annual flow index.
+Tests whether the CalSim3 baseline VOL-FRACTION patterns of WY1921-1954 are copied from WY1955-2003
+years of similar annual flow: matches each early water year to the candidate year with the nearest
+annual flow index and compares the match with the RMSE of the 12-month vol-fraction patterns.
 
 Workflow
 --------
-1. Extract all VOL-FRACTION records (Part C) from CalSim baseline DSS.
-2. Extract reference inflow series (14 Part B/C pairs) from the same DSS.
-3. Compute annual flow index per water year (sum of all reference inflows).
-4. Match each target WY (1921-1954) to the nearest candidate WY (1955-2003).
-5. Validate matches by computing RMSE of vol-fraction pattern vectors.
-
-Dependencies
-------------
-None -- reads directly from CalSim baseline DSS (no upstream scripts required).
+1. Read every series of Part C VOL-FRACTION from the baseline DSS.
+2. Read the reference inflows of reference/reference_inflows.csv from the same DSS.
+3. Annual flow index per water year: sum of all reference inflows.
+4. Match each target WY (1921-1954) to the candidate WY (1955-2003) of nearest index.
+5. RMSE between the vol-fraction patterns of each target and candidate year; flag whether the
+   flow-index match is the candidate of lowest RMSE.
 
 Inputs
 ------
-- CalSim baseline DSS: BASE/CalSim3/__calsim_sv_default__.dss
-    VOL-FRACTION records and reference inflow series
-- Reference inflows:   reference/reference_inflows.csv
-    14 Part B / Part C pairs defining the flow index components
+- <base>/CalSim3/__calsim_sv_default__.dss: VOL-FRACTION series and reference inflows
+- reference/reference_inflows.csv: 14 Part B / Part C pairs of the flow index
 
 Outputs
 -------
-- GENERATED/mod_other/day_volume_fractions/output/_1_vol_fractions_analysis/
-    wy_matches.csv  (target WY, matched candidate WY, flow indices, RMSE)
+- <generated>/mod_other/day_volume_fractions/output/_1_vol_fractions_analysis/wy_matches.csv:
+  WY_target, WY_matched_by_flow_index, annual_flow_target, annual_flow_matched,
+  RMSE_of_flow_index_match, WY_best_RMSE_match, flow_index_confirms_RMSE
+
+Dependencies
+------------
+utils.paths, utils.dss_io, utils.wgen_calendar; pydsstools
 
 Usage
 -----
@@ -40,10 +40,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pydsstools.heclib.dss import HecDss
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from utils import dss_io
 from utils.paths import get_base_dir, get_module_generated_dir
+from utils.wgen_calendar import water_year
 
 # %% Paths
 _GEN_DIR = get_module_generated_dir("mod_other/day_volume_fractions")
@@ -58,50 +59,16 @@ TARGET_WY = range(1921, 1955)   # 1921-1954: bootstrapped from candidates
 CANDIDATE_WY = range(1955, 2004)  # 1955-2003: observation-based pool
 
 
-# %% Helper: read a single DSS monthly time series (multi-block merge)
-def _read_dss_series(dss, plist):
-    """Merge multi-block DSS paths into a single Series, sorted by Part D."""
-    master = {}
-    for p in sorted(plist, key=lambda x: x.strip("/").split("/")[3]):
-        ts = dss.read_ts(p, trim_missing=True)
-        vals = np.asarray(ts.values, dtype=float)
-        vals[vals <= -900] = np.nan
-        idx = (pd.to_datetime(ts.pytimes).to_period("M") - 1).to_timestamp("M")
-        s = pd.Series(vals, index=idx)
-        master.update(s.to_dict())
-    return pd.Series(master).sort_index() if master else pd.Series(dtype="float64")
-
-
 # %% Extract Vol-Fraction records
 def extract_vol_fractions(dss_path: Path) -> pd.DataFrame:
     """Read all monthly series with Part C = 'VOL-FRACTION' from a DSS file."""
-
-    dss_monthly = {}
     print(f"Opening DSS: {Path(dss_path).name}")
-    with HecDss.Open(str(dss_path), version=6, catalog_flag=True) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-        print(f"  {len(all_paths)} monthly paths in catalog")
-
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            if len(parts) < 6:
-                continue
-            part_b = parts[1].upper()
-            part_c = parts[2].upper()
-            if part_c == "VOL-FRACTION":
-                buckets.setdefault(part_b, []).append(p)
-
-        print(f"  {len(buckets)} Part B keys with Part C = VOL-FRACTION")
-
-        for part_b in sorted(buckets):
-            series = _read_dss_series(dss, buckets[part_b])
-            if series.notna().any():
-                series.name = part_b
-                dss_monthly[part_b] = series
-                print(f"    Extracted: {part_b}  ({series.notna().sum()} months)")
-
-    df = pd.DataFrame(dss_monthly).sort_index()
+    with dss_io.open_dss(dss_path) as dss:
+        keys = {(p.strip("/").split("/")[1].strip().upper(), "VOL-FRACTION")
+                for p in dss.getPathnameList("/*/*/*/*/1MON/*")
+                if p.strip("/").split("/")[2].strip().upper() == "VOL-FRACTION"}
+        print(f"  {len(keys)} Part B keys with Part C = VOL-FRACTION")
+        df = dss_io.read_monthly_columns(dss, keys)
     print(f"Vol-fraction extraction: {df.shape[1]} series, {df.shape[0]} months")
     return df
 
@@ -114,30 +81,8 @@ def extract_reference_inflows(dss_path: Path, ref_csv: Path) -> pd.DataFrame:
     wanted = {(r["partb"].strip().upper(), r["partc"].strip().upper()) for _, r in ref.iterrows()}
     print(f"Reference inflows: {len(wanted)} Part B/C pairs requested")
 
-    dss_monthly = {}
-    with HecDss.Open(str(dss_path), version=6, catalog_flag=True) as dss:
-        all_paths = dss.getPathnameList("/*/*/*/*/1MON/*")
-
-        buckets = {}
-        for p in all_paths:
-            parts = p.strip("/").split("/")
-            if len(parts) < 6:
-                continue
-            key = (parts[1].upper(), parts[2].upper())
-            if key in wanted:
-                buckets.setdefault(key, []).append(p)
-
-        print(f"  {len(buckets)} matching Part B/C keys found in DSS")
-
-        for key in sorted(buckets):
-            part_b, part_c = key
-            series = _read_dss_series(dss, buckets[key])
-            if series.notna().any():
-                series.name = part_b
-                dss_monthly[part_b] = series
-                print(f"    Extracted: {part_b}/{part_c}  ({series.notna().sum()} months)")
-
-    df = pd.DataFrame(dss_monthly).sort_index()
+    with dss_io.open_dss(dss_path) as dss:
+        df = dss_io.read_monthly_columns(dss, wanted)
     print(f"Inflow extraction: {df.shape[1]} series, {df.shape[0]} months")
     return df
 
@@ -147,7 +92,7 @@ def compute_annual_index(df_inflows: pd.DataFrame, components: list) -> pd.Serie
     """Sum listed components over each water year (Oct-Sep)."""
     df = df_inflows.copy()
     df.index = pd.to_datetime(df.index)
-    df["WY"] = df.index.year + (df.index.month >= 10).astype(int)
+    df["WY"] = water_year(df.index.year, df.index.month)
 
     # Keep only requested columns that exist
     cols = [c for c in components if c in df.columns]
@@ -187,15 +132,13 @@ def match_water_years(annual_index: pd.Series, target_wys, candidate_wys) -> pd.
 
 # %% Validate matches via RMSE of vol-fraction patterns
 def compute_rmse_matrix(df_vf: pd.DataFrame, target_wys, candidate_wys) -> pd.DataFrame:
-    """Compute RMSE between each target WY and each candidate WY vol-fraction pattern.
-
-    Each WY pattern is the 12-month vector of vol-fraction values (Oct-Sep).
-    """
+    """RMSE between the vol-fraction patterns (all series, Oct-Sep) of each target and each
+    candidate WY, as a target_wy x candidate_wy table."""
     df = df_vf.copy()
     df.index = pd.to_datetime(df.index)
-    df["WY"] = df.index.year + (df.index.month >= 10).astype(int)
+    df["WY"] = water_year(df.index.year, df.index.month)
 
-    # Build WY x (month*location) matrix -- flatten each WY into a single vector
+    # Each WY as one vector of its months x locations
     grouped = df.drop(columns="WY").groupby(df["WY"])
 
     def _flatten(grp):
@@ -207,7 +150,6 @@ def compute_rmse_matrix(df_vf: pd.DataFrame, target_wys, candidate_wys) -> pd.Da
         if not np.all(np.isnan(vec)):
             wy_vectors[wy] = vec
 
-    # Compute RMSE matrix
     t_wys = sorted(set(target_wys) & set(wy_vectors.keys()))
     c_wys = sorted(set(candidate_wys) & set(wy_vectors.keys()))
 
@@ -266,19 +208,16 @@ def validate_matches(df_match: pd.DataFrame, df_rmse: pd.DataFrame) -> pd.DataFr
 def main():
     DEFAULT_OUTDIR.mkdir(parents=True, exist_ok=True)
 
-    # Step 1: Extract vol-fraction records
     print("=" * 60)
     print("Step 1: Extract VOL-FRACTION from DSS")
     print("=" * 60)
     df_vf = extract_vol_fractions(DEFAULT_DSS)
 
-    # Step 2: Extract reference inflow records
     print("\n" + "=" * 60)
     print("Step 2: Extract reference inflows from DSS")
     print("=" * 60)
     df_inflows = extract_reference_inflows(DEFAULT_DSS, REFERENCE_CSV)
 
-    # Step 3: Compute annual flow index from all reference inflows and match WYs
     print("\n" + "=" * 60)
     print("Step 3: Compute annual flow index and match WYs")
     print("=" * 60)
@@ -288,7 +227,6 @@ def main():
     annual_idx = compute_annual_index(df_inflows, components)
     df_match = match_water_years(annual_idx, TARGET_WY, CANDIDATE_WY)
 
-    # Step 4: Validate with RMSE of vol-fraction patterns
     print("\n  Computing RMSE validation matrix...")
     df_rmse = compute_rmse_matrix(df_vf, TARGET_WY, CANDIDATE_WY)
     df_match = validate_matches(df_match, df_rmse)

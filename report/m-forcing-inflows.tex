@@ -1,0 +1,62 @@
+\section{Rim-inflow model runs}\label{sec:mod-forcing-inflows}
+
+A rainfall-runoff model turns the daily climate of each set into monthly flow on the 199 CalSim 3 rim-inflow arcs, where the runoff of the mountain and foothill watersheds enters the model domain. In v1.1 the model is SAC-SMA, in its dPL-Calibrated version at one pinned commit, and it simulates all 199 arcs and the Sacramento valley node I\_SRBB\_VAL. A sub-arc refinement then re-divides the flow of each system of several arcs among its arcs, toward the arc series of the CalSim 3 baseline, and leaves each system's water-year volume as SAC-SMA gives it. This module delivers no SV: Section~\ref{sec:mod-hydrology-rim-inflow} builds the rim-inflow SVs from the refined arc flows, with no bias correction, and compares them with the baseline. VIC is a second model that the configuration can select.
+
+The refinement is scored on ten water years that its fit does not see. Over WY1976-1985 the median monthly Kling-Gupta efficiency (KGE; Gupta et al. 2009) of the 139 refined arcs against the baseline's arcs is 0.84, against 0.70 for SAC-SMA's own division of the same flow (Table~\ref{tab:subarc-kge}).
+
+\subsection{Model version and run checks}
+
+The configuration names the model, the folder and the environment it runs in, and the version that a run must come from: a commit of the model's repository for SAC-SMA, and a digest of the program, parameter and control files for VIC. A run counts only if the model is at that version with no modified files, its climate input matches the WGEN files on every grid cell, and the run passes the checks particular to the model. Each run leaves a record of the model, its version, the sha256 digest of every file it used and the result of each check. The rim-inflow builder, the absorb fits (Section~\ref{sec:quantile-mapping}) and the two DSS compilers, of the single series and of Product B, read that record and stop on any other run, so every delivered rim-inflow SV traces to one model version and one set of input files.
+
+\subsection{SAC-SMA}
+
+SAC-SMA reads daily precipitation and minimum and maximum temperatures for 4,410 grid cells. The model includes the input files for Historical\_Unsplit and Product A. The inflow module builds the Product B files from WGEN data.
+
+The module compares each stored value with the corresponding WGEN value to single precision. The comparison accounts for two corrections in the SAC-SMA files. If the reported daily minimum temperature exceeds the maximum, the two values are interchanged. In Historical\_Unsplit, SAC-SMA also divides 289 erroneously high precipitation values by 10.
+
+A run of Historical\_Unsplit or Product A starts from the periodic steady state of the record's water years 1916-1921 and then follows the climate day by day, so its flows begin in October 1921 and cover WY1922-2018, the delivery period. A Historical\_Unsplit run must also reproduce the reference series that the SAC-SMA repository keeps for the pinned version.
+
+Product B cannot run in one pass, because SAC-SMA's dates span 584 years and follow the Gregorian calendar, while the sequence has 1,008 years on WGEN's own calendar. The module runs it in ten segments, one per chunk. The first segment starts from the model state of the Historical\_Unsplit run on October 1, 1921, and each later one from the state that the segment before it ended with, so the ten segments give the flow of one unbroken run of the sequence. A check on every hand-off confirms that the segments follow each other day by day and that each started from the state file the one before it wrote.
+
+\subsection{Sub-arc refinement}
+
+SAC-SMA groups the rim arcs into systems, the closure groups of its arc hierarchy. Eleven systems hold two or more arcs, 139 sub-arcs in all, such as the 45 arcs of the American River system and the 21 of the Feather River system. Seven systems consist of one arc, among them Shasta, Trinity and Millerton, and 53 arcs belong to no system. The refinement changes the 139 sub-arcs only; the other 60 arcs keep SAC-SMA's flow.
+
+For each sub-arc and month the refinement computes a timing factor, bounded between one half and two, from the month of the year, the arc's share of its system's flow in that month and 1, 2, 3, 6 and 12 months earlier, and the system's flow. It applies the factor to the arc's flow and divides the system's monthly flow among the arcs in proportion to the result. It then sets each arc's water-year volume to a share of SAC-SMA's volume for the system and year. The share is in proportion to the arc's own model volume for the year times the ratio of its baseline volume to its model volume over the fit years, a ratio limited to between 0.1 and 10. The arcs of a system therefore sum to SAC-SMA's system flow over every water year, and within the year their sum moves by a few percent of the monthly flow.
+
+The parameters are fitted once for each model version, on SAC-SMA's Historical\_Unsplit flows against the baseline's inflow series of the same arcs. The fit covers WY1950-2015 without the held-out WY1976-1985, in the months in which every arc of a system has a baseline value, and it minimizes one minus the Nash-Sutcliffe Efficiency of the arcs, averaged within each system and then over the systems. It starts from SAC-SMA's own division of the flow. The timing factor is kept only if it scores a higher median KGE across the arcs than the volume shares alone, on seven blocks of training water years left out of the fit in turn; for the pinned version it does, at 0.88 against 0.82. Table~\ref{tab:subarc-kge} gives the scores of the final fit.
+
+\begin{table}[htbp]
+\caption{Monthly KGE of the 139 sub-arcs against the baseline's arcs, SAC-SMA's flow and the refined flow, on Historical\_Unsplit}\label{tab:subarc-kge}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{170pt}>{\raggedright\arraybackslash}p{70pt}>{\raggedleft\arraybackslash}p{45pt}>{\raggedleft\arraybackslash}p{60pt}>{\raggedleft\arraybackslash}p{60pt}@{}}
+\toprule
+\thead{Water years} & \thead{Arc flow} & \thead{Median} & \thead{10th percentile} & \thead{Arcs below zero} \\
+\midrule
+Held out: WY1976-1985 & SAC-SMA & 0.70 & 0.22 & 9 \\
+Held out: WY1976-1985 & Refined & 0.84 & 0.65 & 1 \\
+Fitted: WY1950-1975 and WY1986-2015 & SAC-SMA & 0.72 & 0.21 & 11 \\
+Fitted: WY1950-1975 and WY1986-2015 & Refined & 0.89 & 0.79 & 0 \\
+\bottomrule
+\end{tabular}
+\dwrnote{The median and the 10th percentile are taken over the 139 sub-arcs. Over all 199 rim arcs the median on the held-out years is 0.69 for SAC-SMA's flow and 0.81 for the refined flow.}
+\end{table}
+
+Each climate set is refined with the same parameters. Historical\_Unsplit and Product A use the fit's own reference years, WY1950-2015, to center the shares and the system flow. Product B's water years are not the historical ones, so it is refined once over its ten chunks taken in order as one run and centered on the whole sequence. In the first 12 months of a series, a share that would come from before the first month takes the mean of the fit. Each refined set is checked: the sub-arcs of every system must sum to SAC-SMA's system flow over every water year.
+
+The delivered fit is trained on the present climate, which the three sets share, and nothing in it keeps the response of the refined arcs to a warmer or wetter climate close to SAC-SMA's own response. An optional fit adds that constraint: it includes runs of SAC-SMA on the historical non-detrended climate (WGEN Historical\_Unsplit) with temperature added and precipitation scaled, at 11 climate points for the fit and 5 for its validation, and penalizes each arc's departure from SAC-SMA's own change in volume and in April-July share. The refinement can also be switched off in the configuration, and the rim-inflow builder then reads SAC-SMA's flows as they are.
+
+\subsection{VIC}
+
+When the configuration selects VIC, the module writes one climate file per grid cell with the WGEN precipitation and temperature and the wind of the Historical\_Climate\_LTO data: the wind of the same day for Historical\_Unsplit and Product A, and the wind of the day that WGEN resampled for Product B. Each arc is the area-weighted runoff plus baseflow of its grid cells, in TAF per month, with no quantile maps. The daily fluxes stay in a compressed store that a later run reuses while the model version and its inputs match, and the run check reruns 8 cells and requires them to repeat the store byte for byte. A VIC chain keeps its own output folder and its own configuration file, and the module stops when the output folder holds another model's run.
+
+\begin{codenotes}
+\codeitem{Inflow forcing module}{\texttt{mod\_forcing/inflows/}}
+\codeitem{Model, folder, environment and version}{Configuration keys \texttt{inflow\_model}, \texttt{inflow\_repo}, \texttt{inflow\_env} and \texttt{inflow\_pin}}
+\codeitem{Input check against the WGEN files; Product B stores}{\texttt{\_1\_build\_forcing.py} (gate G2)}
+\codeitem{Model run, its checks and its record}{\texttt{\_2\_run\_product.py} (gates G1 and G6), \texttt{run\_manifest.json}; readers check it with \texttt{utils.paths.require\_pinned\_run}}
+\codeitem{SAC-SMA and VIC}{\texttt{adapters/sacsma.py}, \texttt{adapters/vic.py}}
+\codeitem{Sub-arc refinement}{\texttt{subarc\_refinement.py}; systems in \texttt{reference/subarc\_systems.csv}}
+\codeitem{Fit and its scores}{\texttt{\_3\_fit\_subarc\_refinement.py}, \texttt{reference/subarc\_refinement/} (\texttt{fit.json}, \texttt{scores.csv}, \texttt{selection.csv}); the optional fit takes \texttt{-\/-climate-response}}
+\codeitem{Refined arc flows of a set}{\texttt{\_4\_apply\_subarc\_refinement.py}; configuration key \texttt{subarc\_refinement}}
+\codeitem{Own output folder of a VIC chain}{Configuration key \texttt{generated\_dir}, environment variable \texttt{CSSTOCHASTIC\_CONFIG}}
+\end{codenotes}

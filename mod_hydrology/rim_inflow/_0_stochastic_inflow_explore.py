@@ -1,33 +1,40 @@
 """
 Stochastic Inflow Exploration Plots
 ====================================
-Interactive exploration of a single rim inflow location across CS3 baseline,
-Product A (historical qmap), and Product B (stochastic qmap) outputs.
+Annual flow (TAF) of one rim inflow in the CS3 baseline, Product A and the 10 Product B chunks:
+rolling means, mean annual flow and drought severity. Exploration, run cell by cell or whole.
 
 Plots
 -----
-1. 30-year rolling mean flow comparison
-2. Multi-window rolling means (2, 5, 20 yr)
-3. Mean-annual flow bar chart with Product B range
-4. Drought severity scatter (duration vs % of average)
+1. 30-year rolling mean
+2. 2-, 5- and 20-year rolling means
+3. Mean annual flow, with the range of the Product B chunks
+4. Drought severity scatter (duration against percent of average)
 
 Configuration
 -------------
-Set LOCATION and CS3_PATH at the top to switch inflow locations.
+LOCATION (figure label) and CS3_PATH (Part B/C of the CS3 record; Part B also names the
+rim-inflow SV) at the top; SHARED_MEAN for plot 4.
 
 Inputs
 ------
-- CalSim baseline DSS:  CalSim3/__calsim_sv_default__.dss
-- Product A qmap CSV:   _2_qmap_historical_validation/Product_A/calsim_qmap_validation_TS.csv
-- Product B qmap CSVs:  _3_qmap_product_b/<CalSim>_<VIC>_qmo_n*.csv
+- <base>/CalSim3/__calsim_sv_default__.dss: /CALSIM/<CS3_PATH>//1MON/L2020A/
+- rim-inflow SVs (utils.paths.get_rim_inflow_outputs): Product A calsim_qmap_validation_TS.csv,
+  Product B <CalSim>_qmo_n01.csv ... _n10.csv
 
 Outputs
 -------
-- SVG figures in _0_stochastic_inflow_explore/
+<generated>/mod_hydrology/rim_inflow/output/_0_stochastic_inflow_explore/:
+<LOCATION>_rolling30yr.svg, <LOCATION>_rolling_means.svg, <LOCATION>_mean_annual_bar.svg,
+<LOCATION>_drought_scatter_<shared|separate>.svg
+
+Dependencies
+------------
+utils.paths, utils.dss_io, utils.wgen_calendar; pydsstools, seaborn, matplotlib
 
 Usage
 -----
-    cd mod_hydrology/rim_inflow && python _0_stochastic_inflow_explore.py
+    python mod_hydrology/rim_inflow/_0_stochastic_inflow_explore.py
 """
 
 # %% imports
@@ -41,11 +48,12 @@ import seaborn as sns
 from pathlib import Path
 from matplotlib.patches import Rectangle
 from matplotlib.lines import Line2D
-from pydsstools.heclib.dss import HecDss
 
 # Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from utils.paths import get_base_dir, get_module_generated_dir, REPO_ROOT
+from utils import dss_io
+from utils.paths import get_base_dir, get_module_generated_dir, get_rim_inflow_outputs
+from utils.wgen_calendar import LABEL_WY, water_year
 
 # %% style
 sns.set_style("ticks")
@@ -64,19 +72,15 @@ MINOR_GRID_KW = dict(alpha=0.08, color='k', linestyle='-',  linewidth=0.3)
 COLORS  = dict(cs3='steelblue', hist='indianred', synth='#d4aaaa')
 
 _gen = get_module_generated_dir("mod_hydrology/rim_inflow")
-_VIC_GRID_DIR = REPO_ROOT / "mod_forcing" / "vic" / "reference" / "GridInfo"
 
 # %% settings
 LOCATION    = 'CS3_8RI_OROVI'   # CS3_8RI_OROVI | CS3_I_SHSTA
 CS3_PATH    = 'UNIMP_OROV/FLOW-UNIMPAIRED'
 CS3_DSS     = str(get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss")
-MATCHED_KEY = LOCATION.replace('CS3_', '')          # e.g., '8RI_OROVI'
 CALSIM_KEY  = CS3_PATH.split('/')[0]                # e.g., 'UNIMP_OROV'
-HIST_CSV    = str(_gen / "output" / "_2_qmap_historical_validation" / "calsim_qmap_validation_TS.csv")
-STOCH_DIR   = str(_gen / "output" / "_3_qmap_product_b")
-GRID_INFO   = str(_VIC_GRID_DIR / f'{LOCATION}_GridInfo.txt')
-METEO_COLS = ['Year', 'Month', 'Day', 'PRECIP', 'TMAX', 'TMIN']
-_FIG_DIR = str(_gen / "output" / "_0_stochastic_inflow_explore")
+HIST_CSV    = str(get_rim_inflow_outputs("A")["ts"])
+STOCH_DIR   = str(get_rim_inflow_outputs("B")["dir"])
+_FIG_DIR = _gen / "output" / "_0_stochastic_inflow_explore"
 os.makedirs(_FIG_DIR, exist_ok=True)
 
 # ============================================================
@@ -98,22 +102,6 @@ def _legend_handles(cs3=False):
     return handles
 
 
-def gather_precip(meteo_dir, grid_info, start_date):
-    """Area-weighted precipitation from WGEN meteo files. Returns (daily, monthly, annual)."""
-    precip = pd.Series(dtype=float)
-    area_sum = 0.0
-    for _, row in grid_info.iterrows():
-        path = os.path.join(meteo_dir, f"meteo_{row.Lat}_{row.Lon}")
-        if not os.path.exists(path):
-            raise FileNotFoundError(f"Meteo file not found: {path}")
-        df = pd.read_csv(path, sep='  ', header=None, engine='python', names=METEO_COLS)
-        precip = precip.add(df['PRECIP'], fill_value=0)
-        area_sum += row['f2'] / row['f1']
-    precip = (precip / area_sum) * 0.0393701  # mm → in
-    precip.index = pd.date_range(start=start_date, periods=len(precip), freq='D')
-    return precip, precip.resample('ME').sum(), precip.resample('YE').sum()
-
-
 def _grid(ax, axis='both'):
     ax.minorticks_on()
     ax.grid(which='major', axis=axis, **GRID_KW)
@@ -130,7 +118,7 @@ def _ecdf(series):
 # ============================================================
 
 # CS3 baseline (L2020A)
-with HecDss.Open(CS3_DSS) as fid:
+with dss_io.open_dss(CS3_DSS) as fid:
     _ts = fid.read_ts(f"/CALSIM/{CS3_PATH}//1MON/L2020A/")
 cs3 = pd.DataFrame(
     {LOCATION: _ts.values},
@@ -139,32 +127,29 @@ cs3 = pd.DataFrame(
 cs3 = cs3.loc[cs3.index <= '2021-09-30']
 cs3_annual = cs3.resample('YS-OCT').sum()
 
-# WGEN historical (qmap-adjusted)
+# Product A
 _hist_all = pd.read_csv(HIST_CSV)
-_hist = _hist_all.loc[
-    (_hist_all['CalSim'] == CALSIM_KEY) & (_hist_all['Matched_inflow'] == MATCHED_KEY),
-    ['Year', 'Month', 'qmap_postAdj']
-].copy()
+_hist = _hist_all.loc[_hist_all['CalSim'] == CALSIM_KEY, ['Year', 'Month', 'qmap_postAdj']].copy()
 _hist.index = pd.to_datetime(_hist['Year'].astype(str) + '-' + _hist['Month'].astype(str) + '-01')
 wgen_hist = _hist[['qmap_postAdj']].rename(columns={'qmap_postAdj': LOCATION})
 wgen_hist_annual = wgen_hist.resample('YS-OCT').sum()
 wgen_hist_annual = wgen_hist_annual.loc[(wgen_hist_annual.index.year >= 1915) & (wgen_hist_annual.index.year <= 2017)]
 
-# WGEN stochastic (qmap-adjusted)
-# Product B files are named <CALSIM_KEY>_qmo_n*.csv (no VIC name appended)
+# Product B, <CALSIM_KEY>_qmo_n*.csv
 _files = sorted(glob.glob(os.path.join(STOCH_DIR, f'{CALSIM_KEY}_qmo_n*.csv')))
 _chunks = []
 for i, f in enumerate(_files):
     df = pd.read_csv(f)[['Year', 'Month', 'qmap_postAdj']].copy()
     _chunks.append(df.rename(columns={'qmap_postAdj': f'{LOCATION}_{i+1:02d}'}).set_index(['Year', 'Month']))
 wgen = pd.concat(_chunks, axis=1).reset_index().rename(columns={'Year': 'year', 'Month': 'month'})
-wgen['year'] = np.where(wgen['month'] >= 10, wgen['year'] + 1, wgen['year']).astype(int)
-wgen = wgen.loc[(wgen['year'] >= 1921) & (wgen['year'] <= 2021)]
-wgen_annual = wgen.groupby('year').sum().drop(columns='month')
+wgen['year'] = water_year(wgen['year'], wgen['month'])
+wgen = wgen.loc[wgen['year'].between(*LABEL_WY)]
+wgen_annual = wgen.groupby('year').sum().drop(columns='month')   # by water year
 syn_cols = sorted([c for c in wgen_annual.columns if c.startswith(f'{LOCATION}_')])
+syn_dates = pd.to_datetime([f'{wy - 1}-10-01' for wy in wgen_annual.index])   # first day of each WY
 
 # ============================================================
-# %% plot 1 — single 30-year rolling mean panel
+# %% plot 1 - single 30-year rolling mean panel
 # ============================================================
 
 fig, ax = plt.subplots(figsize=(6.5, 4))
@@ -173,23 +158,21 @@ ax.plot(_rolling(cs3_annual[LOCATION], 30),
 ax.plot(_rolling(wgen_hist_annual[LOCATION], 30),
         color=COLORS['hist'], linewidth=2, linestyle='-', label='Product A (Historical)')
 for col in syn_cols:
-    ax.plot(pd.date_range('1916-10-01', periods=len(wgen_annual), freq='YS-OCT'),
-            _rolling(wgen_annual[col], 30),
+    ax.plot(syn_dates, _rolling(wgen_annual[col], 30),
             color=COLORS['synth'], alpha=0.6, linewidth=1, zorder=0)
 ax.set(xlabel='Year', ylabel='30-Year Rolling Mean Flow',
-       title=f'{LOCATION} — 30-Year Rolling Mean')
+       title=f'{LOCATION} - 30-Year Rolling Mean')
 ax.legend(handles=_legend_handles(cs3=True), bbox_to_anchor=(1.05, 1), loc='upper left')
 _grid(ax)
 plt.tight_layout()
-plt.savefig(f'{_FIG_DIR}/{LOCATION}_rolling30yr.svg')
+plt.savefig(_FIG_DIR / f'{LOCATION}_rolling30yr.svg')
 plt.show()
 
 # ============================================================
-# %% plot 2 — 4-row rolling means (flows, shared x-axis)
+# %% plot 2 - 2-, 5- and 20-year rolling means (shared x-axis)
 # ============================================================
 
 cs3_dates = pd.date_range('1920-10-01', periods=len(cs3_annual), freq='YS-OCT')
-syn_dates = pd.date_range('1916-10-01', periods=len(wgen_annual), freq='YS-OCT')
 
 import matplotlib.dates as mdates
 
@@ -200,7 +183,7 @@ for i, w in enumerate([2, 5, 20]):
         ax.plot(syn_dates, _rolling(wgen_annual[col], w), color=COLORS['synth'], linewidth=0.9, zorder=0)
     ax.plot(wgen_hist_annual.index, _rolling(wgen_hist_annual[LOCATION], w), color=COLORS['hist'], linewidth=1.4)
     ax.plot(cs3_dates,              _rolling(cs3_annual[LOCATION], w),       color=COLORS['cs3'],  linewidth=1.4)
-    ax.set(ylabel=f'{w}-Yr Rolling\nMean Flow (TAF)', title=f'{LOCATION} — {w}-Year Rolling Mean')
+    ax.set(ylabel=f'{w}-Yr Rolling\nMean Flow (TAF)', title=f'{LOCATION} - {w}-Year Rolling Mean')
     _grid(ax)
 
 axes[0].legend(handles=_legend_handles(cs3=True), bbox_to_anchor=(1.01, 1), loc='upper left')
@@ -208,11 +191,11 @@ axes[-1].set_xlabel('Year')
 axes[-1].xaxis.set_major_locator(mdates.YearLocator(10))
 axes[-1].xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
 plt.tight_layout()
-plt.savefig(f'{_FIG_DIR}/{LOCATION}_rolling_means.svg')
+plt.savefig(_FIG_DIR / f'{LOCATION}_rolling_means.svg')
 plt.show()
 
 # ============================================================
-# %% plot 2b — mean-annual flow bar chart
+# %% plot 3 - mean annual flow bar chart
 # ============================================================
 
 _syn_means  = [wgen_annual[c].mean() for c in syn_cols]
@@ -239,27 +222,21 @@ ax.set(ylabel='Mean Annual Flow (TAF)', title=f'{LOCATION}')
 ax.set_ylim(bottom=0)
 _grid(ax, axis='y')
 plt.tight_layout()
-plt.savefig(f'{_FIG_DIR}/{LOCATION}_mean_annual_bar.svg')
+plt.savefig(_FIG_DIR / f'{LOCATION}_mean_annual_bar.svg')
 
 # ============================================================
-# %% plot 3 — drought severity scatter (duration vs % of average)
+# %% plot 4 - drought severity scatter (duration vs % of average)
 # ============================================================
 
 MAX_DUR     = 15
-YEAR_ONE    = 1921   # water year where trace index = 1
-SHARED_MEAN = True  # True  → use CS3 mean for all series
-             #         False → CS3 uses its own mean; Product A/B use Product B grand mean
+YEAR_ONE    = LABEL_WY[0]   # water year where trace index = 1
+SHARED_MEAN = True  # True: the CS3 mean for every series; False: CS3 its own mean, Products A
+                    # and B the Product B grand mean
 
 
 def _find_droughts(series, mean):
-    """Find all complete, non-overlapping consecutive below-mean runs.
-
-    A drought of duration w is counted exactly once at that length —
-    a 2-year below-average run that is part of a 3-year below-average run
-    is only recorded as duration 3. Single-year dips are ignored.
-
-    Returns list of (duration, pct_of_mean, start_idx, end_idx).
-    """
+    """The maximal runs of two or more years below ``mean``, each counted once at its full
+    length, as (duration, percent of mean, first index, last index)."""
     arr   = series.values
     idxs  = series.index.tolist()
     out   = []
@@ -276,7 +253,7 @@ def _find_droughts(series, mean):
             i = j
         else:
             i += 1
-    return out  # [(duration, pct_of_mean, start_idx, end_idx), ...]
+    return out
 
 
 # ------- reference means -------
@@ -306,7 +283,7 @@ for ci, col in enumerate(syn_cols):
     for dur, pct, s_yr, e_yr in _find_droughts(wgen_annual[col], prod_b_mean):
         yr_s = s_yr - YEAR_ONE + 1
         yr_e = e_yr - YEAR_ONE + 1
-        syn_droughts.append((dur, pct, f"n{tn:02d} ({yr_s}–{yr_e})"))
+        syn_droughts.append((dur, pct, f"n{tn:02d} ({yr_s}-{yr_e})"))
 
 # ------- dynamic x-axis limit -------
 all_durs = (
@@ -350,7 +327,7 @@ for dur, (pct, lbl) in _worst.items():
 _cs3_worst: dict = {}
 for dur, pct, s_yr, e_yr in cs3_droughts:
     if dur not in _cs3_worst or pct < _cs3_worst[dur][0]:
-        _cs3_worst[dur] = (pct, f"{s_yr}–{e_yr}")
+        _cs3_worst[dur] = (pct, f"{s_yr}-{e_yr}")
 for dur, (pct, lbl) in _cs3_worst.items():
     ax.annotate(lbl, xy=(dur, pct), xytext=(-6, 10),
                 textcoords='offset points', fontsize=7, ha='left', va='bottom',
@@ -358,15 +335,15 @@ for dur, (pct, lbl) in _cs3_worst.items():
 
 if SHARED_MEAN:
     ax.set(xlabel='Duration (years)', ylabel='Percent of average (%)',
-        title=f'{LOCATION} — Drought Severity by Duration\n (Shared mean: {cs3_mean:.1f} TAF)')
+        title=f'{LOCATION} - Drought Severity by Duration\n (Shared mean: {cs3_mean:.1f} TAF)')
 else:
     ax.set(xlabel='Duration (years)', ylabel='Percent of average (%)',
-        title=f'{LOCATION} — Drought Severity by Duration\n (CS3 mean: {cs3_mean:.1f} TAF; Product A/B mean: {prod_b_mean:.1f} TAF)')
+        title=f'{LOCATION} - Drought Severity by Duration\n (CS3 mean: {cs3_mean:.1f} TAF; Product A/B mean: {prod_b_mean:.1f} TAF)')
 ax.set_xlim(1, x_max)
 ax.spines[['top', 'right']].set_visible(False)
 ax.legend(loc='upper right')
 plt.tight_layout()
-plt.savefig(f'{_FIG_DIR}/{LOCATION}_drought_scatter_{"shared" if SHARED_MEAN else "separate"}.svg')
+plt.savefig(_FIG_DIR / f'{LOCATION}_drought_scatter_{"shared" if SHARED_MEAN else "separate"}.svg')
 plt.show()
 
 

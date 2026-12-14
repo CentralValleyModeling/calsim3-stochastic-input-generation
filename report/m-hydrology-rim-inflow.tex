@@ -1,0 +1,62 @@
+\section{Rim inflows}\label{sec:mod-hydrology-rim-inflow}
+
+Rim inflows supply reservoirs and tributaries in the CalSim 3 network. Selected unimpaired flows also determine water year types. The CalSim 3 historical hydrology uses streamflow records adjusted for upstream regulation, evaporation, imports and exports (DWR 2022, pp. 5-1 to 5-2). This project instead estimates runoff from the climate of each set.
+
+An inflow arc is a connection in the model network. An SV is an input time series and may combine flows from several arcs. The inventory lists 241 rim-inflow SVs: 227 generated, 13 without historical data and 1 unused. The delivered sets use SAC-SMA arc flows after sub-arc refinement (Section~\ref{sec:mod-forcing-inflows}). No bias correction is applied to the modeled flows, so they retain both the simulated response to climate and any systematic model error.
+
+On the historical non-detrended climate (WGEN Historical\_Unsplit) the match to the baseline depends on the period. Over WY1972-2018 the mean annual unimpaired flow of the eight rivers of the Sacramento and San Joaquin indices is 1.9\% below the baseline's, 23,237 against 23,690 TAF/yr. Over WY1922-1971 the eight-river flow is 6.3\% below the baseline's, mostly because the Sacramento River above Bend Bridge is 17.5\% below the baseline in those years.
+
+\subsection{Methodology}
+
+\subsubsection{From arcs to SVs}
+
+Each SV takes one of six methods (Table~\ref{tab:c-1}). Most SVs are the model's arcs as they are. The 11 anchors are the UNIMP SVs, the unimpaired flow of the major basins, and each is built as the sum of the basin's arcs.
+
+\begin{table}[htbp]
+\caption{Rim-inflow SVs by method}\label{tab:c-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{76pt}>{\raggedleft\arraybackslash}p{17pt}>{\raggedright\arraybackslash}p{351pt}@{}}
+\toprule
+\thead{Method} & \thead{SVs} & \thead{Series} \\
+\midrule
+Arc & 199 & The model's arc as it is. \\
+Sum & 23 & The 11 UNIMP anchors, each the sum of its arcs; their \_UHH twins, equal to the anchor as in CalSim 3; and I422, a copy of I\_LOSVQ. \\
+Quantile map & 5 & The aliases FOLSM\_INFLOW, FOLSOM\_INFLOW, I\_MLRTN\_IMP, I\_MELON\_FCST and I\_EBTML, quantile-mapped from a model series. \\
+Zero & 1 & I\_RUB002, zero in CalSim 3. \\
+Year-type average & 1 & The James Bypass inflow I\_JBP006, a San Joaquin year-type average built with the other variables once the year types exist (Section~\ref{sec:mod-other-other-variables}). \\
+None & 12 & No series. With I\_RUB002 these are the 13 SVs the inventory marks as missing. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Because an anchor is the sum of its arcs, the tributaries and their anchor agree in every month. The anchor of the Sacramento River above Bend Bridge, UNIMP\_SRBB, adds the Sacramento valley node I\_SRBB\_VAL, the valley floor between the tributaries and Bend Bridge, to its 8 tributary arcs. I422 equals I\_LOSVQ in every month of the baseline, so it copies the model's I\_LOSVQ; a quantile map would bend that identity in its tails.
+
+The SVs take the refined arc flows. The sub-arc refinement re-divides the flow of the 11 systems of several arcs among their 139 arcs and keeps each system's water-year volume, so every anchor's water-year volume is SAC-SMA's. Five anchors are such systems (Oroville, Yuba, Folsom, Stanislaus and Tuolumne), and the refinement moves their monthly flow by a few percent; the monthly flow of the other six anchors is SAC-SMA's in every month.
+
+\subsubsection{Quantile-mapped SVs}
+
+CalSim 3 derives five SVs from another inflow, and each is quantile-mapped from the model's series of that inflow: FOLSM\_INFLOW and FOLSOM\_INFLOW from UNIMP\_FOLS, I\_EBTML from I\_WLF013, I\_MELON\_FCST from UNIMP\_ST and I\_MLRTN\_IMP from I\_MLRTN. The maps are pass fits between the two baseline series over WY1950-2018 (Section~\ref{sec:quantile-mapping}), so each SV carries the model's error like the arcs it comes from. Where the source is a sum of arcs, the fit uses the baseline's sum of the same arcs, not the baseline's UNIMP series. Product B is mapped once over all ten chunks.
+
+\subsubsection{Period of the series}
+
+The Historical\_Unsplit and Product A series cover WY1922-2018, every water year of the model run and the whole delivery period; the model's spin-up on WY1916-1921 delivers no flow. Product B has one series per SV and chunk, each labelled WY1922-2021. The record of the model run travels with the SVs, and the absorb fits and the two DSS compilers stop unless that run comes from the configured model at its pinned version.
+
+\subsection{Comparison with the baseline}
+
+Historical\_Unsplit reproduces much of the monthly variation in baseline flows at all 11 UNIMP anchors. Over WY1922-2018, monthly \(R^2\) ranges from 0.93 to 0.96 at nine anchors and is 0.84 at Trinity and 0.85 at Whiskeytown. The largest differences in mean annual volume occur in WY1922-1971 (Table~\ref{tab:05-4}).
+
+Over WY1972-2018, the primary comparison period, the mean annual flow of the four Sacramento index rivers together (Sacramento above Bend Bridge, Feather, Yuba and American) is 1.4\% below the baseline and that of the four San Joaquin index rivers (Stanislaus, Tuolumne, Merced and San Joaquin) 3.5\% below. The Sacramento River above Bend Bridge is 5.0\% below the baseline. Trinity and Whiskeytown are furthest above it, by 9.9\% and 9.3\%, and the San Joaquin River at Millerton and the Tuolumne furthest below, by 7.3\% and 6.3\%. The Millerton inflow I\_MLRTN is the same model series as the Millerton anchor; against its own baseline series it is 9.3\% below over WY1972-2018 (1,665 against 1,836 TAF/yr), while the precipitation SV of the basin above Millerton is 0.7\% below the baseline's (Section~\ref{sec:mod-forcing-climate}).
+
+Over WY1922-1971 the anchors depart further from the baseline. The Sacramento River above Bend Bridge is 17.5\% below the baseline and Shasta 14.5\% below, and the four Sacramento index rivers together are 10.1\% below. Trinity is 48.9\% above the baseline, and Table~\ref{tab:05-4} gives the other anchors. Most of the Bend Bridge and Shasta difference lies in WY1922-1949, when the Shasta anchor is 22.0\% below the baseline, against 5.1\% below over WY1950-2018. Chapter~\ref{ch:diagnosis} traces most of the difference in Delta inflow between the Historical\_Unsplit run and the baseline run over WY1922-1971 to the inputs outside CalSimHydro, led by these rim inflows.
+
+The James Bypass inflow I\_JBP006 is a year-type average, not a model flow, and its monthly \(R^2\) against the baseline is 0.36 over WY1922-2018. Over WY1972-2018 it delivers 150 TAF/yr against the baseline's 199 TAF/yr, and most of that difference lies in WY1972-1985, when the baseline averages 326 TAF/yr and I\_JBP006 174 TAF/yr (Section~\ref{sec:mod-other-other-variables}).
+
+Product A's rim inflows are below those of Historical\_Unsplit. The unimpaired flow of the eight rivers in Product A is 299 TAF/yr (1.4\%) below that of Historical\_Unsplit over WY1922-1971 and 126 TAF/yr (0.5\%) below over WY1972-2018. The two sets have the same precipitation, so the difference comes from the warming of the detrended temperatures: averaged over the 10 upper watershed basins of Section~\ref{sec:mod-forcing-climate}, Product A is 1.6 F warmer than Historical\_Unsplit over WY1922-1971 and 0.5 F warmer over WY1972-2018. The size and direction of the flow difference depend on how the rim-inflow model computes evapotranspiration: SAC-SMA's Priestley-Taylor potential ET takes the daily temperature range as its estimate of radiation (Chapter~\ref{ch:product-a}).
+
+\begin{codenotes}
+\codeitem{Rim-inflow builder}{\texttt{mod\_hydrology/rim\_inflow/\_1\_build\_rim\_inflow.py}}
+\codeitem{Method and source of each SV}{\texttt{reference/CalSim3\_inflow\_mapping.csv}}
+\codeitem{Arcs of each anchor}{\texttt{reference/RimInflowAnchor.xlsx}}
+\codeitem{Pass fits on WY1950-2018}{\texttt{utils/qmap\_fit.py}; fitted volumes in \texttt{qmap\_fits.csv}}
+\codeitem{Record of the model run}{\texttt{run\_manifest.json}, checked with \texttt{utils.paths.require\_pinned\_run}}
+\codeitem{Statistics against the baseline}{\texttt{postprocessing/sv\_compile/single\_series\_compilation.py}}
+\end{codenotes}

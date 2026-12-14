@@ -1,262 +1,118 @@
 """
 Extract Monthly Basin-Averaged Climate for UHH Locations
 ========================================================
-Computes weighted-average monthly precipitation, temperature, and VPD for
-UHH (Upper Headwater Hydrology) locations specified in reference/uhh_locations.csv.
-Grid cell weights are read from mod_forcing/vic/reference/GridInfo/ files.
-VPD is derived via quantile mapping from temperature using CalSim historical VPD.
-
-Product A / Historical: one CSV per variable per location.
-Product B: 10 long-format chunk CSVs per variable (100 WY each, Oct 1921 - Sep 2021).
+Monthly basin-average precipitation (inches) and temperature (degF) for each UHH (Upper
+Headwater Hydrology) location of reference/uhh_locations.csv, each cell weighted by its area
+inside the basin, and VPD (kPa) quantile-mapped from that temperature onto CalSim historical VPD.
 
 Inputs
 ------
-- reference/uhh_locations.csv
-- mod_forcing/vic/reference/GridInfo/<location>_GridInfo.txt
-- WGEN/Product_A/1/  or  WGEN/Product_B/1/  or  Historical_Climate_LTO/  (meteo files)
-- reference/calsim_climate_sv.xlsx  (historical VPD target for quantile mapping)
+- reference/uhh_locations.csv (location, grid_info_file)
+- reference/GridInfo/<grid_info_file>: basin cells and their areas inside the basin
+- daily climate data of the --product set (utils.wgen.weighted_daily): WGEN Historical_Unsplit,
+  Product_A/1 or Product_B/1, or <base>/Historical_Climate_LTO/1_Historical; and WGEN
+  Historical_Unsplit over WY1922-2018 for the VPD fit
+- reference/calsim_climate_sv.xlsx: VPD<XX>_UHH, the QM target. Each location's map is fit per
+  calendar month on Historical_Unsplit basin Tavg against CalSim VPD over WY1922-2018
+  (utils.paths.DELIVERY_WY) and applied to every set. A location whose fit fails stops the run
+  before any delivery file is written.
+- --compare-historical-productB: <base>/CalSim3/__calsim_sv_default__.dss (PPT_*_UHH) and the
+  Product A and B precipitation outputs below
 
 Outputs
 -------
-- output/_2_uhh_basin_averages/product_a/PPT_<name>_UHH.csv
-- output/_2_uhh_basin_averages/product_a/T<name>_UHH.csv
-- output/_2_uhh_basin_averages/product_a/VPD<name>_UHH.csv
-- output/_product_a_validation/_uhh_{precip,temperature,vpd}_productA_{start_wy}_{end_wy}.csv
-- output/_product_b_final/_uhh_precip_productB_n01.csv ... n10.csv  (same pattern for temp/vpd)
+Under <generated>/mod_forcing/climate/output/:
+- _2_uhh_basin_averages/<Historical_Unsplit|Product_A|LTO>/PPT_<name>_UHH.csv, T<XX>_UHH.csv,
+  VPD<XX>_UHH.csv, over --start_date to --end_date (default WY1921-2021, cut to the climate data)
+- _2_uhh_basin_averages/<set name>/_summary.csv
+- _historical_unsplit_validation/_uhh_{precip,temperature,vpd}_historicalUnsplit_1922_2018.csv
+- _product_a_validation/_uhh_{precip,temperature,vpd}_productA_1922_2018.csv
+- Product B: _product_b_final/_uhh_{precip,temperature,vpd}_productB_n01.csv ... _n10.csv,
+  labelled WY1922-2021
+- --validate-outputs --product historical|A: _2_uhh_basin_averages/<set name>/_validation/
+  validation_summary.csv, monthly_boxplot_{precip,temp,vpd}.png and
+  annual_comparison_{precip,temp,vpd}.png: the set's files against calsim_climate_sv.xlsx over
+  WY1922-2018 (utils.paths.DELIVERY_WY), annual values by water year. On Historical_Unsplit the
+  VPD comparison is in-sample, since the VPD map is fit on that set over the same water years.
+- --compare-historical-productB: _2_uhh_basin_averages/Product_B/_compare_historical_productB/
+  boxplot_precip_hist_vs_productB_*.png (per location and SacValley, SJValley, All) and
+  _annual_precip_stats.csv
+
+Dependencies
+------------
+utils.paths, utils.csv_io, utils.wgen, utils.wgen_calendar, utils.quantile_mapping,
+utils.dss_io; pydsstools, matplotlib
 
 Usage
 -----
-    python mod_forcing/climate/_2_uhh_basin_averages.py --source Historical
-    python mod_forcing/climate/_2_uhh_basin_averages.py --source Product_A --scenario 1
-    python mod_forcing/climate/_2_uhh_basin_averages.py --source Product_B --scenario 1
-
-    # Validate Product A outputs against historical reference
-    python mod_forcing/climate/_2_uhh_basin_averages.py --validate-outputs --scenario 1
+    python mod_forcing/climate/_2_uhh_basin_averages.py --product historical
+    python mod_forcing/climate/_2_uhh_basin_averages.py --product A
+    python mod_forcing/climate/_2_uhh_basin_averages.py --product B
+    python mod_forcing/climate/_2_uhh_basin_averages.py --product LTO
+    python mod_forcing/climate/_2_uhh_basin_averages.py --validate-outputs --product historical
+    python mod_forcing/climate/_2_uhh_basin_averages.py --compare-historical-productB
 """
 
-import os
 import sys
 import argparse
 import pandas as pd
 import numpy as np
 from pathlib import Path
 import matplotlib
-matplotlib.use('Agg')  # Use non-interactive backend
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 
-# Add repo root to path for utils imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import dss_io
-from utils.paths import get_base_dir, get_module_generated_dir
+from utils.csv_io import write_delivery_csv
+from utils.paths import BASELINE_LABEL, DELIVERY, DELIVERY_WY, CLIMATE_SETS, delivery_dir, get_base_dir, get_module_generated_dir
+from utils.wgen import SETS, dates, met_path, set_name, weighted_daily
+from utils.wgen_calendar import (N_CHUNKS, label as calendar_label, month_totals,
+                                 water_year, write_chunk_csvs)
 from utils.quantile_mapping import qmap_single
 
-
 def parse_grid_info_file(grid_info_path):
-    """
-    Parse a grid info file to extract grid cell coordinates and weights.
-    
-    Format: GridID  Latitude  Longitude  Weight1  Weight2
-    
-    Parameters:
-    -----------
-    grid_info_path : str or Path
-        Path to grid info file
-        
-    Returns:
-    --------
-    pd.DataFrame with columns: grid_id, lat, lon, weight1, weight2
-    """
+    """A GridInfo file as grid_id, lat, lon, cell_area, basin_area (km2; basin_area is the part
+    of the cell inside the basin)."""
     df = pd.read_csv(
         grid_info_path, 
         sep=r'\s+', 
         header=None,
-        names=['grid_id', 'lat', 'lon', 'weight1', 'weight2']
+        names=['grid_id', 'lat', 'lon', 'cell_area', 'basin_area']
     )
     return df
 
 
-def find_meteo_file(lat, lon, data_folder):
-    """
-    Find the meteo file for a specific lat/lon coordinate.
-    
-    Parameters:
-    -----------
-    lat : float
-        Latitude
-    lon : float
-        Longitude
-    data_folder : str
-        Path to folder containing meteo files
-        
-    Returns:
-    --------
-    str : Path to meteo file, or None if not found
-    """
-    # Format filename as meteo_LAT_LON
-    expected_filename = f"meteo_{lat}_{lon}"
-    meteo_path = os.path.join(data_folder, expected_filename)
-    
-    if os.path.exists(meteo_path):
-        return meteo_path
-    else:
-        return None
-
-
-def read_meteo_file(filepath, product_b=False):
-    """
-    Read a meteo file and return as a pandas DataFrame.
-    
-    File format: YEAR MONTH DAY PRECIP(mm) TMAX(C) TMIN(C)
-    
-    Parameters:
-    -----------
-    filepath : str
-        Path to meteo file
-    product_b : bool
-        If True, skip pd.to_datetime (Product B years 1-1008 are below
-        pandas Timestamp minimum ~1677). The caller assigns PeriodIndex.
-        
-    Returns:
-    --------
-    pd.DataFrame with columns: precip_mm, tmax_c, tmin_c, tavg_c
-        (plus 'date' column when product_b=False)
-    """
-    data = pd.read_csv(
-        filepath, 
-        sep=r'\s+', 
-        header=None,
-        names=['year', 'month', 'day', 'precip_mm', 'tmax_c', 'tmin_c']
-    )
-    
-    # Create date column only for Product A / Historical (Product B years are out of range)
-    if not product_b:
-        data['date'] = pd.to_datetime(data[['year', 'month', 'day']])
-    
-    # Calculate daily average temperature
-    data['tavg_c'] = (data['tmax_c'] + data['tmin_c']) / 2.0
-    
-    return data
-
-
-def calculate_basin_monthly_averages(grid_info_df, data_folder, date_index=None, product_b=False):
-    """
-    Calculate basin-averaged monthly precipitation and temperature.
-    Uses weighted aggregation approach similar to small watersheds processing.
-
-    For Product B, WGEN files have years 1-1008 (below pandas Timestamp min ~1677)
-    so a daily PeriodIndex is used instead of parsing actual dates. No reindexing
-    is performed; all rows in the file are used directly.
-
-    Parameters:
-    -----------
-    grid_info_df : pd.DataFrame
-        DataFrame with grid cell info (lat, lon, weights)
-    data_folder : str
-        Path to folder containing meteo files
-    date_index : pd.DatetimeIndex, optional
-        Full date range for Product A / Historical alignment
-    product_b : bool
-        If True, use PeriodIndex (no date alignment)
-
-    Returns:
-    --------
-    pd.DataFrame with monthly basin-averaged precip and temp
-    """
-    weighted_precip_sum = None
-    weighted_tavg_sum = None
-    weight_total = 0.0
-
-    for idx, row in grid_info_df.iterrows():
-        lat = row['lat']
-        lon = row['lon']
-        weight = row['weight1']  # Using weight1 column
-
-        # Find and read meteo file
-        meteo_file = find_meteo_file(lat, lon, data_folder)
-
-        if meteo_file is None:
-            print(f"    Warning: No meteo file found for grid cell ({lat}, {lon}), skipping")
-            continue
-
-        # Read daily data
-        daily_raw = read_meteo_file(meteo_file, product_b=product_b)
-
-        if product_b:
-            # Product B: years 1-1008 can't be parsed as Timestamps.
-            # Assign a sequential PeriodIndex so resample() works correctly.
-            n = len(daily_raw)
-            period_idx = pd.period_range(start='2025-01-01', periods=n, freq='D')
-            daily_data = pd.Series(daily_raw['precip_mm'].values, index=period_idx, name='precip_mm')
-            tavg_s = pd.Series(
-                ((daily_raw['tmax_c'].values + daily_raw['tmin_c'].values) / 2.0),
-                index=period_idx, name='tavg_c'
-            )
-            precip_series = daily_data
-            tavg_series = tavg_s
-        else:
-            daily_data = daily_raw.set_index('date')
-            # Ensure full date coverage (fill missing with NaN)
-            precip_series = daily_data.reindex(date_index)['precip_mm']
-            tavg_series = daily_data.reindex(date_index)['tavg_c']
-
-        # Apply weight and accumulate
-        precip_contrib = precip_series * weight
-        tavg_contrib = tavg_series * weight
-
-        weighted_precip_sum = precip_contrib if weighted_precip_sum is None else (weighted_precip_sum + precip_contrib)
-        weighted_tavg_sum = tavg_contrib if weighted_tavg_sum is None else (weighted_tavg_sum + tavg_contrib)
-        weight_total += weight
-
-    if weighted_precip_sum is None:
-        raise ValueError("No valid meteo files found for any grid cells")
-
-    # Normalize by total weight
-    daily_precip_mm = weighted_precip_sum / weight_total
-    daily_tavg_c = weighted_tavg_sum / weight_total
-
-    if product_b:
-        # PeriodIndex: period resample requires 'M', not 'ME'
-        monthly_precip_mm = daily_precip_mm.resample('M').sum()   # period-resample
-        monthly_tavg_c = daily_tavg_c.resample('M').mean()        # period-resample
-        monthly_df = pd.DataFrame({
-            'year':          [p.year  for p in monthly_precip_mm.index],
-            'month':         [p.month for p in monthly_precip_mm.index],
-            'precip_inches': (monthly_precip_mm.values / 25.4),
-            'tavg_f':        (monthly_tavg_c.values * 9 / 5) + 32,
-        })
-        # No 'date' column for Product B (synthetic year labels only)
-    else:
-        monthly_precip_mm = daily_precip_mm.resample('MS').sum()
-        monthly_precip_inches = monthly_precip_mm / 25.4
-        monthly_tavg_c = daily_tavg_c.resample('MS').mean()
-        monthly_tavg_f = (monthly_tavg_c * 9 / 5) + 32
-        monthly_df = pd.DataFrame({
-            'year':          monthly_precip_inches.index.year,
-            'month':         monthly_precip_inches.index.month,
-            'precip_inches': monthly_precip_inches.values,
-            'tavg_f':        monthly_tavg_f.values,
-        })
-        monthly_df['date'] = monthly_precip_inches.index
-
+def calculate_basin_monthly_averages(grid_info_df, product, date_index=None):
+    """Basin-average monthly precipitation (inches) and temperature (degF), each cell weighted
+    by its ``basin_area``: year, month (stamp months for Product B), precip_inches, tavg_f, and
+    date for a single series. A single series is aligned to ``date_index`` less the days
+    outside the files' span, so it ends with the climate data (December 2018 for
+    Historical_Unsplit and Product A)."""
+    cells = [(met_path(product, row['lat'], row['lon']), row['basin_area'])
+             for _, row in grid_info_df.iterrows()]
+    daily = weighted_daily(product, cells, ['precip', 'tmax', 'tmin'], values=lambda w: pd.DataFrame(
+        {'precip': w['precip'], 'tavg': (w['tmax'] + w['tmin']) / 2.0}))
+    if product != "B":
+        s = daily[['precip', 'tavg']].set_axis(dates(daily)).reindex(date_index)
+        daily = pd.DataFrame({'Year': date_index.year, 'Month': date_index.month, 'Day': date_index.day,
+                              'precip': s['precip'].to_numpy(), 'tavg': s['tavg'].to_numpy()}
+                             ).dropna(subset=['precip'])   # a month sum would count them as 0
+    m = month_totals(daily, {'precip': 'sum', 'tavg': 'mean'})
+    monthly_df = pd.DataFrame({
+        'year':          m['Year'],
+        'month':         m['Month'],
+        'precip_inches': m['precip'].to_numpy() / 25.4,
+        'tavg_f':        (m['tavg'].to_numpy() * 9 / 5) + 32,
+    })
+    if product != "B":
+        monthly_df['date'] = pd.to_datetime(dict(year=monthly_df['year'], month=monthly_df['month'], day=1))
     return monthly_df
 
-
 def read_uhh_locations(csv_file):
-    """
-    Read the UHH locations from CSV file.
-    
-    Parameters:
-    -----------
-    csv_file : str or Path
-        Path to uhh_locations.csv
-        
-    Returns:
-    --------
-    pd.DataFrame with columns: location, grid_info_file
-    """
+    """uhh_locations.csv: location, grid_info_file."""
     df = pd.read_csv(csv_file)
-    # Strip whitespace from column names and values
     df.columns = df.columns.str.strip()
     df['location'] = df['location'].str.strip()
     df['grid_info_file'] = df['grid_info_file'].str.strip()
@@ -264,27 +120,13 @@ def read_uhh_locations(csv_file):
 
 
 def read_target_vpd_data(excel_file, base_shorthand):
-    """
-    Read target historical VPD data for a specific location from CalSim climate SV Excel file.
-    
-    Parameters:
-    -----------
-    excel_file : Path
-        Path to calsim_climate_sv.xlsx
-    base_shorthand : str
-        Base shorthand (e.g., 'FO', 'ME', 'OR')
-        
-    Returns:
-    --------
-    pd.DataFrame with columns: year, month, value (VPD in kPa)
-    """
-    # Construct VPD column name
+    """CalSim VPD of a location (``base_shorthand`` e.g. 'FO') from calsim_climate_sv.xlsx: year,
+    month, value (kPa)."""
     vpd_col_name = f"VPD{base_shorthand}_UHH"
-    
-    # Read Excel with multi-level headers (rows 0, 1, 4 are header rows)
+
+    # header rows 0, 1 and 4
     df = pd.read_excel(excel_file, sheet_name=0, header=[0,1,4])
-    
-    # Find the VPD column
+
     vpd_col = None
     for col in df.columns:
         if col[1] == vpd_col_name:
@@ -294,150 +136,69 @@ def read_target_vpd_data(excel_file, base_shorthand):
     if vpd_col is None:
         raise ValueError(f"VPD column '{vpd_col_name}' not found in Excel file")
     
-    # Read dates from raw file - the date column with proper skipping
-    # Headers and units are in rows 0-6, data starts at row 7 (0-indexed) = row 8 (1-indexed in Excel)
+    # rows 0-6 hold headers and units; the dates are in column 1 from row 7 (0-indexed)
     df_raw = pd.read_excel(excel_file, sheet_name=0, header=None, skiprows=7)
-    dates = pd.to_datetime(df_raw.iloc[:, 1], errors='coerce')  # Column 1 has dates
-    
-    # Extract VPD data - multi-level header read includes extra header rows in the data
-    # Need to skip first 2 rows which are "KPA" and "PER-AVER"  
+    dates = pd.to_datetime(df_raw.iloc[:, 1], errors='coerce')
+
+    # the first 2 rows under the multi-level header are "KPA" and "PER-AVER"
     vpd_values = df[vpd_col].values[2:]
-    
-    # Ensure arrays match in length
+
     min_len = min(len(dates), len(vpd_values))
     dates = dates.iloc[:min_len]
     vpd_values = vpd_values[:min_len]
-    
-    # Create DataFrame
+
     result = pd.DataFrame({
         'date': dates.values,
         'value': vpd_values
     })
-    
-    # Add year and month columns
+
     result['year'] = result['date'].dt.year
     result['month'] = result['date'].dt.month
-    
-    # Remove any rows with NaT dates or NaN values
+
     result = result.dropna(subset=['date', 'value'])
     
     return result[['year', 'month', 'value']]
 
 
-def apply_vpd_quantile_mapping(temp_monthly, target_vpd, source_type):
-    """
-    Apply quantile mapping to generate VPD timeseries using temperature as basis.
-    
-    Parameters:
-    -----------
-    temp_monthly : pd.DataFrame
-        Monthly temperature data with columns: year, month, tavg_f
-    target_vpd : pd.DataFrame
-        Target historical VPD data with columns: year, month, value (kPa)
-    source_type : str
-        'Product_A', 'Product_B', or 'Historical'
-        
-    Returns:
-    --------
-    pd.DataFrame with columns: year, month, vpd_kpa
-    """
-    # Prepare temperature data as basis simulation (full time series)
-    temp_basis_sim = temp_monthly[['year', 'month', 'tavg_f']].copy()
-    temp_basis_sim = temp_basis_sim.rename(columns={'tavg_f': 'value'})
+# VPD map of every set: Historical_Unsplit basin Tavg against CalSim VPD over the delivery water
+# years, so a set's temperature difference from Historical_Unsplit carries into its VPD
+VPD_FIT_WY = DELIVERY_WY
+VPD_FIT_DAYS = pd.date_range(f"{VPD_FIT_WY[0] - 1}-10-01", f"{VPD_FIT_WY[1]}-09-30", freq="D")
 
-    # Remove any NaN values from target VPD
-    target_vpd = target_vpd.dropna(subset=['value'])
 
-    if source_type == 'Product_B':
-        # Product B has synthetic year labels (2025-3033) that don't overlap with
-        # historical VPD years (1921-2018), so year-based filtering/merging won't work.
-        # qmap_single builds independent per-month (1-12) distributions for basis
-        # and target, so only the month labels need to be correct -- years are
-        # irrelevant.  Product B months are already correct calendar months from
-        # the PeriodIndex, so we use them directly (no label overwriting).
-        # Use up to 1200 months (~100 WY), truncated to whichever series is shorter.
-        n_calib = min(len(temp_basis_sim), len(target_vpd), 1200)
-        basis_hist_temp = temp_basis_sim.iloc[:n_calib].copy().reset_index(drop=True)
-        target_hist_vpd = target_vpd.iloc[:n_calib].copy().reset_index(drop=True)
-    else:
-        # Product_A / Historical: filter to calibration window then inner-merge
-        calib_start = (1921, 10)
-        calib_end   = (1971, 9)
-        basis_hist_temp = temp_basis_sim[
-            ((temp_basis_sim['year'] == calib_start[0]) & (temp_basis_sim['month'] >= calib_start[1])) |
-            ((temp_basis_sim['year'] > calib_start[0]) & (temp_basis_sim['year'] < calib_end[0])) |
-            ((temp_basis_sim['year'] == calib_end[0]) & (temp_basis_sim['month'] <= calib_end[1]))
-        ].copy()
-        target_hist_vpd = target_vpd[
-            ((target_vpd['year'] == calib_start[0]) & (target_vpd['month'] >= calib_start[1])) |
-            ((target_vpd['year'] > calib_start[0]) & (target_vpd['year'] < calib_end[0])) |
-            ((target_vpd['year'] == calib_end[0]) & (target_vpd['month'] <= calib_end[1]))
-        ].copy()
-        # Inner-merge to align on matching year-month pairs
-        calib_merged = basis_hist_temp[['year', 'month', 'value']].merge(
-            target_hist_vpd[['year', 'month', 'value']],
-            on=['year', 'month'], how='inner', suffixes=('_temp', '_vpd')
-        )
-        basis_hist_temp = calib_merged[['year', 'month', 'value_temp']].copy().rename(columns={'value_temp': 'value'})
-        target_hist_vpd = calib_merged[['year', 'month', 'value_vpd']].copy().rename(columns={'value_vpd': 'value'})
-    
-    # Final verification
-    if len(basis_hist_temp) != len(target_hist_vpd):
-        raise ValueError(f"After alignment: Temperature has {len(basis_hist_temp)} months, VPD has {len(target_hist_vpd)} months")
-    
-    if len(basis_hist_temp) < 12:
-        raise ValueError(f"Insufficient calibration data: only {len(basis_hist_temp)} months available (need at least 12)")
-    
-    if source_type == 'Product_B':
-        print(f"    Calibration period: {len(basis_hist_temp)} months (positional alignment with historical VPD)")
-    else:
-        print(f"    Calibration period: {len(basis_hist_temp)} months ({calib_start} to {calib_end})")
-    print(f"    Simulation period: {len(temp_basis_sim)} months")
-    
-    # Apply quantile mapping
-    # Note: allow_negative=False to ensure VPD is non-negative
+def apply_vpd_quantile_mapping(temp_monthly, fit_temp, target_vpd):
+    """VPD (kPa) of each month of ``temp_monthly`` (year, month, tavg_f) by quantile mapping
+    of basin temperature: year, month, vpd_kpa. The map is fit per calendar month on
+    ``fit_temp`` (Historical_Unsplit, same columns) against ``target_vpd`` (CalSim VPD: year,
+    month, value) over VPD_FIT_WY, and stops unless both cover every month of it. Product B
+    stamp months map by calendar month like any other."""
+    fit = fit_temp[['year', 'month', 'tavg_f']].merge(
+        target_vpd.dropna(subset=['value']), on=['year', 'month'], how='inner')
+    wy = water_year(fit['year'], fit['month'])
+    fit = fit[(wy >= VPD_FIT_WY[0]) & (wy <= VPD_FIT_WY[1])]
+    n_fit = 12 * (VPD_FIT_WY[1] - VPD_FIT_WY[0] + 1)
+    if len(fit) != n_fit:
+        raise ValueError(f"{len(fit)} months have both Historical_Unsplit Tavg and CalSim VPD; "
+                         f"the fit over WY{VPD_FIT_WY[0]}-{VPD_FIT_WY[1]} needs all {n_fit}")
+    print(f"    VPD fit: Historical_Unsplit Tavg vs CalSim VPD, WY{VPD_FIT_WY[0]}-{VPD_FIT_WY[1]} "
+          f"({n_fit} months)")
+    print(f"    Simulation period: {len(temp_monthly)} months")
+
     vpd_mapped = qmap_single(
-        basis_sim=temp_basis_sim,
-        basis_hist=basis_hist_temp,
-        target=target_hist_vpd,
-        allow_negative=False
+        basis_sim=temp_monthly[['year', 'month', 'tavg_f']].rename(columns={'tavg_f': 'value'}),
+        basis_hist=fit[['year', 'month', 'tavg_f']].rename(columns={'tavg_f': 'value'}),
+        target=fit[['year', 'month', 'value']],
+        allow_negative=False,   # VPD is non-negative
     )
-    
-    # Rename output column
     vpd_mapped = vpd_mapped.rename(columns={'quantile_mapped_value': 'vpd_kpa'})
-    
     return vpd_mapped[['year', 'month', 'vpd_kpa']]
 
 
-def process_location(shorthand, grid_info_file, grid_info_folder, data_folder, output_folder, date_index, args, excel_file):
-    """
-    Process a single UHH location: compute basin-averaged monthly data.
-    Creates separate output files for precipitation (PPT_*), temperature (T*), and VPD (VPD*).
-    
-    Parameters:
-    -----------
-    shorthand : str
-        Shorthand name of the location (e.g., 'FO_UHH', 'OR_UHH')
-    grid_info_file : str
-        Name of the grid info file
-    grid_info_folder : Path
-        Path to folder containing grid info files
-    data_folder : str
-        Path to folder containing meteo files
-    output_folder : Path
-        Path to output folder
-    date_index : pd.DatetimeIndex
-        Full date range for the analysis period
-    args : argparse.Namespace
-        Command-line arguments (needed to check source type)
-    excel_file : Path
-        Path to calsim_climate_sv.xlsx file with target VPD data
-        
-    Returns:
-    --------
-    dict : Summary information about the processing
-    """
-    # Mapping from shorthand to full name for PPT files
+def process_location(shorthand, grid_info_file, grid_info_folder, product, output_folder, date_index, excel_file):
+    """Basin-average monthly precipitation, temperature and VPD of one UHH location
+    (``shorthand`` e.g. 'FO_UHH'), written to PPT_*, T* and VPD* CSVs for a single series;
+    returns the summary row, with the monthly table under '_monthly_data'."""
+    # full names of the PPT files
     name_mapping = {
         'FO': 'FOLS',
         'OR': 'OROV',
@@ -445,17 +206,13 @@ def process_location(shorthand, grid_info_file, grid_info_folder, data_folder, o
         'YU': 'YUBA'
     }
     
-    # Extract base shorthand (e.g., 'FO' from 'FO_UHH')
     base_shorthand = shorthand.replace('_UHH', '')
-    
-    # Construct location names
-    # For precipitation: PPT_{full_name}_UHH
+
     if base_shorthand in name_mapping:
         ppt_location_name = f"PPT_{name_mapping[base_shorthand]}_UHH"
     else:
         ppt_location_name = f"PPT_{base_shorthand}_UHH"
-    
-    # For temperature: T{shorthand}_UHH
+
     temp_location_name = f"T{base_shorthand}_UHH"
     
     print(f"\nProcessing {shorthand}...")
@@ -463,246 +220,85 @@ def process_location(shorthand, grid_info_file, grid_info_folder, data_folder, o
     print(f"  Precipitation output: {ppt_location_name}")
     print(f"  Temperature output: {temp_location_name}")
     
-    # Read grid info file
     grid_info_path = grid_info_folder / grid_info_file
     if not grid_info_path.exists():
         raise FileNotFoundError(f"Grid info file not found: {grid_info_path}")
     
     grid_info_df = parse_grid_info_file(grid_info_path)
     print(f"  Number of grid cells: {len(grid_info_df)}")
-    print(f"  Total weight: {grid_info_df['weight1'].sum():.2f}")
+    print(f"  Basin area: {grid_info_df['basin_area'].sum():.1f} km2")
     
-    # Calculate basin-averaged monthly data
     monthly_data = calculate_basin_monthly_averages(
-        grid_info_df, data_folder,
+        grid_info_df, product,
         date_index=date_index,
-        product_b=(args.source == 'Product_B')
     )
     
-    # Apply VPD quantile mapping using temperature as basis
+    # VPD from the set's temperature through the Historical_Unsplit map
     print("  Applying VPD quantile mapping...")
-    try:
-        target_vpd = read_target_vpd_data(excel_file, base_shorthand)
-        print(f"    Target VPD data: {len(target_vpd)} months")
-        
-        vpd_data = apply_vpd_quantile_mapping(
-            temp_monthly=monthly_data[['year', 'month', 'tavg_f']],
-            target_vpd=target_vpd,
-            source_type=args.source
-        )
-        # Merge VPD into monthly_data
-        monthly_data = monthly_data.merge(vpd_data, on=['year', 'month'], how='left')
-        vpd_enabled = True
-        print("  VPD quantile mapping completed")
-    except Exception as e:
-        import traceback
-        print(f"  Warning: VPD quantile mapping failed: {e}")
-        print("  Error details:")
-        traceback.print_exc()
-        print("  Proceeding without VPD output")
-        vpd_enabled = False
-    
-    # Construct VPD location name
+    target_vpd = read_target_vpd_data(excel_file, base_shorthand)
+    print(f"    Target VPD data: {len(target_vpd)} months")
+    if product == 'historical':
+        fit_temp = monthly_data
+    else:
+        fit_temp = calculate_basin_monthly_averages(grid_info_df, 'historical', date_index=VPD_FIT_DAYS)
+
+    vpd_data = apply_vpd_quantile_mapping(
+        temp_monthly=monthly_data[['year', 'month', 'tavg_f']],
+        fit_temp=fit_temp,
+        target_vpd=target_vpd,
+    )
+    monthly_data = monthly_data.merge(vpd_data, on=['year', 'month'], how='left')
+    print("  VPD quantile mapping completed")
+
     vpd_location_name = f"VPD{base_shorthand}_UHH"
 
-    if args.source == 'Product_B':
-        # For Product B, defer all file writing to write_product_b_chunks().
-        # Return the full monthly_data so main() can compile across locations.
+    if product == 'B':
+        # main() writes the chunk files of every location (write_product_b_chunks)
         print(f"  Product B: {len(monthly_data)} months loaded (will compile into chunks)")
     else:
-        # For Product_A and Historical, save single files
-        # Precipitation file
         ppt_data = monthly_data[['year', 'month', 'precip_inches', 'date']].copy()
         ppt_file = output_folder / f"{ppt_location_name}.csv"
         ppt_data.to_csv(ppt_file, index=False)
         print(f"  Precipitation saved: {ppt_file.name}")
-        
-        # Temperature file
+
         temp_data = monthly_data[['year', 'month', 'tavg_f', 'date']].copy()
         temp_file = output_folder / f"{temp_location_name}.csv"
         temp_data.to_csv(temp_file, index=False)
         print(f"  Temperature saved: {temp_file.name}")
-        
-        # VPD file (if available)
-        if vpd_enabled:
-            vpd_data_out = monthly_data[['year', 'month', 'vpd_kpa', 'date']].copy()
-            vpd_file = output_folder / f"{vpd_location_name}.csv"
-            vpd_data_out.to_csv(vpd_file, index=False)
-            print(f"  VPD saved: {vpd_file.name}")
-    
-    # Return summary info
-    summary = {
+
+        vpd_data_out = monthly_data[['year', 'month', 'vpd_kpa', 'date']].copy()
+        vpd_file = output_folder / f"{vpd_location_name}.csv"
+        vpd_data_out.to_csv(vpd_file, index=False)
+        print(f"  VPD saved: {vpd_file.name}")
+
+    return {
         'shorthand': shorthand,
         'ppt_location_name': ppt_location_name,
         'temp_location_name': temp_location_name,
-        'vpd_location_name': vpd_location_name if vpd_enabled else 'N/A',
-        'vpd_enabled': vpd_enabled,
+        'vpd_location_name': vpd_location_name,
         'grid_info_file': grid_info_file,
         'num_grid_cells': len(grid_info_df),
-        'total_weight': grid_info_df['weight1'].sum(),
+        'basin_area_km2': grid_info_df['basin_area'].sum(),
         'mean_monthly_precip_inches': monthly_data['precip_inches'].mean(),
         'mean_monthly_tavg_f': monthly_data['tavg_f'].mean(),
         'total_months': len(monthly_data),
-        # Included for Product B chunk compilation; excluded when saving _summary.csv
+        'mean_monthly_vpd_kpa': monthly_data['vpd_kpa'].mean(),
+        # for the delivery and chunk files; left out of _summary.csv
         '_monthly_data': monthly_data,
     }
-    if vpd_enabled:
-        summary['mean_monthly_vpd_kpa'] = monthly_data['vpd_kpa'].mean()
-    return summary
 
 
-def create_validation_csv(
-    source_dir: str = 'output/_2_uhh_basin_averages/product_a',
-    validation_dir: str = 'output/_product_a_validation',
-    start_wy: int = 1971,
-    end_wy: int = 2018
-):
-    """
-    Create combined validation CSVs from individual UHH basin average files.
-
-    Reads processed PPT, T, and VPD CSVs and creates long-format CSVs
-    with columns Part B, Part C, Year, Month, Value for the validation period.
-
-    Parameters:
-    -----------
-    source_dir : str
-        Directory containing individual PPT_*, T*, VPD* CSV files
-    validation_dir : str
-        Output directory for the validation CSVs
-    start_wy : int
-        Start water year (default: 1971)
-    end_wy : int
-        End water year (default: 2018)
-    """
-    source_path = Path(source_dir)
-    if not source_path.exists():
-        print(f"Error: {source_path} not found. Run Product_A processing first.")
-        return
-
-    # Validation period: Oct of start_wy through Sep of end_wy
-    start_date = pd.Timestamp(start_wy, 10, 1)
-    end_date = pd.Timestamp(end_wy, 9, 30)
-
-    print("=" * 80)
-    print("Creating Validation CSVs - UHH Basin Averages")
-    print("=" * 80)
-    print(f"Period: WY {start_wy}-{end_wy} ({start_date.strftime('%b %Y')} - {end_date.strftime('%b %Y')})")
-    print(f"Source: {source_path}")
-
-    # Define the three variable types to process
-    var_configs = [
-        {
-            'prefix': 'PPT_',
-            'part_c': 'PRECIP',
-            'value_col': 'precip_inches',
-            'output_name': f'_uhh_precip_productA_{start_wy}_{end_wy}.csv',
-            'label': 'Precipitation'
-        },
-        {
-            'prefix': 'T',
-            'part_c': 'Temperature',
-            'value_col': 'tavg_f',
-            'output_name': f'_uhh_temperature_productA_{start_wy}_{end_wy}.csv',
-            'label': 'Temperature'
-        },
-        {
-            'prefix': 'VPD',
-            'part_c': 'VPD',
-            'value_col': 'vpd_kpa',
-            'output_name': f'_uhh_vpd_productA_{start_wy}_{end_wy}.csv',
-            'label': 'VPD'
-        }
-    ]
-
-    val_path = Path(validation_dir)
-    val_path.mkdir(parents=True, exist_ok=True)
-
-    for config in var_configs:
-        print(f"\n--- {config['label']} ---")
-        all_rows = []
-
-        # Find matching CSV files (exclude _summary.csv)
-        if config['prefix'] == 'T':
-            # Temperature files: T*_UHH.csv but NOT TR, TU which could match PPT_TR etc.
-            # Match files starting with T but not with PPT_ or VPD
-            csv_files = sorted([
-                f for f in source_path.glob('T*_UHH.csv')
-                if not f.name.startswith('PPT_') and not f.name.startswith('VPD')
-            ])
-        else:
-            csv_files = sorted(source_path.glob(f'{config["prefix"]}*_UHH.csv'))
-
-        print(f"  Found {len(csv_files)} files")
-
-        for csv_file in csv_files:
-            location_name = csv_file.stem  # e.g., PPT_FOLS_UHH, TFO_UHH, VPDFO_UHH
-
-            # Read individual CSV
-            df = pd.read_csv(csv_file)
-            df['date'] = pd.to_datetime(df['date'])
-
-            # Filter to validation period
-            mask = (df['date'] >= start_date) & (df['date'] <= end_date)
-            df_filtered = df.loc[mask].copy()
-
-            if df_filtered.empty:
-                print(f"    {location_name}: no data in validation period, skipping")
-                continue
-
-            # Build long-format rows
-            for _, row in df_filtered.iterrows():
-                all_rows.append({
-                    'Part B': location_name,
-                    'Part C': config['part_c'],
-                    'Year': int(row['year']),
-                    'Month': int(row['month']),
-                    'Value': round(row[config['value_col']], 6)
-                })
-
-            print(f"    {location_name}: {len(df_filtered)} months")
-
-        if not all_rows:
-            print(f"  No {config['label']} data found for the validation period.")
-            continue
-
-        # Write combined CSV
-        output_df = pd.DataFrame(all_rows)
-        output_file = val_path / config['output_name']
-        output_df.to_csv(output_file, index=False)
-
-        n_locations = output_df['Part B'].nunique()
-        print(f"  Written: {output_file} ({n_locations} locations, {len(output_df)} rows)")
-
-    print(f"\n{'=' * 80}")
-    print("Validation CSVs complete.")
-    print(f"{'=' * 80}")
 
 
 ###############################################################################
-# Validation functions (integrated from _3_validate_uhh_outputs.py)
+# Validation functions
 ###############################################################################
 
 def read_reference_data(excel_file, location_name, variable_type):
-    """
-    Read reference data from calsim_climate_sv.xlsx.
-    
-    Parameters:
-    -----------
-    excel_file : Path
-        Path to calsim_climate_sv.xlsx
-    location_name : str
-        Full location name (e.g., 'PPT_FOLS_UHH', 'TFO_UHH', 'VPDFO_UHH')
-    variable_type : str
-        'precip', 'temp', or 'vpd'
-        
-    Returns:
-    --------
-    pd.DataFrame with columns: year, month, value
-    """
-    # Read Excel with multi-level headers
+    """The calsim_climate_sv.xlsx series of ``location_name`` (e.g. 'PPT_FOLS_UHH', 'TFO_UHH',
+    'VPDFO_UHH') over VALIDATION_WY: year, month, wy, value."""
     df = pd.read_excel(excel_file, sheet_name=0, header=[0, 1, 4])
-    
-    # Find the column
+
     col_found = None
     for col in df.columns:
         if col[1] == location_name:
@@ -712,61 +308,43 @@ def read_reference_data(excel_file, location_name, variable_type):
     if col_found is None:
         raise ValueError(f"Column '{location_name}' not found in Excel file")
     
-    # Extract data - skip first 2 rows which are units and type info
+    # the first 2 rows under the header hold units and type
     values = df[col_found].values[2:]
-    
-    # Read dates from raw file - data starts at row 8 (0-indexed row 7)
+
     df_raw = pd.read_excel(excel_file, sheet_name=0, header=None, skiprows=7)
     dates = pd.to_datetime(df_raw.iloc[:, 1], errors='coerce')
-    
-    # Ensure arrays match in length
+
     min_len = min(len(dates), len(values))
     dates = dates.iloc[:min_len]
     values = values[:min_len]
-    
-    # Create DataFrame
+
     result = pd.DataFrame({
         'date': dates.values,
         'value': values
     })
-    
-    # Add year and month
+
     result['year'] = result['date'].dt.year
     result['month'] = result['date'].dt.month
-    
-    # Convert value to numeric, coercing errors to NaN
+
     result['value'] = pd.to_numeric(result['value'], errors='coerce')
-    
-    # Remove NaNs
+
     result = result.dropna(subset=['date', 'value'])
-    
-    # For VPD only, filter to Oct-1971 through Sept-2018 (WY1972-2018)
-    if variable_type == 'vpd':
-        mask = (
-            ((result['year'] == 1971) & (result['month'] >= 10)) |
-            ((result['year'] > 1971) & (result['year'] < 2018)) |
-            ((result['year'] == 2018) & (result['month'] <= 9))
-        )
-        result = result[mask]
-    
-    return result[['year', 'month', 'value']]
+    return _validation_window(result)
+
+
+#: Water years of the validation, those of the VPD fit
+VALIDATION_WY = VPD_FIT_WY
+
+
+def _validation_window(df):
+    """The rows of VALIDATION_WY, with their water year in column ``wy``."""
+    df = df.assign(wy=water_year(df['year'], df['month']))
+    return df[(df['wy'] >= VALIDATION_WY[0]) & (df['wy'] <= VALIDATION_WY[1])][['year', 'month', 'wy', 'value']]
 
 
 def read_output_data(output_file, variable_type):
-    """
-    Read output data from basin averages processing.
-    
-    Parameters:
-    -----------
-    output_file : Path
-        Path to output CSV file
-    variable_type : str
-        'precip', 'temp', or 'vpd'
-        
-    Returns:
-    --------
-    pd.DataFrame with columns: year, month, value
-    """
+    """One output CSV of this script (``variable_type`` 'precip', 'temp' or 'vpd') over
+    VALIDATION_WY: year, month, wy, value."""
     df = pd.read_csv(output_file)
     
     value_col_map = {
@@ -780,39 +358,17 @@ def read_output_data(output_file, variable_type):
     result = df[['year', 'month', value_col]].rename(columns={value_col: 'value'})
     result['value'] = pd.to_numeric(result['value'], errors='coerce')
     result = result.dropna(subset=['value'])
-    
-    # For VPD only, filter to Oct-1971 through Sept-2018 (WY1972-2018)
-    if variable_type == 'vpd':
-        mask = (
-            ((result['year'] == 1971) & (result['month'] >= 10)) |
-            ((result['year'] > 1971) & (result['year'] < 2018)) |
-            ((result['year'] == 2018) & (result['month'] <= 9))
-        )
-        result = result[mask]
-    
-    return result
+    return _validation_window(result)
 
 
 def calculate_validation_statistics(df, variable_type):
-    """
-    Calculate average annual and average monthly statistics.
-    
-    Parameters:
-    -----------
-    df : pd.DataFrame
-        DataFrame with columns: year, month, value
-    variable_type : str
-        'precip', 'temp', or 'vpd'
-        
-    Returns:
-    --------
-    dict with keys: 'annual_avg', 'monthly_avg' (dict by month)
-    """
+    """``annual_avg`` (mean of the water years' totals for precip, of their means otherwise)
+    and ``monthly_avg`` (month -> mean) of a year, month, wy, value table."""
     if variable_type == 'precip':
-        annual_totals = df.groupby('year')['value'].sum()
+        annual_totals = df.groupby('wy')['value'].sum()
         annual_avg = annual_totals.mean()
     else:
-        annual_means = df.groupby('year')['value'].mean()
+        annual_means = df.groupby('wy')['value'].mean()
         annual_avg = annual_means.mean()
     
     monthly_avg = df.groupby('month')['value'].mean().to_dict()
@@ -824,9 +380,7 @@ def calculate_validation_statistics(df, variable_type):
 
 
 def compare_statistics(ref_stats, output_stats):
-    """
-    Compare reference and output statistics.
-    """
+    """Output minus reference, and as percent of the reference, annual and per month."""
     annual_diff = output_stats['annual_avg'] - ref_stats['annual_avg']
     annual_pct_diff = (annual_diff / ref_stats['annual_avg']) * 100 if ref_stats['annual_avg'] != 0 else np.nan
     
@@ -855,13 +409,8 @@ def compare_statistics(ref_stats, output_stats):
 
 
 def validate_location(location_shorthand, data_folder, excel_file, name_mapping):
-    """
-    Validate all three variables (precip, temp, VPD) for a single location.
-    
-    Returns:
-    --------
-    dict with validation results keyed by variable type
-    """
+    """Precipitation, temperature and VPD of one location against CalSim, keyed 'precip',
+    'temp', 'vpd' (an 'error' entry where a variable fails)."""
     results = {}
     
     base_shorthand = location_shorthand.replace('_UHH', '')
@@ -914,9 +463,7 @@ def validate_location(location_shorthand, data_folder, excel_file, name_mapping)
 
 
 def create_monthly_boxplots(all_monthly_data, output_folder, scenario):
-    """
-    Create monthly boxplots for all three variables across locations.
-    """
+    """monthly_boxplot_<variable>.png: per month, the locations' CalSim and output means."""
     month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     
@@ -942,9 +489,9 @@ def create_monthly_boxplots(all_monthly_data, output_folder, scenario):
         positions_out = [i + 0.2 for i in range(1, 13)]
         
         bp_ref = ax.boxplot(ref_data, positions=positions_ref, widths=0.35,
-                           patch_artist=True, labels=[''] * 12)
+                           patch_artist=True, tick_labels=[''] * 12)
         bp_out = ax.boxplot(out_data, positions=positions_out, widths=0.35,
-                           patch_artist=True, labels=[''] * 12)
+                           patch_artist=True, tick_labels=[''] * 12)
         
         for patch in bp_ref['boxes']:
             patch.set_facecolor('lightblue')
@@ -957,11 +504,12 @@ def create_monthly_boxplots(all_monthly_data, output_folder, scenario):
         ax.set_xticklabels(month_names, fontsize=8)
         ax.set_xlabel('Month', fontsize=9)
         ax.set_ylabel(config['ylabel'], fontsize=9)
-        ax.set_title(f'Monthly {config["title"]} Comparison Across All Locations\n' +
-                    f'CalSim (Blue) vs {scenario} (Red)', fontsize=10, fontweight='bold')
+        ax.set_title(f'Monthly {config["title"]} Across the 10 UHH Basins\n' +
+                    f'{BASELINE_LABEL} vs {scenario}, WY{VALIDATION_WY[0]}-{VALIDATION_WY[1]}',
+                    fontsize=10, fontweight='bold')
         ax.grid(True, alpha=0.3, axis='y')
-        
-        legend_elements = [Patch(facecolor='lightblue', alpha=0.7, label='CalSim'),
+
+        legend_elements = [Patch(facecolor='lightblue', alpha=0.7, label=BASELINE_LABEL),
                           Patch(facecolor='lightcoral', alpha=0.7, label=scenario)]
         ax.legend(handles=legend_elements, loc='upper right', fontsize=8)
         
@@ -973,9 +521,7 @@ def create_monthly_boxplots(all_monthly_data, output_folder, scenario):
 
 
 def create_annual_comparison_plots(all_results, output_folder, locations, scenario):
-    """
-    Create bar plots comparing annual averages across locations for each variable.
-    """
+    """annual_comparison_<variable>.png: CalSim and output annual averages by location."""
     var_configs = {
         'precip': {'title': 'Precipitation', 'ylabel': 'Annual Average (inches)'},
         'temp': {'title': 'Temperature', 'ylabel': 'Annual Average (degF)'},
@@ -1002,15 +548,16 @@ def create_annual_comparison_plots(all_results, output_folder, locations, scenar
         x = np.arange(len(location_names))
         width = 0.35
         
-        ax.bar(x - width/2, ref_values, width, label='CalSim',
+        ax.bar(x - width/2, ref_values, width, label=BASELINE_LABEL,
                color='lightblue', alpha=0.8, edgecolor='black', linewidth=0.5)
         ax.bar(x + width/2, out_values, width, label=scenario,
                color='lightcoral', alpha=0.8, edgecolor='black', linewidth=0.5)
-        
+
         ax.set_xlabel('Location', fontsize=9)
         ax.set_ylabel(config['ylabel'], fontsize=9)
         ax.set_title(f'Annual Average {config["title"]} by Location\n' +
-                    f'CalSim vs {scenario}', fontsize=10, fontweight='bold')
+                    f'{BASELINE_LABEL} vs {scenario}, WY{VALIDATION_WY[0]}-{VALIDATION_WY[1]}',
+                    fontsize=10, fontweight='bold')
         ax.set_xticks(x)
         ax.set_xticklabels(location_names, fontsize=8, rotation=0)
         ax.legend(fontsize=8)
@@ -1024,9 +571,7 @@ def create_annual_comparison_plots(all_results, output_folder, locations, scenar
 
 
 def print_validation_report(location, results):
-    """
-    Print validation report for a location.
-    """
+    """Print the annual and monthly comparison of one location."""
     print(f"\n{'='*80}")
     print(f"VALIDATION REPORT: {location}")
     print(f"{'='*80}")
@@ -1064,22 +609,17 @@ def print_validation_report(location, results):
             print(f"    {month_names[month-1]:3s}   {ref_val:10.4f}  {out_val:10.4f}  {diff:+10.4f}  {pct_diff:+8.2f}%")
 
 
-def run_validate_outputs(scenario):
-    """
-    Run output validation against calsim_climate_sv.xlsx reference data.
-    
-    Parameters:
-    -----------
-    scenario : str
-        Scenario number (e.g., '1')
-    """
+def run_validate_outputs(product):
+    """Validate the UHH outputs of ``product`` (historical or A) against
+    calsim_climate_sv.xlsx over VALIDATION_WY."""
+    scenario = CLIMATE_SETS[product]['label']
     script_dir = Path(__file__).parent.resolve()
     gen_dir = get_module_generated_dir("mod_forcing/climate")
     excel_file = script_dir / "reference" / "calsim_climate_sv.xlsx"
     if not excel_file.exists():
         excel_file = script_dir / "input" / "calsim_climate_sv.xlsx"
-    data_folder = gen_dir / "output" / "_2_uhh_basin_averages" / "product_a"
-    validation_folder = gen_dir / "output" / "_3_validation"
+    data_folder = gen_dir / "output" / "_2_uhh_basin_averages" / set_name(product)
+    validation_folder = data_folder / "_validation"
     validation_folder.mkdir(parents=True, exist_ok=True)
     
     if not excel_file.exists():
@@ -1100,7 +640,7 @@ def run_validate_outputs(scenario):
     print("="*80)
     print("UHH BASIN AVERAGES VALIDATION")
     print("="*80)
-    print(f"Scenario: Product_A / {scenario}")
+    print(f"Climate set: {set_name(product)}, WY{VALIDATION_WY[0]}-{VALIDATION_WY[1]}")
     print(f"CalSim file: {excel_file}")
     print(f"Data folder: {data_folder}")
     print(f"Validation output folder: {validation_folder}")
@@ -1130,14 +670,12 @@ def run_validate_outputs(scenario):
             import traceback
             traceback.print_exc()
     
-    # Summary
     print(f"\n{'='*80}")
     print("VALIDATION SUMMARY")
     print(f"{'='*80}")
     print(f"\nTotal locations validated: {len(locations)}")
     print(f"Successfully validated: {len([r for r in all_results.values() if not any('error' in v for v in r.values())])}")
     
-    # Save detailed results to CSV
     summary_file = validation_folder / "validation_summary.csv"
     summary_rows = []
     
@@ -1160,7 +698,6 @@ def run_validate_outputs(scenario):
         summary_df.to_csv(summary_file, index=False)
         print(f"\nDetailed summary saved to: {summary_file}")
     
-    # Generate plots
     print("\nGenerating monthly boxplots...")
     create_monthly_boxplots(all_monthly_data, validation_folder, scenario)
     print(f"Boxplots saved to: {validation_folder}")
@@ -1170,161 +707,83 @@ def run_validate_outputs(scenario):
     print(f"Annual comparison plots saved to: {validation_folder}")
 
 
-def write_product_a_validation(summaries, output_folder, start_wy=1922, end_wy=2018):
-    """
-    Create combined long-format validation CSVs from processed Product A summaries.
-    Output: _uhh_precip_productA_{start_wy}_{end_wy}.csv,
-            _uhh_temperature_productA_{start_wy}_{end_wy}.csv,
-            _uhh_vpd_productA_{start_wy}_{end_wy}.csv
-    Format: Part B, Part C, Year, Month, Value
-    """
-    start_date = pd.Timestamp(start_wy - 1, 10, 1)
-    end_date = pd.Timestamp(end_wy, 9, 30)
-    output_path = Path(output_folder)
+#: Per variable: the monthly column, its file stem, the location-name key of the summary and its
+#: Part C.
+VARIABLES = [
+    {'col': 'precip_inches', 'stem': '_uhh_precip',      'name_key': 'ppt_location_name',
+     'part_c': 'PRECIP'},
+    {'col': 'tavg_f',        'stem': '_uhh_temperature', 'name_key': 'temp_location_name',
+     'part_c': 'TEMPERATURE'},
+    {'col': 'vpd_kpa',       'stem': '_uhh_vpd',         'name_key': 'vpd_location_name',
+     'part_c': 'VPD'},
+]
 
-    var_configs = [
-        {'col': 'precip_inches', 'part_c': 'PRECIP',      'name_key': 'ppt_location_name',  'file_stem': f'_uhh_precip_productA_{start_wy}_{end_wy}'},
-        {'col': 'tavg_f',        'part_c': 'Temperature',  'name_key': 'temp_location_name', 'file_stem': f'_uhh_temperature_productA_{start_wy}_{end_wy}'},
-        {'col': 'vpd_kpa',       'part_c': 'VPD',          'name_key': 'vpd_location_name',  'file_stem': f'_uhh_vpd_productA_{start_wy}_{end_wy}'},
-    ]
 
-    print(f"\nCreating Product A validation CSVs (WY {start_wy}-{end_wy})...")
-    for vc in var_configs:
-        col = vc['col']
-        all_rows = []
-        for s in summaries:
-            md = s.get('_monthly_data')
-            if md is None or col not in md.columns or 'date' not in md.columns:
-                continue
-            loc_name = s[vc['name_key']]
-            if loc_name == 'N/A':
-                continue
-            mask = (md['date'] >= start_date) & (md['date'] <= end_date)
-            df_f = md.loc[mask]
-            for _, row in df_f.iterrows():
-                all_rows.append({
-                    'Part B': loc_name,
-                    'Part C': vc['part_c'],
-                    'Year': int(row['year']),
-                    'Month': int(row['month']),
-                    'Value': round(row[col], 6),
-                })
+def _sv_rows(summaries, var, part_c):
+    """The monthly series of one variable across locations in SV format (Part B = location),
+    by file month."""
+    frames = []
+    for s in summaries:
+        md = s['_monthly_data']
+        frames.append(pd.DataFrame({'Part B': s[var['name_key']], 'Part C': part_c,
+                                    'Year': md['year'], 'Month': md['month'],
+                                    'Value': md[var['col']]}))
+    return pd.concat(frames, ignore_index=True)
 
-        if not all_rows:
-            print(f"  No data for {vc['part_c']} validation CSV.")
-            continue
 
-        output_df = pd.DataFrame(all_rows)
-        output_file = output_path / f"{vc['file_stem']}.csv"
-        output_df.to_csv(output_file, index=False)
-        n_locations = output_df['Part B'].nunique()
-        print(f"  {output_file.name} ({n_locations} locations, {len(output_df)} rows)")
+def write_delivery(summaries, output_root, product):
+    """The delivery CSVs of a single series over DELIVERY_WY (values rounded to 6 decimals)."""
+    print(f"\nWriting the {CLIMATE_SETS[product]['name']} delivery CSVs...")
+    for var in VARIABLES:
+        df = _sv_rows(summaries, var, var['part_c'])
+        df['Value'] = df['Value'].map(lambda v: round(v, 6))
+        out = write_delivery_csv(df, delivery_dir(output_root, product), var['stem'], product)
+        print(f"  {out.name} ({df['Part B'].nunique()} locations)")
 
 
 def write_product_b_chunks(summaries: list, output_folder):
-    """
-    Compile all locations into 10 long-format chunk CSVs (100 WYs each).
-    Skips first 9 months (Jan-Sep synthetic year 1) for WY alignment.
-    Template dates: Oct 1921 - Sep 2021 (WY1922-2021).
-    Writes three file sets: _uhh_precip_productB_n01..n10.csv,
-                            _uhh_temperature_productB_n01..n10.csv,
-                            _uhh_vpd_productB_n01..n10.csv
-    Format: Part B, Part C, Year, Month, Value
-    """
-    skip_months     = 9     # Jan-Sep of synthetic year 1
-    months_per_chunk = 1200 # 100 WYs x 12 months
-    total_chunks    = 10
-    total_needed    = skip_months + months_per_chunk * total_chunks
-
-    date_template = pd.date_range('1921-10-31', periods=months_per_chunk, freq='ME')
-    output_path = Path(output_folder)
-    output_path.mkdir(parents=True, exist_ok=True)
-
-    var_configs = [
-        {'col': 'precip_inches', 'part_c': 'PRECIP',      'name_key': 'ppt_location_name',  'file_stem': '_uhh_precip_productB'},
-        {'col': 'tavg_f',        'part_c': 'TEMPERATURE',  'name_key': 'temp_location_name', 'file_stem': '_uhh_temperature_productB'},
-        {'col': 'vpd_kpa',       'part_c': 'VPD',          'name_key': 'vpd_location_name',  'file_stem': '_uhh_vpd_productB'},
-    ]
-
-    print(f"\nWriting Product B chunk files ({total_chunks} chunks x {months_per_chunk} months)...")
-
-    for vc in var_configs:
-        col = vc['col']
-        loc_data = {}
-        for s in summaries:
-            md = s.get('_monthly_data')
-            if md is None or col not in md.columns:
-                continue
-            loc_name = s[vc['name_key']]
-            if loc_name == 'N/A':
-                continue
-            vals = md[col].values
-            if len(vals) < total_needed:
-                print(f"  Warning: {loc_name} only {len(vals)} months (need {total_needed}), skipping")
-                continue
-            loc_data[loc_name] = vals
-
-        if not loc_data:
-            print(f"  Skipping {vc['file_stem']} - no valid locations")
-            continue
-
-        for i in range(total_chunks):
-            rows = []
-            for loc_name, vals in loc_data.items():
-                chunk_vals = vals[
-                    skip_months + i * months_per_chunk :
-                    skip_months + (i + 1) * months_per_chunk
-                ]
-                for j, val in enumerate(chunk_vals):
-                    rows.append({
-                        'Part B': loc_name,
-                        'Part C': vc['part_c'],
-                        'Year':   int(date_template[j].year),
-                        'Month':  int(date_template[j].month),
-                        'Value':  val,
-                    })
-            chunk_df = pd.DataFrame(rows, columns=['Part B', 'Part C', 'Year', 'Month', 'Value'])
-            out_file = output_path / f"{vc['file_stem']}_n{i+1:02d}.csv"
-            chunk_df.to_csv(out_file, index=False)
-            print(f"  Chunk {i+1:02d}/10: {out_file.name} ({len(loc_data)} locations)")
-
-        print(f"  {vc['file_stem']}: {total_chunks} chunks written")
-
+    """The 10 long-format chunk CSVs per variable, each labelled WY1922-2021
+    (utils.wgen_calendar): _uhh_precip_productB_n01..n10.csv, _uhh_temperature_productB_*,
+    _uhh_vpd_productB_*."""
+    print("\nWriting Product B chunk files...")
+    for var in VARIABLES:
+        df = _sv_rows(summaries, var, var['part_c'])
+        labelled =pd.concat([calendar_label('B', g.drop(columns=['Part B', 'Part C'])).assign(
+            **{'Part B': key[0], 'Part C': key[1]}) for key, g in df.groupby(['Part B', 'Part C'], sort=False)],
+            ignore_index=True)
+        paths = write_chunk_csvs(labelled, output_folder, f"{var['stem']}_productB")
+        print(f"  {var['stem']}_productB: {len(paths)} chunks written")
     print(f"Product B chunks: {output_folder}")
-
 
 ###############################################################################
 # Historical vs Product B comparison (annual WY precip boxplots)
 ###############################################################################
 
-# Location groupings for aggregate figures
-_SAC_VALLEY_LOCS = ['FO_UHH', 'OR_UHH', 'SH_UHH', 'YU_UHH']  # excludes TR, WH
+# Location groups of the aggregate figures; TR and WH are in none
+_SAC_VALLEY_LOCS = ['FO_UHH', 'OR_UHH', 'SH_UHH', 'YU_UHH']
 _SJ_VALLEY_LOCS = ['ME_UHH', 'SJ_UHH', 'ST_UHH', 'TU_UHH']
-_ALL_LOCS = _SAC_VALLEY_LOCS + _SJ_VALLEY_LOCS               # excludes TR, WH
+_ALL_LOCS = _SAC_VALLEY_LOCS + _SJ_VALLEY_LOCS
 
-# PPT file naming: base shorthand -> full name used in PPT_*_UHH.csv
+# base shorthand -> the name in PPT_<name>_UHH
 _PPT_NAME_MAPPING = {'FO': 'FOLS', 'OR': 'OROV', 'SH': 'SHAS', 'YU': 'YUBA'}
 
 
 def _ppt_filename_stem(shorthand: str) -> str:
-    """Return the PPT file stem (without extension) for a given UHH shorthand."""
+    """PPT_<name>_UHH of a UHH shorthand."""
     base = shorthand.replace('_UHH', '')
     full = _PPT_NAME_MAPPING.get(base, base)
     return f"PPT_{full}_UHH"
 
 
 def _basin_weight_from_gridinfo(grid_info_folder: Path, grid_info_file: str) -> float:
-    """Return total basin area weight (sum of weight1) for a UHH basin."""
+    """The area (km2) of a UHH basin: the sum of its cells' basin_area."""
     df = parse_grid_info_file(grid_info_folder / grid_info_file)
-    return float(df['weight1'].sum())
+    return float(df['basin_area'].sum())
 
 
 def _historical_wy_totals_from_dss(ppt_part_b: str, start_wy: int = 1922, end_wy: int = 2021) -> pd.DataFrame:
-    """Read monthly historical precip (inches) for a UHH Part B from the default
-    CalSim SV DSS (__calsim_sv_default__.dss) and aggregate to WY totals.
-
-    Returns DataFrame with columns: WY, precip_inches.
-    """
+    """WY totals (WY, precip_inches) of the monthly CalSim precipitation of a UHH Part B in
+    <base>/CalSim3/__calsim_sv_default__.dss, complete water years only."""
     dss_file = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
     if not dss_file.exists():
         raise FileNotFoundError(f"Default CalSim SV DSS not found: {dss_file}")
@@ -1332,10 +791,8 @@ def _historical_wy_totals_from_dss(ppt_part_b: str, start_wy: int = 1922, end_wy
     b_target = ppt_part_b.strip().upper()
     c_target = "PRECIP"
 
-    # Direct open (no junction, catalog_flag=True) matches this function's
-    # historical HecDss.Open call.  The bespoke single-pair match, ValueError,
-    # and full_idx are kept verbatim -- dss_io.read_monthly_series's notna()
-    # gate would change the "paths exist but all-NaN" edge case.
+    # Read here rather than by dss_io.read_monthly_series, which leaves out a pair whose values
+    # are all missing; this read stops when no path matches.
     with dss_io.open_dss(str(dss_file), version=6, catalog_flag=True,
                          use_junction=False) as dss:
         paths = dss.getPathnameList("/*/*/*/*/1MON/*")
@@ -1354,7 +811,7 @@ def _historical_wy_totals_from_dss(ppt_part_b: str, start_wy: int = 1922, end_wy
         for path in sorted(matches, key=lambda x: (x.strip("/").split("/")[3], x)):
             ts = dss.read_ts(path, trim_missing=True)
             vals = dss_io.apply_sentinel(ts.values)
-            # DSS stores period-end timestamps; shift back one month so index is the data month.
+            # DSS stamps a month at its end, the first instant of the next month
             idx = dss_io.eom_index(ts.pytimes)
             master.update(pd.Series(vals, index=idx))
 
@@ -1364,7 +821,7 @@ def _historical_wy_totals_from_dss(ppt_part_b: str, start_wy: int = 1922, end_wy
         "month": s.index.month,
         "precip_inches": s.values,
     })
-    df["WY"] = df["year"] + (df["month"] >= 10).astype(int)
+    df["WY"] = water_year(df["year"], df["month"])
     df = df[(df["WY"] >= start_wy) & (df["WY"] <= end_wy)]
     counts = df.groupby("WY").size()
     complete_wys = counts[counts == 12].index
@@ -1374,17 +831,12 @@ def _historical_wy_totals_from_dss(ppt_part_b: str, start_wy: int = 1922, end_wy
 
 
 def _long_format_wy_totals(csv_path: Path) -> dict:
-    """Read a long-format SV precip CSV and return WY totals per Part B location.
-
-    Format: Part B, Part C, Year, Month, Value. Used for both Product B chunk
-    files and the Product A validation CSV (identical format). Returns
-    dict[location_name -> DataFrame(WY, precip_inches)], keeping only complete
-    (12-month) water years.
-    """
+    """WY totals of an SV precipitation CSV (a Product B chunk or the Product A delivery
+    file): Part B -> DataFrame(WY, precip_inches), complete water years only."""
     df = pd.read_csv(csv_path)
     df['Value'] = pd.to_numeric(df['Value'], errors='coerce')
     df = df.dropna(subset=['Value'])
-    df['WY'] = df['Year'] + (df['Month'] >= 10).astype(int)
+    df['WY'] = water_year(df['Year'], df['Month'])
     out: dict = {}
     for loc_name, sub in df.groupby('Part B'):
         counts = sub.groupby('WY').size()
@@ -1397,19 +849,8 @@ def _long_format_wy_totals(csv_path: Path) -> dict:
 
 
 def _area_weighted_mean(per_loc_wy: dict, weights: dict) -> pd.DataFrame:
-    """Compute area-weighted mean WY precip across multiple locations.
-
-    Parameters
-    ----------
-    per_loc_wy : dict[str, pd.DataFrame]
-        Mapping shorthand -> DataFrame with columns WY, precip_inches.
-    weights : dict[str, float]
-        Mapping shorthand -> basin area weight.
-
-    Returns
-    -------
-    pd.DataFrame with columns: WY, precip_inches (area-weighted basin mean).
-    """
+    """Area-weighted mean (WY, precip_inches) of shorthand -> (WY, precip_inches) tables,
+    weighted by ``weights`` (shorthand -> basin area), over the water years all of them hold."""
     locs = [s for s in per_loc_wy if not per_loc_wy[s].empty]
     if not locs:
         return pd.DataFrame(columns=['WY', 'precip_inches'])
@@ -1430,20 +871,15 @@ def _plot_hist_vs_productB_box(
     unit: str = "inches",
     productA_wy: pd.DataFrame = None,
 ):
-    """Create boxplot: historical (+ Product A) + n01..n10 annual WY precip totals.
-
-    When ``productA_wy`` is provided (and non-empty), a Product A box is drawn
-    between the historical box and the Product B blocks.
-
-    Styled to match _productB_postproc.plot_summary_boxplots.
-    """
-    # Match _productB_postproc.plot_summary_boxplots palette exactly
+    """Boxplots of annual WY precipitation: historical, Product A when ``productA_wy`` is
+    non-empty, then the Product B chunks, styled as _productB_postproc.plot_summary_boxplots."""
+    # the palette of _productB_postproc.plot_summary_boxplots
     _DWR_BLUE = "#003D6B"
     _DWR_LIGHT_BLUE = "#B0C4DE"
     _DWR_GRAY = "#5A5A5A"
-    _DWR_HIST_FACE = "#F0F0F0"  # pale grey to mirror productB_postproc historical style
+    _DWR_HIST_FACE = "#F0F0F0"
     _DWR_HIST_EDGE = _DWR_GRAY
-    _DWR_PRODA_FACE = "#F2C57C"  # warm gold: distinct from grey historical and blue Product B
+    _DWR_PRODA_FACE = "#F2C57C"
     _DWR_PRODA_EDGE = "#A86A12"
 
     hist_vals = hist_wy['precip_inches'].dropna().to_numpy(dtype=float)
@@ -1453,7 +889,6 @@ def _plot_hist_vs_productB_box(
     proda_vals = (productA_wy['precip_inches'].dropna().to_numpy(dtype=float)
                   if has_proda else None)
 
-    # Position layout: Historical=1, [Product A=2], then the Product B blocks.
     pos_hist = 1
     next_pos = 2
     pos_proda = None
@@ -1467,7 +902,6 @@ def _plot_hist_vs_productB_box(
 
     fig, ax = plt.subplots(figsize=(11, 5))
 
-    # Historical box (pale grey) with grey median line
     ax.boxplot(
         [hist_vals], positions=[pos_hist], widths=0.5, showfliers=True,
         patch_artist=True, showmeans=True,
@@ -1481,7 +915,6 @@ def _plot_hist_vs_productB_box(
                         markeredgecolor=_DWR_GRAY, markersize=3, alpha=0.5),
     )
 
-    # Product A box (warm gold) with grey median line
     if has_proda:
         ax.boxplot(
             [proda_vals], positions=[pos_proda], widths=0.5, showfliers=True,
@@ -1496,7 +929,6 @@ def _plot_hist_vs_productB_box(
                             markeredgecolor=_DWR_PRODA_EDGE, markersize=3, alpha=0.5),
         )
 
-    # Product B block boxes with grey median line
     ax.boxplot(
         block_data, positions=block_positions, widths=0.5, showfliers=True,
         patch_artist=True, showmeans=True,
@@ -1536,34 +968,24 @@ def _plot_hist_vs_productB_box(
 
 
 def run_compare_historical_productB(args):
-    """Compare historical annual WY precip vs Product A and Product B (n01-n10) boxplots.
-
-    The Product A box (single historical-length realization) is included when the
-    Product A validation CSV (output/_product_a_validation/_uhh_precip_productA_*.csv)
-    is available; otherwise only Historical and the Product B blocks are drawn.
-
-    Produces:
-      - one figure per UHH location
-      - Sac Valley aggregate (area-weighted; excludes TR, WH)
-      - SJ Valley aggregate (area-weighted)
-      - All aggregate (area-weighted; excludes TR, WH)
-    """
+    """--compare-historical-productB: boxplots of CalSim historical annual WY precipitation
+    against the Product B chunks, and Product A when its delivery CSV
+    (_product_a_validation/_uhh_precip_productA_*.csv) exists, per location and for the
+    area-weighted groups, and their statistics table."""
     script_dir = Path(__file__).parent.resolve()
     gen_dir = get_module_generated_dir("mod_forcing/climate")
     repo_root = Path(__file__).resolve().parents[2]
-    grid_info_folder = repo_root / "mod_forcing" / "vic" / "reference" / "GridInfo"
+    grid_info_folder = repo_root / "mod_forcing" / "climate" / "reference" / "GridInfo"
 
     productB_dir = gen_dir / "output" / "_product_b_final"
     if not productB_dir.exists():
         raise FileNotFoundError(f"Product B folder not found: {productB_dir}")
 
-    out_dir = gen_dir / "output" / "_2_uhh_basin_averages" / "product_b" / "_compare_historical_productB"
+    out_dir = gen_dir / "output" / "_2_uhh_basin_averages" / set_name("B") / "_compare_historical_productB"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Read UHH locations table
     locations_df = read_uhh_locations(script_dir / args.locations)
 
-    # Load historical WY totals (from __calsim_sv_default__.dss) and area weights per location
     hist_wy_by_loc: dict = {}
     weights_by_loc: dict = {}
     ppt_name_by_loc: dict = {}
@@ -1580,12 +1002,12 @@ def run_compare_historical_productB(args):
         ppt_name_by_loc[shorthand] = stem
         print(f"  {shorthand}: {len(hist_wy_by_loc[shorthand])} WYs, weight={weights_by_loc[shorthand]:.2f}")
 
-    # Load Product B WY totals per chunk per location
-    chunk_files = sorted(productB_dir.glob("_uhh_precip_productB_n*.csv"))
+    chunk_files = [f for f in (productB_dir / f"_uhh_precip_productB_n{k:02d}.csv"
+                               for k in range(1, N_CHUNKS + 1)) if f.exists()]
     if not chunk_files:
         raise FileNotFoundError(f"No Product B precip chunk files found in {productB_dir}")
 
-    # per_loc_chunks[shorthand] = list of DataFrames (one per chunk, in order)
+    # shorthand -> one WY table per chunk, in order
     per_loc_chunks: dict = {s: [] for s in hist_wy_by_loc}
     for chunk_csv in chunk_files:
         print(f"  Reading {chunk_csv.name}...")
@@ -1595,12 +1017,9 @@ def run_compare_historical_productB(args):
             loc_name = ppt_name_by_loc[shorthand]
             per_loc_chunks[shorthand].append(chunk_totals.get(loc_name, empty))
 
-    # Load Product A WY totals per location (single historical-length realization,
-    # WY ~1922-2018) from the Product A validation CSV, if present. Same long
-    # format as the Product B chunks, so it reads with the same helper.
     empty_wy = pd.DataFrame(columns=['WY', 'precip_inches'])
     productA_by_loc: dict = {}
-    productA_val_dir = gen_dir / "output" / "_product_a_validation"
+    productA_val_dir = delivery_dir(gen_dir / "output", "A")
     productA_files = sorted(productA_val_dir.glob("_uhh_precip_productA_*.csv"))
     if productA_files:
         productA_csv = productA_files[-1]
@@ -1615,7 +1034,6 @@ def run_compare_historical_productB(args):
         print(f"\nNo Product A validation CSV in {productA_val_dir} "
               "(_uhh_precip_productA_*.csv); Product A box will be omitted.")
 
-    # --- Per-location figures ---
     print("\nGenerating per-location comparison figures...")
     for shorthand in hist_wy_by_loc:
         hist_wy = hist_wy_by_loc[shorthand]
@@ -1626,7 +1044,6 @@ def run_compare_historical_productB(args):
         _plot_hist_vs_productB_box(hist_wy, block_list, title, out_png, productA_wy=proda_wy)
         print(f"  {out_png.name}")
 
-    # --- Aggregate figures (area-weighted) ---
     aggregate_groups = [
         ("SacValley", "Sacramento Valley UHH Locations", _SAC_VALLEY_LOCS),
         ("SJValley", "San Joaquin Valley UHH Locations", _SJ_VALLEY_LOCS),
@@ -1641,17 +1058,14 @@ def run_compare_historical_productB(args):
             continue
         w = {s: weights_by_loc[s] for s in available}
 
-        # Aggregate historical: area-weighted mean of basin WY totals
         hist_per_loc = {s: hist_wy_by_loc[s] for s in available}
         hist_agg = _area_weighted_mean(hist_per_loc, w)
 
-        # Aggregate Product A (area-weighted) when any group location has it
         proda_agg = None
         if any(s in productA_by_loc for s in available):
             proda_per_loc = {s: productA_by_loc.get(s, empty_wy) for s in available}
             proda_agg = _area_weighted_mean(proda_per_loc, w)
 
-        # Aggregate Product B per chunk
         n_chunks = len(chunk_files)
         block_agg_list = []
         for i in range(n_chunks):
@@ -1663,17 +1077,14 @@ def run_compare_historical_productB(args):
         _plot_hist_vs_productB_box(hist_agg, block_agg_list, title, out_png, productA_wy=proda_agg)
         print(f"  {out_png.name}")
 
-    # Build stats table: rows = location (+ aggregates), columns = scenario stats
-    # -------------------------------------------------------------------
-    # Helper to compute stats for a single WY series
+    # Statistics table: a row per location and group, columns per scenario
     def _stats(v: pd.Series) -> dict:
         if len(v) == 0:
             return {'mean': np.nan, 'min': np.nan, 'max': np.nan, 'n': 0}
         return {'mean': float(v.mean()), 'min': float(v.min()),
                 'max': float(v.max()), 'n': int(len(v))}
 
-    # Each section: (label, historical series, Product A series or None, list of block series)
-    # All locations from the per-location loop, then the three aggregates
+    # (label, historical, Product A or None, chunk series): the locations, then the groups
     stat_sections: list = []
     for shorthand in hist_wy_by_loc:
         proda = productA_by_loc.get(shorthand)
@@ -1683,7 +1094,6 @@ def run_compare_historical_productB(args):
             proda['precip_inches'] if proda is not None and not proda.empty else None,
             [bw['precip_inches'] for bw in per_loc_chunks[shorthand]],
         ))
-    # Aggregates (same computation used for figures)
     for tag, _label, locs in aggregate_groups:
         available = [s for s in locs if s in hist_wy_by_loc]
         if not available:
@@ -1704,7 +1114,6 @@ def run_compare_historical_productB(args):
             [b['precip_inches'] for b in block_agg_s],
         ))
 
-    # Build tidy stats rows
     stats_rows = []
     n_chunks = len(chunk_files)
     for loc_label, hist_series, proda_series, block_series_list in stat_sections:
@@ -1738,41 +1147,25 @@ def run_compare_historical_productB(args):
 
 
 def parse_arguments():
-    """
-    Parse command-line arguments.
-    
-    Returns:
-    --------
-    argparse.Namespace : Parsed arguments
-    """
     parser = argparse.ArgumentParser(
         description='Extract monthly basin-averaged precip and temp for UHH locations'
     )
-    parser.add_argument(
-        '--source',
-        type=str,
-        required=False,
-        choices=['Product_A', 'Product_B', 'Historical'],
-        help='Weather data source: Product_A, Product_B, or Historical'
-    )
-    parser.add_argument(
-        '--scenario',
-        type=str,
-        required=False,
-        help='Scenario number (required for Product_A/Product_B, e.g., 1, 2, 3, ...)'
-    )
+    parser.add_argument('--product', choices=SETS,
+                        help='Climate set: historical (WGEN Historical_Unsplit), A, B '
+                             '(WGEN scenario 1) or LTO (Historical_Climate_LTO)')
     parser.add_argument(
         '--validate-outputs',
         action='store_true',
         dest='validate_outputs',
-        help='Validate Product_A outputs against reference data in calsim_climate_sv.xlsx'
+        help='Validate the --product set (historical or A) against calsim_climate_sv.xlsx over '
+             'WY1922-2018'
     )
     parser.add_argument(
         '--compare-historical-productB',
         action='store_true',
         dest='compare_historical_productB',
         help='Compare historical annual WY precipitation against Product A and Product B '
-             '(n01-n10) boxplots. The Product A box is included when its validation CSV is '
+             '(n01-n10) boxplots. The Product A box is included when its delivery CSV is '
              'available. Generates one figure per UHH location plus area-weighted aggregates '
              'for the Sacramento Valley, San Joaquin Valley, and all UHH locations '
              '(TR and WH excluded).'
@@ -1787,139 +1180,92 @@ def parse_arguments():
         '--start_date',
         type=str,
         default='1920-10-01',
-        help='Start date for analysis (default: 1920-10-01)'
+        help='Start date of a single series (default: 1920-10-01)'
     )
     parser.add_argument(
         '--end_date',
         type=str,
         default='2021-09-30',
-        help='End date for analysis (default: 2021-09-30)'
+        help='End date of a single series (default: 2021-09-30)'
     )
-    
+
     args = parser.parse_args()
-    
-    # --source is required unless a standalone action is used
-    standalone = args.validate_outputs or args.compare_historical_productB
-    if not standalone and not args.source:
-        parser.error("--source is required (or use --validate-outputs / --compare-historical-productB)")
-    
-    # Validate scenario requirement
-    if args.source in ['Product_A', 'Product_B']:
-        if not args.scenario:
-            parser.error(f"--scenario is required when using source '{args.source}'")
-    
+
+    if args.validate_outputs and args.product not in DELIVERY:
+        parser.error(f"--validate-outputs needs --product {' or '.join(DELIVERY)}")
+    if not args.compare_historical_productB and not args.product:
+        parser.error("--product is required (or use --compare-historical-productB)")
     return args
 
 
 def main():
-    """
-    Main function to extract monthly basin averages for UHH locations.
-    """
-    # Parse command-line arguments
     args = parse_arguments()
-    
-    # Handle --validate-outputs mode
+
     if args.validate_outputs:
-        scenario = args.scenario if args.scenario else '1'
-        run_validate_outputs(scenario)
+        run_validate_outputs(args.product)
         return
 
-    # Handle --compare-historical-productB mode
     if args.compare_historical_productB:
         run_compare_historical_productB(args)
         return
-    
-    # Set up paths
+
+    product = args.product
     script_dir = Path(__file__).parent.resolve()
-    base_dir = get_base_dir()
     gen_dir = get_module_generated_dir("mod_forcing/climate")
-    
-    # Input files
+
     uhh_locations_file = script_dir / args.locations
     excel_file = script_dir / "reference" / "calsim_climate_sv.xlsx"
     if not excel_file.exists():
         excel_file = script_dir / "input" / "calsim_climate_sv.xlsx"
     repo_root = Path(__file__).resolve().parents[2]
-    grid_info_folder = repo_root / "mod_forcing" / "vic" / "reference" / "GridInfo"
-    
-    # Build data path based on source type
-    if args.source == "Historical":
-        data_folder = base_dir / "Historical_Climate_LTO"
-        output_folder = gen_dir / "output" / "_2_uhh_basin_averages" / "historical"
-        script_output_folder = output_folder
-    else:
-        # Product_A or Product_B with scenario
-        data_folder = base_dir / "WGEN" / args.source / args.scenario
-        if args.source == 'Product_A':
-            output_folder = gen_dir / "output" / "_2_uhh_basin_averages" / "product_a"
-            script_output_folder = output_folder
-        else:
-            output_folder = gen_dir / "output" / "_product_b_final"
-            script_output_folder = gen_dir / "output" / "_2_uhh_basin_averages" / "product_b"
-    
-    output_folder.mkdir(parents=True, exist_ok=True)
+    grid_info_folder = repo_root / "mod_forcing" / "climate" / "reference" / "GridInfo"
+
+    script_output_folder = gen_dir / "output" / "_2_uhh_basin_averages" / set_name(product)
     script_output_folder.mkdir(parents=True, exist_ok=True)
-    
-    # Convert to string for file operations
-    data_folder_str = str(data_folder)
-    
+
     print("="*80)
     print("EXTRACTING MONTHLY BASIN AVERAGES FOR UHH LOCATIONS")
     print("="*80)
-    print(f"Weather source: {args.source}")
-    if args.scenario:
-        print(f"Scenario: {args.scenario}")
-    print(f"Data folder: {data_folder_str}")
+    print(f"Climate set: {set_name(product)}")
     print(f"Grid info folder: {grid_info_folder}")
-    print(f"Output folder: {output_folder}")
-    
-    # Check if data folder exists
-    if not os.path.exists(data_folder_str):
-        raise FileNotFoundError(f"Data folder not found: {data_folder_str}")
-    
-    # Check if grid info folder exists
+    print(f"Output folder: {script_output_folder}")
+
     if not grid_info_folder.exists():
         raise FileNotFoundError(f"Grid info folder not found: {grid_info_folder}")
-    
-    # Create date index for full analysis period
-    date_index = pd.date_range(start=args.start_date, end=args.end_date, freq='D')
-    print(f"Analysis period: {args.start_date} to {args.end_date} ({len(date_index)} days)")
-    
-    # Read UHH locations
+
+    date_index = None
+    if product != 'B':
+        date_index = pd.date_range(start=args.start_date, end=args.end_date, freq='D')
+        print(f"Analysis period: {args.start_date} to {args.end_date} ({len(date_index)} days)")
+
     print(f"\nReading UHH locations from: {uhh_locations_file}")
     locations_df = read_uhh_locations(uhh_locations_file)
     print(f"Found {len(locations_df)} watershed locations to process")
-    
-    # Process each location (each will create both PPT and T files)
-    summaries = []
+
+    summaries, failed = [], []
     for idx, row in locations_df.iterrows():
         try:
-            summary = process_location(
+            summaries.append(process_location(
                 shorthand=row['location'],
                 grid_info_file=row['grid_info_file'],
                 grid_info_folder=grid_info_folder,
-                data_folder=data_folder_str,
-                output_folder=output_folder,
+                product=product,
+                output_folder=script_output_folder,
                 date_index=date_index,
-                args=args,
                 excel_file=excel_file
-            )
-            summaries.append(summary)
+            ))
         except Exception as e:
             print(f"  ERROR processing {row['location']}: {str(e)}")
-            continue
-    
-    # Save summary file
-    if summaries:
-        # Compile Product B chunks across all locations before writing summary
-        if args.source == 'Product_B':
-            write_product_b_chunks(summaries, output_folder)
-        elif args.source == 'Product_A':
-            validation_dir = gen_dir / "output" / "_product_a_validation"
-            validation_dir.mkdir(parents=True, exist_ok=True)
-            write_product_a_validation(summaries, validation_dir)
+            failed.append(row['location'])
+    if failed:
+        raise SystemExit(f"{len(failed)} location(s) failed, so their SVs would be missing: {failed}")
 
-        # Strip internal keys (prefixed _) before writing CSV
+    if summaries:
+        if product == 'B':
+            write_product_b_chunks(summaries, gen_dir / "output" / "_product_b_final")
+        elif product in DELIVERY:
+            write_delivery(summaries, gen_dir / "output", product)
+
         summary_rows = [{k: v for k, v in s.items() if not k.startswith('_')} for s in summaries]
         summary_df = pd.DataFrame(summary_rows)
         summary_file = script_output_folder / "_summary.csv"
@@ -1929,8 +1275,7 @@ def main():
         print(f"Successfully processed {len(summaries)} out of {len(locations_df)} locations")
         print(f"Summary saved to: {summary_file}")
         print(f"{'='*80}")
-        
-        # Print summary statistics
+
         print("\nSummary Statistics:")
         print(f"  Average number of grid cells per basin: {summary_df['num_grid_cells'].mean():.1f}")
         print(f"  Average monthly precip (across all basins): {summary_df['mean_monthly_precip_inches'].mean():.2f} inches")

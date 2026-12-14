@@ -1,0 +1,199 @@
+\chapter{Sources of the Historical\_Unsplit Run Differences}\label{ch:diagnosis}
+
+Chapter~\ref{ch:results-historical} shows where the CalSim 3 run on the Historical\_Unsplit inputs differs from the CalSim 3 baseline run of DCR 2023. This chapter traces the largest of those differences to the inputs behind them. Each of four swap runs repeats the Historical\_Unsplit run with one group of inputs set back to the baseline's values, and the Historical\_Unsplit run minus a swap run is the effect of that group (Section~\ref{sec:swap-runs}). The CalSimHydro inputs are the SVs that CalSimHydro and CalSimHydroEE generate, and the other inputs are the rest of the SVs that differ from the baseline's, the rim inflows among them. Two smaller groups lie within these: the James Bypass inflow I\_JBP006 with the Millerton inflow, within the other inputs, and the SVs of the CVP south-of-Delta units, within the CalSimHydro inputs.
+
+Mean annual Delta inflow in the Historical\_Unsplit run is below the baseline run's in both parts of the record, by 1,146 TAF/yr (5.7\%) over WY1922-1971 and by 421 TAF/yr (1.8\%) over WY1972-2018. Before 1972 the other inputs, led by rim inflows below the baseline's, account for most of the difference (Section~\ref{sec:delta-inflow-pre1972}). Over WY1972-2018 the CalSimHydro inputs account for 155 TAF/yr and the other inputs for 242 TAF/yr, 99 TAF/yr of it from I\_JBP006 and the Millerton inflow. Table~\ref{tab:06-1} lists the largest run differences with the effects of the input groups behind them. Chapter~\ref{ch:results-historical} gives all 16 run metrics, and Chapter~\ref{ch:findings} collects the items these attributions leave open.
+
+\begin{table}[htbp]
+\caption{Largest differences of the Historical\_Unsplit run from the baseline run, with the effects of the input groups}\label{tab:06-1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{100pt}>{\raggedright\arraybackslash}p{84pt}>{\raggedright\arraybackslash}p{148pt}>{\raggedright\arraybackslash}p{104pt}@{}}
+\toprule
+\thead{Run difference} & \thead{Historical\_Unsplit run minus baseline run} & \thead{Effects of the input groups} & \thead{Swap runs that give them} \\
+\midrule
+Delta inflow, WY1922-1971 & -1,146 (-5.7\%) & Other inputs -770, mostly rim inflows below the baseline's; CalSimHydro inputs -353 & Other-inputs and CalSimHydro swaps; SV volumes within the group \\
+Delta inflow, WY1972-2018 & -421 (-1.8\%) & Other inputs -242, of which I\_JBP006 and the Millerton inflow -99; CalSimHydro inputs -155 & Other-inputs, CalSimHydro and JBP+Millerton swaps \\
+Banks exports and SWP deliveries, WY1972-2018 & -133 (-5.2\%) and -136 (-5.5\%) & Other inputs -74 and -81; CalSimHydro inputs outside the CVP south-of-Delta units -57 and -55 & Other-inputs, CalSimHydro and units swaps \\
+San Luis CVP storage, WY1972-2018 & -78 (-34.1\%) & Applied-water demand of the CVP south-of-Delta agricultural and exchange contractor units, lower in spring and higher in summer, -61 & CVP south-of-Delta units swap \\
+San Joaquin River at Vernalis, WY1972-2018 & -403 (-13.5\%) & CalSimHydro inputs -143; I\_JBP006 and the Millerton inflow -101; the rest of the other inputs -150 if the effects add & CalSimHydro, JBP+Millerton and other-inputs swaps \\
+Mendota Pool surplus and James Bypass, WY1972-2018 & -78 (-43.4\%) and -49 (-24.4\%) & I\_JBP006 and the Millerton inflow -78 and -49 & JBP+Millerton swap \\
+\bottomrule
+\end{tabular}
+\dwrnote{Mean annual values in TAF/yr; storage is the mean of the end-of-September values in TAF. An effect is the Historical\_Unsplit run minus a swap run.}
+\end{table}
+
+\section{Swap runs}\label{sec:swap-runs}
+
+The Historical\_Unsplit SV file holds 1,733 SVs, of which 1,112 differ from the baseline's. Each swap run repeats the Historical\_Unsplit run over WY1922-2018 with one group of those SVs set back to the baseline's values and nothing else changed (Table~\ref{tab:06-5}). The Historical\_Unsplit run and the four swap runs use the same CalSim 3 study in WRIMS 2 with the CBC solver. The effect of a group is the Historical\_Unsplit run minus its swap run, so a negative effect means that the group's Historical\_Unsplit values lower the metric (Tables~\ref{tab:06-6} and~\ref{tab:06-7}).
+
+\begin{table}[htbp]
+\caption{Swap runs and the SVs each one sets to the baseline's values}\label{tab:06-5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{157pt}>{\raggedright\arraybackslash}p{295pt}@{}}
+\toprule
+\thead{Run} & \thead{SVs set to the baseline's values} \\
+\midrule
+CalSimHydro swap & the 516 differing SVs of CalSimHydro (500) and CalSimHydroEE (16) \\
+Other-inputs swap & the other 596: rim inflows (227), small watersheds (122), reservoir evaporation (94), climate (56), Delta channel depletion (28), 45 from five other modules and 24 that no module delivers \\
+JBP+Millerton swap & the James Bypass inflow I\_JBP006 and the Millerton inflows I\_MLRTN and I\_MLRTN\_IMP \\
+CVP south-of-Delta units swap & the 46 differing applied-water and tailwater SVs of the CVP south-of-Delta agricultural units (50\_PA1, 71\_PA1-8, 72\_PA, 73\_PA1-3, 90\_PA1-2, 91\_PA) and exchange contractor units (72\_XA1-3, 73\_XA, 64\_XA) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The CalSimHydro swap and the other-inputs swap together cover every SV that differs, so the part of a run difference that the sum of their two effects leaves unexplained is the interaction between the two groups. Among the metrics of Tables~\ref{tab:06-6} and~\ref{tab:06-7} the interaction is at most 33 TAF in magnitude in either period, reached in Shasta storage over WY1972-2018 and in Delta outflow over WY1922-1971. For the large differences the two effects therefore add to nearly the whole difference: for Delta inflow the interaction is -23 TAF/yr in both periods. For a small difference the interaction can exceed the difference itself, as in San Luis CVP storage over WY1922-1971, with an interaction of +23 TAF against a difference of -19 TAF. The JBP+Millerton swap lies inside the other-inputs group and the CVP south-of-Delta units swap inside the CalSimHydro group, so their effects are parts of those groups' effects.
+
+\begin{table}[htbp]
+\caption{Effects of the input groups on the Historical\_Unsplit run minus baseline run difference, WY1972-2018}\label{tab:06-6}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{100pt}>{\raggedleft\arraybackslash}p{40pt}>{\raggedleft\arraybackslash}p{78pt}>{\raggedleft\arraybackslash}p{50pt}>{\raggedleft\arraybackslash}p{44pt}>{\raggedleft\arraybackslash}p{54pt}>{\raggedleft\arraybackslash}p{50pt}@{}}
+\toprule
+\thead{Metric} & \thead{Baseline run} & \thead{Historical\_Unsplit run minus baseline run} & \thead{Effect of the CalSimHydro inputs} & \thead{Effect of the other inputs} & \thead{Effect of I\_JBP006 and Millerton} & \thead{Interaction} \\
+\midrule
+Delta inflow & 23,067 & -421 (-1.8\%) & -155 & -242 & -99 & -23 \\
+Sacramento River at Freeport & 16,014 & +154 (+1.0\%) & +24 & +139 & +3 & -9 \\
+Cache Slough & 3,169 & -67 (-2.1\%) & -41 & -34 & -3 & +8 \\
+San Joaquin River at Vernalis & 2,983 & -403 (-13.5\%) & -143 & -251 & -101 & -10 \\
+Delta outflow (NDOI) & 16,960 & -363 (-2.1\%) & -136 & -204 & -97 & -23 \\
+Banks exports & 2,565 & -133 (-5.2\%) & -57 & -74 & 0 & -2 \\
+Jones exports & 2,463 & +3 (+0.1\%) & +20 & -21 & -7 & +3 \\
+CVP deliveries north of Delta & 2,035 & +24 (+1.2\%) & +39 & -18 & 0 & +3 \\
+CVP deliveries south of Delta & 2,605 & -18 (-0.7\%) & -15 & -9 & +17 & +7 \\
+SWP deliveries & 2,477 & -136 (-5.5\%) & -58 & -81 & -4 & +3 \\
+Shasta storage & 2,931 & -136 (-4.7\%) & -42 & -128 & +6 & +33 \\
+Oroville storage & 1,930 & -55 (-2.9\%) & -15 & -50 & +3 & +10 \\
+San Luis CVP storage & 228 & -78 (-34.1\%) & -72 & -13 & -9 & +7 \\
+San Luis SWP storage & 447 & -12 (-2.7\%) & +4 & -9 & +1 & -6 \\
+Mendota Pool surplus (MDOTA\_ABOVE) & 180 & -78 (-43.4\%) & +15 & -84 & -78 & -9 \\
+James Bypass & 199 & -49 (-24.4\%) & 0 & -49 & -49 & 0 \\
+\bottomrule
+\end{tabular}
+\dwrnote{Mean annual values in TAF/yr; storage is the mean of the end-of-September values in TAF. An effect is the Historical\_Unsplit run minus a swap run. The effect of I\_JBP006 and the Millerton inflow is part of the effect of the other inputs, and the interaction is the difference less the CalSimHydro and other-inputs effects.}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Effects of the input groups on the Historical\_Unsplit run minus baseline run difference, WY1922-1971}\label{tab:06-7}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{100pt}>{\raggedleft\arraybackslash}p{40pt}>{\raggedleft\arraybackslash}p{78pt}>{\raggedleft\arraybackslash}p{50pt}>{\raggedleft\arraybackslash}p{44pt}>{\raggedleft\arraybackslash}p{54pt}>{\raggedleft\arraybackslash}p{50pt}@{}}
+\toprule
+\thead{Metric} & \thead{Baseline run} & \thead{Historical\_Unsplit run minus baseline run} & \thead{Effect of the CalSimHydro inputs} & \thead{Effect of the other inputs} & \thead{Effect of I\_JBP006 and Millerton} & \thead{Interaction} \\
+\midrule
+Delta inflow & 20,013 & -1,146 (-5.7\%) & -353 & -770 & -10 & -23 \\
+Sacramento River at Freeport & 14,991 & -801 (-5.3\%) & -171 & -611 & -1 & -19 \\
+Cache Slough & 1,884 & -321 (-17.0\%) & -115 & -209 & 0 & +4 \\
+San Joaquin River at Vernalis & 2,272 & +45 (+2.0\%) & -114 & +161 & -9 & -2 \\
+Delta outflow (NDOI) & 13,958 & -1,052 (-7.5\%) & -254 & -766 & +4 & -33 \\
+Banks exports & 2,427 & -80 (-3.3\%) & -92 & +9 & +15 & +3 \\
+Jones exports & 2,482 & -141 (-5.7\%) & -17 & -130 & -35 & +7 \\
+CVP deliveries north of Delta & 2,072 & -42 (-2.0\%) & +36 & -87 & 0 & +8 \\
+CVP deliveries south of Delta & 2,572 & -130 (-5.0\%) & -40 & -104 & +8 & +15 \\
+SWP deliveries & 2,334 & -94 (-4.0\%) & -91 & -8 & +14 & +5 \\
+Shasta storage & 2,839 & -255 (-9.0\%) & -47 & -183 & -1 & -25 \\
+Oroville storage & 1,877 & -95 (-5.1\%) & -31 & -69 & +3 & +5 \\
+San Luis CVP storage & 202 & -19 (-9.2\%) & -73 & +31 & +8 & +23 \\
+San Luis SWP storage & 402 & +33 (+8.2\%) & -14 & +39 & +1 & +8 \\
+Mendota Pool surplus (MDOTA\_ABOVE) & 66 & +5 (+8.3\%) & +13 & +2 & +1 & -9 \\
+James Bypass & 92 & +37 (+39.8\%) & 0 & +37 & +37 & 0 \\
+\bottomrule
+\end{tabular}
+\dwrnote{Mean annual values in TAF/yr; storage is the mean of the end-of-September values in TAF. An effect is the Historical\_Unsplit run minus a swap run. The effect of I\_JBP006 and the Millerton inflow is part of the effect of the other inputs, and the interaction is the difference less the CalSimHydro and other-inputs effects.}
+\end{table}
+
+\section{Delta inflow, WY1922-1971}\label{sec:delta-inflow-pre1972}
+
+Over WY1922-1971 the effect of the other inputs is -770 TAF/yr of the -1,146 TAF/yr difference in mean annual Delta inflow, and most of that effect falls on the flow of the Sacramento River at Freeport (Table~\ref{tab:06-7}). The rim inflows dominate the other inputs: the small watersheds and the Delta channel depletion drains are each within 31 TAF/yr of the baseline in both WY1922-1949 and WY1950-1971. The northern rim inflows differ from the baseline in opposite directions: over WY1922-1949 the Shasta inflow is 1,074 TAF/yr below the baseline and the Trinity inflow 624 TAF/yr above.
+
+Over WY1922-1949 the Shasta basin is drier in the Historical\_Unsplit inputs than in the baseline. Its precipitation SV is 15.7\% below the baseline, the Shasta inflow is 22\% below, and the Keswick release in the Historical\_Unsplit run is 799 TAF/yr below the baseline run's. A comparison with PRISM's monthly precipitation places part of the precipitation difference in the climate data and part in the baseline. Over the Shasta basin the mean annual precipitation of the historical non-detrended climate (WGEN Historical\_Unsplit) is 9.4\% below PRISM's all-networks series over WY1922-1949 and 0.4\% above over WY1950-2018, while the baseline's Shasta precipitation SV is 7.5\% and 7.1\% above PRISM in the two spans. Over the Whiskeytown basin the climate is 15.0\% and 3.1\% below PRISM, and the baseline's precipitation SV 3.1\% and 4.2\% above. After WY1949, therefore, most of the gap between the Historical\_Unsplit and baseline precipitation SVs comes from the baseline.
+
+Over WY1950-1971, mean annual precipitation in the Shasta basin is 5.7\% below the baseline in Historical\_Unsplit. Mean annual inflow to Shasta Lake (I\_SHSTA) is 436 TAF/yr (7.0\%) below the baseline. The inflow shortfall is larger in WY1972-1985 (10.8\%) and smaller in WY1986-2015 (1.6\%).
+
+Elsewhere in WY1950-1971, mean annual unimpaired flow at Oroville and inflow to Millerton Lake are 200 and 173 TAF/yr below the baseline, respectively. Inflow to Trinity Lake is 523 TAF/yr above the baseline. In the San Joaquin River basin above Millerton Lake, precipitation is 3.5\% below the baseline and unimpaired flow is 8.2\% below.
+
+The Historical\_Unsplit Trinity precipitation SV is far above the baseline's in every part of the record: 107\% above over WY1922-1949, 60\% above over WY1986-2015 and 83\% above over WY1922-2018. Part of that gap lies in the baseline SV, which is about 40\% below PRISM over WY1922-2018, and part in the climate data, which is 11\% above PRISM's all-networks series. The Trinity inflow is 61\% above the baseline's over WY1922-1949 and 8.5\% above over WY1986-2015.
+
+\section{CalSimHydro inputs and the SWP, WY1972-2018}
+
+Over WY1972-2018 the applied water SVs of CalSimHydro sum to 786 TAF/yr (5.2\%) above the baseline, 545 TAF/yr of it in water budget areas (WBAs) 60N-64 on the San Joaquin valley floor. Surface runoff is 142 TAF/yr below the baseline and deep percolation 567 TAF/yr above (Table~\ref{tab:05-3}). The ET input accounts for most of the extra applied water. Over WY1922-2018 the 278 applied water SVs that CalSimHydro writes itself and that have a baseline record are 805 TAF/yr above the baseline, and a rerun of the Historical\_Unsplit CalSimHydro model with the baseline's crop ET file, \texttt{CS3\_ET.dss}, removes 752 TAF/yr of that difference (Section~\ref{sec:mod-hydrology-calsimhydro}).
+
+In the months when the Old and Middle River (OMR) flow limit binds, a lower Vernalis flow lowers the exports the limit allows, and most of the Banks export difference falls in those months. Over WY1972-2018, OMR flow is at its December-to-June limit in 3.7 months a year in one run or both. Of the 133 TAF/yr by which Banks exports in the Historical\_Unsplit run are below the baseline run's, 70 TAF/yr falls in those months, and a further 15 TAF/yr in months when the Historical\_Unsplit limit is tighter than the baseline's because the Sacramento River flow sets off the first-flush and turbidity actions. In the months at the limit, Vernalis flow is 175 TAF/yr below the baseline run's. The swap runs show the same link for each input group. In the months at the limit the CalSimHydro inputs lower Vernalis flow by 73 TAF/yr and Banks exports by 41 TAF/yr, and the other inputs lower them by 106 and 35 TAF/yr, with a further 14 TAF/yr of exports in the months of a tighter limit. I\_JBP006 and the Millerton inflow lower Vernalis flow by 101 TAF/yr, but only 21 TAF/yr of it in the months at the limit, and leave Banks exports unchanged.
+
+Over WY1972-2018 the CalSimHydro inputs outside the CVP south-of-Delta units lower Delta inflow by 177 TAF/yr, the flow at Vernalis by 160 TAF/yr, Banks exports by 57 TAF/yr and SWP deliveries by 55 TAF/yr (Table~\ref{tab:06-3}). The other inputs lower Banks exports by a further 74 TAF/yr and SWP deliveries by 81 TAF/yr, a little more than half of each difference (-133 and -136 TAF/yr). Over WY1922-1971 the CalSimHydro inputs carry the whole of both differences: their effect is -92 TAF/yr on Banks exports and -91 TAF/yr on SWP deliveries, against differences of -80 and -94 TAF/yr, and the effects of the other inputs are +9 and -8 TAF/yr (Table~\ref{tab:06-7}). The effect of the CalSimHydro inputs on Delta inflow is also larger in that period, -353 TAF/yr against -155 TAF/yr over WY1972-2018, and so is the surface runoff difference, 317 TAF/yr below the baseline against 142 TAF/yr, while applied water is about as far above the baseline (814 TAF/yr) and deep percolation 488 TAF/yr above.
+
+CalSimHydro's own root-zone budget shows the seasonal shape of the ET difference. Against a reference CalSimHydro run on the historical inputs, which covers 1972-2018, the ET of WBAs 60N-64 in the Historical\_Unsplit CalSimHydro run is about 300 TAF/yr lower from November to April and about 500 TAF/yr higher from June to September, as mean seasonal totals over WY1973-2018. The reference run does not reproduce the baseline: over the same years its applied water is 3.1\% above the baseline SVs and its deep percolation 3.8\% above, and the applied water of the CVP south-of-Delta units is 16.5\% above. The next section therefore compares the applied-water demand SVs that CalSim 3 reads from the Historical\_Unsplit and baseline SV files.
+
+\section{San Luis CVP storage}
+
+Over WY1972-2018 the effect of the CalSimHydro inputs on mean end-of-September San Luis CVP storage is -72 TAF of the -78 TAF difference, and the effect of the SVs of the CVP south-of-Delta units alone is -61 TAF (Tables~\ref{tab:06-6} and~\ref{tab:06-3}). Over WY1922-1971 the effect of the CalSimHydro inputs is about the same, -73 TAF, but the effect of the other inputs (+31 TAF) and the interaction (+23 TAF) offset most of it, and the difference is -19 TAF.
+
+The CVP south-of-Delta units are the agricultural demand units of WBAs 50, 71, 72, 73, 90 and 91, which the CVP delivery DEL\_CVP\_PAG\_S serves along with the two San Felipe units, and the exchange contractor units of WBAs 64, 72 and 73, which DEL\_CVP\_PEX\_S serves. Their applied-water demand has about the same annual volume in the Historical\_Unsplit and baseline SV files but a different seasonal pattern. As mean seasonal totals over WY1972-2018, the Historical\_Unsplit demand is 246 TAF below the baseline's from February to June and 257 TAF above it from July to September, and 5 TAF/yr below over the water year (Table~\ref{tab:06-2}).
+
+CVP deliveries south of the Delta follow that demand (Table~\ref{tab:06-2}). Relative to the CalSimHydro swap run, San Luis CVP in the Historical\_Unsplit run releases less from April to June and holds 70 TAF more at the end of June, then releases 120 TAF more in July and August, ends September 72 TAF lower and stays lower through the winter. Pumping into San Luis CVP is 37 TAF/yr higher, as much as the added release. The CVP allocations change little on average: over the 564 months of WY1972-2018 the south-of-Delta agricultural allocation PERDV\_CVPAG\_S averages 62.7\% in the Historical\_Unsplit run against 63.6\% in the CalSimHydro swap run, although single months differ by up to 14 percentage points in either direction.
+
+\begin{table}[htbp]
+\caption{Monthly means of the Historical\_Unsplit run minus the CalSimHydro swap run, WY1972-2018}\label{tab:06-2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{98pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{22pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{22pt}>{\raggedleft\arraybackslash}p{20pt}>{\raggedleft\arraybackslash}p{18pt}@{}}
+\toprule
+\thead{Term} & \thead{Oct} & \thead{Nov} & \thead{Dec} & \thead{Jan} & \thead{Feb} & \thead{Mar} & \thead{Apr} & \thead{May} & \thead{Jun} & \thead{Jul} & \thead{Aug} & \thead{Sep} & \thead{WY} \\
+\midrule
+Applied-water demand of the CVP south-of-Delta units (SVs) & +24 & +4 & -46 & +2 & -2 & -43 & -100 & -48 & -53 & +99 & +122 & +35 & -5 \\
+CVP deliveries south of Delta (DEL\_CVP\_TOTAL\_S) & +13 & +1 & -29 & +1 & -2 & -27 & -75 & -35 & -35 & +70 & +79 & +23 & -15 \\
+San Luis CVP release (C\_SLUIS\_CVP) & +1 & -1 & -1 & +1 & 0 & -2 & -33 & -21 & -28 & +60 & +60 & +2 & +37 \\
+San Luis CVP storage (S\_SLUIS\_CVP) & -90 & -87 & -64 & -57 & -50 & -27 & +17 & +41 & +70 & +10 & -50 & -72 &  \\
+\bottomrule
+\end{tabular}
+\dwrnote{TAF; storage at the end of the month. The first row is the units' applied-water SVs, Historical\_Unsplit minus the baseline, which is the difference between the inputs of the two runs.}
+\end{table}
+
+Ten water years hold most of the effect: WY1980, 1982, 1983, 1993, 1995, 1998, 2005, 2006, 2011 and 2017. In each of them the Historical\_Unsplit run ends September with 175 to 261 TAF less in San Luis CVP than the CalSimHydro swap run, and these shortfalls, summed and divided by the 47 years of WY1972-2018, contribute 46 TAF of the 72 TAF mean effect. In those years San Luis CVP in the swap run is nearly full in spring, with a mean of 970 TAF at the end of March and 967 TAF at the end of April against a capacity of 972 TAF. The lower spring demand of the Historical\_Unsplit inputs then cannot add to storage and reduces pumping instead: over the ten years, mean April pumping at the Jones Pumping Plant is 2,483 cfs in the Historical\_Unsplit run against 3,570 cfs in the swap run. From June to August Jones pumping averages 4,300 to 4,600 cfs in both runs, at or near its capacity of 4,600 cfs, so the higher summer demand is drawn from San Luis: from July to September of those years San Luis CVP releases 241 TAF more in the Historical\_Unsplit run.
+
+The CVP south-of-Delta units swap sets only the 46 SVs of those units back to the baseline (Table~\ref{tab:06-5}), and its effect (Table~\ref{tab:06-3}) falls in the same months. Relative to that swap run, San Luis CVP in the Historical\_Unsplit run holds 88 TAF more at the end of June and 61 TAF less at the end of September. The same ten years contribute 39 TAF of the 61 TAF, and the south-of-Delta agricultural allocation averages 62.7\% in both runs. Year by year over WY1972-2018, the units' effect on end-of-September storage correlates with the effect of the CalSimHydro inputs at 0.97, and over WY1922-1971 the two effects are -72 TAF and -73 TAF. The swap runs thus trace the San Luis CVP difference to the seasonal demand shift in the units' CalSimHydro SVs. The shape of that shift follows the ET input of the process that v1.1 uses, which on the San Joaquin valley floor is lower than in the reference CalSimHydro run from November to April and higher from June to September, and the CalSimHydro rerun with the baseline's ET file removes most of the extra applied water (Section~\ref{sec:mod-hydrology-calsimhydro}).
+
+\begin{table}[htbp]
+\caption{Effects of the CalSimHydro inputs, of the CVP south-of-Delta units and of the other CalSimHydro inputs, WY1972-2018}\label{tab:06-3}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{157pt}>{\raggedleft\arraybackslash}p{70pt}>{\raggedleft\arraybackslash}p{82pt}>{\raggedleft\arraybackslash}p{90pt}@{}}
+\toprule
+\thead{Metric} & \thead{Effect of the CalSimHydro inputs} & \thead{Effect of the CVP south-of-Delta units} & \thead{Effect of the CalSimHydro inputs outside the units} \\
+\midrule
+San Luis CVP storage & -72 & -61 & -11 \\
+San Luis CVP release & +37 & +47 & -10 \\
+Jones exports & +20 & +20 & +1 \\
+CVP deliveries south of Delta & -15 & +2 & -18 \\
+Delta inflow & -155 & +22 & -177 \\
+San Joaquin River at Vernalis & -143 & +17 & -160 \\
+Banks exports & -57 & 0 & -57 \\
+SWP deliveries & -58 & -3 & -55 \\
+\bottomrule
+\end{tabular}
+\dwrnote{Mean annual values in TAF/yr; storage is the mean of the end-of-September values in TAF. The first two columns are the Historical\_Unsplit run minus the CalSimHydro swap run and minus the CVP south-of-Delta units swap run. The third is the units swap run minus the CalSimHydro swap run.}
+\end{table}
+
+\section{Vernalis and Mendota Pool}
+
+Over WY1972-2018 the flow at Vernalis in the Historical\_Unsplit run is 403 TAF/yr below the baseline run's, a difference made of three parts of comparable size (Table~\ref{tab:06-6}). The effect of the CalSimHydro inputs is -143 TAF/yr, all of it from SVs outside the CVP south-of-Delta units (Table~\ref{tab:06-3}); the effect of I\_JBP006 and the Millerton inflow is -101 TAF/yr; and the rest of the other inputs account for about -150 TAF/yr, taken by subtraction as if the effects add. I\_JBP006 and the Millerton inflow also account for the whole difference in the Mendota Pool surplus, -78 TAF/yr, and in the James Bypass flow, -49 TAF/yr. The Mendota Pool surplus, MDOTA\_ABOVE, is the surplus side of CalSim 3's Mendota Pool balance: the inflow to the pool beyond its deliveries. The effect of I\_JBP006 and the Millerton inflow on San Luis CVP storage is -9 TAF.
+
+I\_JBP006 is below the baseline mainly because its year-type method misses the baseline's high flows of WY1972-1985. The rim-inflow model has no arc for the James Bypass, so I\_JBP006 is built as the baseline's mean by San Joaquin year type and month over WY1922-2021, applied to the Historical\_Unsplit year types. Over WY1972-2018 it is 49 TAF/yr below the baseline, 150 against 199 TAF/yr. The method accounts for 37 TAF/yr of that difference: on the historical San Joaquin year types, which the baseline uses, the same year-type mean gives 162 TAF/yr. The Historical\_Unsplit year types, drier than the historical ones in 9 of the 47 years and wetter in one, account for the other 12 TAF/yr. The baseline averages 326 TAF/yr over WY1972-1985, while over WY1986-2015 the baseline and Historical\_Unsplit means are close, 134 and 139 TAF/yr (Table~\ref{tab:06-4}).
+
+The Millerton inflow I\_MLRTN, which comes from SAC-SMA, is 9.3\% below the baseline over WY1972-2018, 1,665 against 1,836 TAF/yr, although the precipitation SV of the San Joaquin basin above Millerton is 0.7\% below the baseline's and its temperature SV 0.14 F lower. Most of the difference lies in WY1950-1985: the inflow is 9.8\% below the baseline over WY1950-1971 and 15.6\% below over WY1972-1985, against 5.0\% below over WY1986-2015. Over WY1922-1949 it is 10.3\% above.
+
+\begin{table}[htbp]
+\caption{I\_JBP006 and Millerton inflow, baseline and Historical\_Unsplit inputs, by period}\label{tab:06-4}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{64pt}>{\raggedleft\arraybackslash}p{50pt}>{\raggedleft\arraybackslash}p{84pt}>{\raggedleft\arraybackslash}p{84pt}>{\raggedleft\arraybackslash}p{50pt}>{\raggedleft\arraybackslash}p{84pt}@{}}
+\toprule
+\thead{Period} & \thead{I\_JBP006, baseline} & \thead{I\_JBP006, year-type mean on the historical year types} & \thead{I\_JBP006, Historical\_Unsplit} & \thead{I\_MLRTN, baseline} & \thead{I\_MLRTN, Historical\_Unsplit} \\
+\midrule
+WY1922-1949 & 64 & 113 & 141 & 1,601 & 1,765 \\
+WY1950-1971 & 129 & 131 & 113 & 1,776 & 1,603 \\
+WY1972-1985 & 326 & 205 & 174 & 2,079 & 1,755 \\
+WY1986-2015 & 134 & 142 & 139 & 1,668 & 1,584 \\
+WY1972-2018 & 199 & 162 & 150 & 1,836 & 1,665 \\
+\bottomrule
+\end{tabular}
+\dwrnote{Mean annual inflow in TAF/yr.}
+\end{table}
+
+\FloatBarrier
+\begin{codenotes}[section]
+\codeitem{Run metrics of the Historical\_Unsplit and baseline runs}{\texttt{postprocessing/calsim\_runs/\_single\_postproc.py}}
+\codeitem{Swap runs and their effects}{not in the repository; each swap SV file is the compiled Historical\_Unsplit SV file with one group's records copied from the baseline SV file}
+\codeitem{Basin precipitation against PRISM}{\texttt{mod\_forcing/climate/precip\_5way\_comparison.py}}
+\codeitem{Baseline's Trinity precipitation SV against PRISM}{issue \#78 of the repository}
+\codeitem{CalSimHydro rerun with the baseline's ET file}{code notes of Section~\ref{sec:mod-hydrology-calsimhydro}}
+\codeitem{I\_JBP006 by San Joaquin year type}{\texttt{mod\_other/miscellaneous/\_1\_wyt\_monthlyavg.py}}
+\codeitem{CalSim 3's Mendota Pool balance}{\texttt{SJR\_Cycle\_Defs\_Local.wresl} of the CalSim 3 study}
+\end{codenotes}

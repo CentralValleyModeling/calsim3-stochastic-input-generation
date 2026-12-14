@@ -1,0 +1,29 @@
+\section{Small watersheds}\label{sec:mod-hydrology-small-watersheds}
+
+Small watersheds lie outside and upslope of the groundwater model grid. The Small Watersheds model estimates both surface runoff and lateral subsurface flow. CalSim 3 uses only the subsurface component as inflow to adjacent groundwater nodes along the grid boundary (DWR 2022, p. 15-4). The project supplies one inflow SV for each of 210 small watersheds.
+
+\subsection{Methodology}
+
+Only precipitation varies among the climate sets. The other inputs retain baseline values, including the same 12-month evapotranspiration (ET) pattern each year. Monthly watershed precipitation is the mean of the WGEN cell values weighted by the area of each cell within the watershed. No bias correction is applied.
+
+\subsection{Comparison with the baseline}
+
+Over WY1922-2018, mean annual subsurface inflow from all 210 watersheds totals 295.7 TAF/yr in Historical\_Unsplit, 4.1\% below the CalSim 3 baseline total of 308.3 TAF/yr.
+
+Running the same Small Watersheds model with the CalSim 3 baseline inputs does not reproduce the baseline SVs. The rerun gives a mean annual inflow of 330.0 TAF/yr, 7.0\% above the baseline total. With only precipitation changed, the Historical\_Unsplit total is 10.4\% below the total for the rerun.
+
+For individual watersheds, Historical\_Unsplit mean annual inflow minus baseline inflow ranges from -1.58 to +2.08 TAF/yr. Most of the 118 watersheds with nonzero baseline inflow contribute less in Historical\_Unsplit. The median percent difference is -7.3\%. The remaining 92 watersheds contribute no inflow in the baseline and a combined 0.1 TAF/yr in Historical\_Unsplit.
+
+The largest percentage differences occur where baseline inflow is small (Figure~\ref{fig:f-sv-difference}). For the 67 watersheds with nonzero baseline inflow below 1 TAF/yr, the differences range from -91.5\% to +225\%. For the seven watersheds with baseline inflow above 10 TAF/yr, the range is -9.0\% to +4.6\%. Together, the seven watersheds account for 163.3 TAF/yr in the baseline and 5.3 TAF/yr less in Historical\_Unsplit.
+
+\begin{figure}[htbp]
+\caption{Mean annual subsurface inflow by small watershed, Historical\_Unsplit minus the CalSim 3 baseline, WY1922-2018}\label{fig:f-sv-difference}
+\includegraphics[width=\textwidth,alt={Two scatter plots of the difference in mean annual volume of each Small Watersheds SV, in TAF per year on the left and in percent on the right, against the baseline volume on a log axis. Percent differences spread widest at small baseline volumes, and a dashed line on the right marks the median of -7.3 percent.}]{figures/input-generation/small-watersheds_annual-difference-by-sv.png}
+\dwrnote{The horizontal axis shows baseline inflow on a log scale. Differences are in TAF/yr (left) and percent of baseline inflow (right). The dashed line marks the median percent difference for the 118 SVs with nonzero baseline inflow. Of these, 78 are below the baseline in Historical\_Unsplit, 34 are above and 6 are unchanged.}
+\end{figure}
+
+\begin{codenotes}
+\codeitem{Small watersheds module}{\texttt{mod\_hydrology/small\_watersheds/}}
+\codeitem{Watershed precipitation}{\texttt{\_1\_compile\_precip\_sws.py}, written into the model's \texttt{CVprecip} input file}
+\codeitem{Delivery and comparison with the baseline}{\texttt{\_2\_postprocess\_single.py}}
+\end{codenotes}

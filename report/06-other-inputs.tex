@@ -1,0 +1,10 @@
+\chapter{Operational and Other Inputs}\label{ch:other-inputs}
+
+Besides its hydrology, CalSim 3 reads preprocessed time series that describe regulatory requirements, the operation of upstream facilities and adjustments to the water supply: instream flow requirements, inputs of the upper watershed modules, other operational variables, closure terms, day volume fractions and Delta salinity boundary conditions. No process model generates these inputs from climate. Their generated series come from the operating rules behind them, from statistical reconstructions based on each set's rim inflows, water year types or precipitation, or from the baseline's own record. This chapter describes how each group is generated. The sections on instream flows, upper watershed terms and other variables compare the Historical\_Unsplit series with the CalSim 3 baseline of DCR 2023 over WY1922-2018, and Appendix~\ref{app:input-figures} holds the chapter's figure series. Closure terms and day volume fractions are generated for Product B only, so the Historical\_Unsplit and Product A inputs keep the baseline values of both. The salinity terms of every set repeat one water year of the baseline.
+
+\input{m-other-instream-flows}
+\input{m-other-upper-watershed}
+\input{m-other-other-variables}
+\input{m-other-closure-terms}
+\input{m-other-day-volume-fractions}
+\input{m-other-salinity}

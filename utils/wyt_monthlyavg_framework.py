@@ -1,26 +1,46 @@
-"""wyt_monthlyavg_framework.py
+"""
+WYT Monthly-Average Reconstruction
+==================================
+Reconstructs CalSim3 terms from water-year types: a term's pattern is its historical mean by
+water-year type (W, AN, BN, D, C) of its basin (Sacramento or San Joaquin) and month, and a
+climate set's target takes, in each month, the pattern value of that year's type in the set.
 
-WYT × monthly-average reconstruction framework.
+- ``compute_wyt_pattern(wyt_input_dir, term_specs_csv, historical_dssfile)``: reads the terms
+  from the CalSim3 DSS (Oct 1921 to Sep 2021 by default) and returns ``pattern_df`` (WYT, month as
+  Jan..Dec in Oct-Sep order, one column per term), ``hist_cmp_df`` (date, the historical WYT,
+  ``<term>_actual`` and ``<term>_reconstructed``), the numeric pattern and the term specs. The WYT
+  column of ``hist_cmp_df`` is ``WYT`` when every term uses one basin, otherwise ``Sac_WYT`` and
+  ``SJ_WYT``.
+- ``compute_product_targets(product, wyt_target_dir, pat_wide, term_specs)``: the targets of a
+  climate set over the water years of its WYT tables, as long tables (date, basin_wyt, WYT,
+  part_b, part_c, wyt_monthly_avg) keyed by the product for a single series and
+  ``product_b_n01`` ... ``product_b_n10`` for Product B.
+- ``target_sv``, ``product_b_target_table``: a target in SV format; the Product B targets as one
+  table with ``chunk``, for ``utils.wgen_calendar.write_chunk_csvs``.
+- ``plot_wyt_hist_validation``, ``plot_actual_vs_recon_validation``: per term, a time-series and
+  CDF figure and a monthly error box plot (``utils.validation_plots``).
 
-Historical series are loaded via DSS + term spec mode:
-  - a CSV containing term_part_b / term_part_c / basin_wyt rows
-  - a historical DSS file from which the monthly series are extracted
+A term is labelled by its Part B, or ``<Part B>__<Part C>`` when its Part B repeats in the specs.
 
-Returned outputs (what the runner writes)
-----------------------------------------
-pattern_df  -> <prefix>_pattern_by_WYT_month.csv
-    WIDE format: columns are terms, rows are (WYT, month)
-    Month is a string abbreviation (Jan, Feb, Mar, ...).
+Inputs
+------
+- Term spec CSV: term_part_b, term_part_c, basin_wyt (sac or sj)
+- The CalSim3 DSS of the historical terms
+- WYT tables (water_year, wyt_label): ``<wyt_input_dir>/_Historical_<Sac|SJ>WYT.csv``; targets
+  ``<wyt_target_dir>/_<Sac|SJ>WYT.csv`` (Historical_Unsplit, Product A) or
+  ``_<Sac|SJ>WYT_n01.csv`` ... ``_n10.csv`` (Product B)
 
-hist_cmp_df -> <prefix>_actual_vs_reconstructed.csv
-    WIDE format: actual & reconstructed values are side-by-side.
-    If all terms use the same WYT basin, the historical WYT column is named
-    'WYT' for backward compatibility. If multiple basins are used, one WYT
-    column is included per basin (for example, SJ_WYT and Sac_WYT).
+Outputs
+-------
+- The plot functions: ``<figures_dir>/<part_b>.png``, ``<figures_dir>/<part_b>_monthly_error.png``
 
-targets dict -> each target output CSV (Product A or Product B)
-    LONG format:
-        date, basin_wyt, WYT, part_b, part_c, wyt_monthly_avg
+Usage
+-----
+    from utils.wyt_monthlyavg_framework import compute_wyt_pattern, compute_product_targets
+    pattern_df, hist_cmp_df, pat_wide, specs = compute_wyt_pattern(
+        wyt_input_dir=hist_wyt_dir, term_specs_csv=terms_csv, historical_dssfile=dss_file)
+    targets = compute_product_targets(product="A", wyt_target_dir=wyt_dir,
+                                      pat_wide=pat_wide, term_specs=specs)
 """
 
 from __future__ import annotations
@@ -35,6 +55,9 @@ from typing import Dict, List, Tuple
 import pandas as pd
 
 from utils import dss_io
+from utils.dss_io import clean_text, norm_token
+from utils.paths import BASELINE_LABEL, DELIVERY_WY, CLIMATE_SETS
+from utils.wgen_calendar import N_CHUNKS, water_year
 
 
 DEFAULT_DSS_READ_START = "1921-10-31"
@@ -46,14 +69,8 @@ DEFAULT_DSS_READ_END = "2021-09-30"
 # -----------------------
 
 
-def water_year(ts: pd.Timestamp) -> int:
-    """CA convention: WY N is Oct(N-1)–Sep(N)."""
-    return int(ts.year + (1 if ts.month >= 10 else 0))
-
-
-
 def basin_tag(basin: str) -> str:
-    """Map user string -> filename tag used by WYT CSVs."""
+    """The WYT file tag of a basin name: Sac or SJ."""
     b = basin.strip().lower()
     if b.startswith("sj"):
         return "SJ"
@@ -76,23 +93,6 @@ def month_abbr(m: int) -> str:
 
 
 
-def clean_text(value: object) -> str:
-    """Return a stripped string, or empty string for null-ish values."""
-    if value is None:
-        return ""
-    text = str(value).strip()
-    if not text or text.lower() == "nan":
-        return ""
-    return text
-
-
-
-def norm_token(value: object) -> str:
-    """Case-insensitive token normalization used for DSS pathname matching."""
-    return clean_text(value).upper()
-
-
-
 def _norm_header(value: object) -> str:
     """Normalize a CSV header for forgiving column matching."""
     return re.sub(r"[^A-Z0-9]+", "_", norm_token(value)).strip("_")
@@ -106,7 +106,7 @@ def _make_monthly_index(wy_min: int, wy_max: int) -> pd.DataFrame:
     dates = pd.date_range(start=start, end=end, freq="ME")
 
     out = pd.DataFrame({"date": dates})
-    out["WY"] = out["date"].apply(water_year).astype(int)
+    out["WY"] = water_year(out["date"].dt.year, out["date"].dt.month)
     out["month"] = out["date"].dt.month.astype(int)
     return out
 
@@ -131,14 +131,8 @@ class TermSpec:
 
 
 def read_wyt_fixed(path: Path) -> pd.DataFrame:
-    """Read one WYT CSV and return columns WY (int), WYT (str).
-
-    Expected columns include:
-      - water_year
-      - wyt_label
-
-    (Extra columns like index, wyt code are ignored.)
-    """
+    """One WYT CSV as columns WY (int) and WYT (str), from its water_year and wyt_label columns;
+    other columns are ignored."""
     df = pd.read_csv(path)
 
     missing = [c for c in ("water_year", "wyt_label") if c not in df.columns]
@@ -162,16 +156,8 @@ def read_wyt_fixed(path: Path) -> pd.DataFrame:
 
 
 def read_term_specs_csv(path: Path) -> List[TermSpec]:
-    """Read a DSS term spec CSV with B-part / C-part / basin columns.
-
-    Required columns:
-      - term_part_b
-      - term_part_c
-      - basin_wyt
-
-    If the B-part is unique across rows, it is used as the output term label.
-    Otherwise the label defaults to '<B>__<C>' so output column names stay unique.
-    """
+    """The TermSpecs of a term spec CSV (term_part_b, term_part_c, basin_wyt), labelled as the
+    module docstring says."""
     df = pd.read_csv(path)
     col_lookup = {_norm_header(c): c for c in df.columns}
 
@@ -197,7 +183,6 @@ def read_term_specs_csv(path: Path) -> List[TermSpec]:
                 f"{path} contains a row with a missing B-part, C-part, or basin_wyt: {row.to_dict()}"
             )
 
-        # Validate and canonicalize the basin token immediately.
         basin = canonical_basin_wyt(basin)
 
         raw_rows.append(
@@ -241,59 +226,18 @@ def read_term_specs_csv(path: Path) -> List[TermSpec]:
 
 
 
-def read_calsim_monthly_pairs(
-    dssfile: str | Path,
-    specs: list[tuple[str, str]],
-    dss_read_start: str = DEFAULT_DSS_READ_START,
-    dss_read_end: str = DEFAULT_DSS_READ_END,
-) -> dict[tuple[str, str], pd.Series]:
-    """Read multiple CalSim monthly DSS series keyed by (B-part, C-part).
-
-    Matching is case-insensitive on pathname B and C parts. All monthly paths
-    matching a requested (B, C) pair are stitched together by updating a common
-    monthly index.
-
-    DSS monthly period data are labeled at the end of the period. For example,
-    a January monthly value may be returned as 01FEB 00:00 (equivalent to
-    31JAN 24:00 in DSS). Shift the timestamp back one month so the pandas index
-    reflects the actual data month represented by the value.
-    """
-    requested = {
-        (norm_token(b), norm_token(c))
-        for b, c in specs
-        if clean_text(b) and clean_text(c)
-    }
-    if not requested:
-        return {}
-
-    # Direct open (no junction; catalog_flag=True) + the shared faithful read
-    # loop in utils.dss_io. dss_io.read_monthly_series is a byte-equivalent
-    # copy of the prior inline loop: same "/*/*/*/*/1MON/*" catalog query,
-    # same case-insensitive (B, C) bucketing, same (D-part, path) sort,
-    # same -900 sentinel and end-of-month index shift, same master.update
-    # stitch onto a fixed month-end index.
-    with dss_io.open_dss(str(dssfile), version=6, catalog_flag=True,
-                         use_junction=False) as dss:
-        return dss_io.read_monthly_series(
-            dss, requested, dss_read_start, dss_read_end)
-
-
-
 def read_terms_from_dss(
     term_specs_csv: Path,
     dssfile: Path,
     dss_read_start: str = DEFAULT_DSS_READ_START,
     dss_read_end: str = DEFAULT_DSS_READ_END,
 ) -> Tuple[pd.DataFrame, List[str], List[TermSpec]]:
-    """Build the historical term dataframe by reading B/C-part specs from DSS."""
+    """The historical terms of the spec CSV from the DSS (utils.dss_io.read_monthly_pairs), one
+    column per term on the month ends, with WY and month."""
     term_specs = read_term_specs_csv(term_specs_csv)
     requested_pairs = [(spec.b_part, spec.c_part) for spec in term_specs]
-    series_by_key = read_calsim_monthly_pairs(
-        dssfile=dssfile,
-        specs=requested_pairs,
-        dss_read_start=dss_read_start,
-        dss_read_end=dss_read_end,
-    )
+    series_by_key = dss_io.read_monthly_pairs(dssfile, requested_pairs, dss_read_start,
+                                              dss_read_end)
 
     full_idx = pd.date_range(dss_read_start, dss_read_end, freq="ME")
     out = pd.DataFrame({"date": full_idx})
@@ -322,7 +266,7 @@ def read_terms_from_dss(
     if not terms:
         raise ValueError("No DSS term series were loaded from the requested term specs.")
 
-    out["WY"] = out["date"].apply(water_year).astype(int)
+    out["WY"] = water_year(out["date"].dt.year, out["date"].dt.month)
     out["month"] = out["date"].dt.month.astype(int)
 
     return out, terms, term_specs
@@ -355,11 +299,12 @@ def _load_historical_wyts(
 
 
 
-def _load_product_a_wyts(
+def _load_single_wyts(
     wyt_target_dir: Path,
     basin_tags: list[str],
 ) -> dict[str, pd.DataFrame]:
-    """Load Product A target WYT tables keyed by basin tag."""
+    """Load the target WYT tables of a single series (Historical_Unsplit, Product A) keyed by
+    basin tag."""
     out: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
 
@@ -372,7 +317,7 @@ def _load_product_a_wyts(
 
     if missing:
         raise FileNotFoundError(
-            "Missing Product A WYT file(s):\n  - " + "\n  - ".join(missing)
+            f"Missing WYT file(s) in {wyt_target_dir}:\n  - " + "\n  - ".join(missing)
         )
 
     return out
@@ -384,7 +329,8 @@ def _load_product_b_wyts(
     basin_tags: list[str],
     ensemble: str,
 ) -> dict[str, pd.DataFrame]:
-    """Load Product B target WYT tables keyed by basin tag for one ensemble."""
+    """Load the target WYT tables of one Product B chunk (``ensemble``, n01 ... n10) keyed by
+    basin tag."""
     out: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
 
@@ -429,10 +375,8 @@ def _pattern_wide(
     term_specs: List[TermSpec],
     hist_wyts: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
-    """Mean by (WYT, month), WIDE columns = term names.
-
-    Each term is grouped against the historical WYT series for its own basin_wyt.
-    """
+    """Mean of each term by (WYT, month) on the historical WYTs of its basin, one column per
+    term."""
     out: pd.DataFrame | None = None
 
     for spec in term_specs:
@@ -453,8 +397,7 @@ def _pattern_wide_for_output(pattern_wide: pd.DataFrame, terms: List[str]) -> pd
     """Convert month numbers to abbreviations and sort in WY order (Oct..Sep)."""
     out = pattern_wide.copy()
 
-    # Sort in water-year month order: Oct, Nov, Dec, Jan, ..., Sep
-    # month_sort: Oct->0, Nov->1, ..., Sep->11
+    # Oct -> 0, ..., Sep -> 11
     out["_month_sort"] = (out["month"] - 10) % 12
     out = out.sort_values(["WYT", "_month_sort"]).drop(columns=["_month_sort"]).reset_index(drop=True)
 
@@ -469,12 +412,7 @@ def _hist_actual_vs_reconstructed_wide(
     term_specs: List[TermSpec],
     hist_wyts: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
-    """Wide historical table with actual and reconstructed columns side-by-side.
-
-    When multiple WYT basins are used across terms, one historical WYT column is
-    included per basin. When only one basin is used, the legacy single 'WYT'
-    column is preserved.
-    """
+    """The ``hist_cmp_df`` of :func:`compute_wyt_pattern` (module docstring)."""
     out = df_terms[["date", "WY", "month"]].copy()
     basin_tags = sorted(hist_wyts)
 
@@ -516,10 +454,7 @@ def compute_target_from_wyt(
     pattern_wide: pd.DataFrame,
     term_specs: List[TermSpec],
 ) -> pd.DataFrame:
-    """Reconstruct target monthly series (LONG format).
-
-    Each term uses the target WYT series associated with its own basin_wyt.
-    """
+    """The monthly target of each term on the target WYTs of its basin, as one long table."""
     pieces: list[pd.DataFrame] = []
 
     for term_order, spec in enumerate(term_specs):
@@ -547,7 +482,7 @@ def compute_target_from_wyt(
     return out
 
 
-# ── Public helpers (split DSS read from target computation) ─────────────
+# -- Public helpers -------------------------------------------------------
 
 
 def compute_wyt_pattern(
@@ -582,19 +517,13 @@ def plot_wyt_hist_validation(
     term_specs: List[TermSpec],
     figures_dir: Path,
     *,
-    plot_start: str | pd.Timestamp = "1971-10-01",
-    plot_end: str | pd.Timestamp = "2018-09-30",
+    plot_start: str | pd.Timestamp = f"{DELIVERY_WY[0] - 1}-10-01",
+    plot_end: str | pd.Timestamp = f"{DELIVERY_WY[1]}-09-30",
     unit: str = "",
 ) -> List[Path]:
-    """Write one TS+CDF figure per term comparing actual vs reconstructed.
-
-    Uses the wide ``hist_cmp_df`` produced by :func:`compute_wyt_pattern`
-    (columns ``date``, ``<term>_actual``, ``<term>_reconstructed``). The
-    plot window is clipped to ``[plot_start, plot_end]``; the underlying
-    CSV is left untouched. A sibling ``<part_b>_monthly_error.png`` is also
-    written showing signed error (reconstructed - historical) by month.
-    Returns the list of TS+CDF figure paths written.
-    """
+    """Per term of ``hist_cmp_df``, ``<part_b>.png`` (actual and reconstructed, time series and
+    CDF) and ``<part_b>_monthly_error.png`` (reconstructed - historical by month) in
+    ``figures_dir``, over ``plot_start`` to ``plot_end``. Returns the TS+CDF figure paths."""
     from utils.validation_plots import Series, plot_ts_cdf, plot_monthly_box
 
     figures_dir = Path(figures_dir)
@@ -619,7 +548,7 @@ def plot_wyt_hist_validation(
         out_path = figures_dir / f"{spec.b_part}.png"
         plot_ts_cdf(
             series=[
-                Series("Historical", sub_dates, actual),
+                Series(BASELINE_LABEL, sub_dates, actual),
                 Series("Reconstructed", sub_dates, recon),
             ],
             title=spec.b_part,
@@ -645,31 +574,25 @@ def plot_actual_vs_recon_validation(
     term_specs: List[TermSpec],
     figures_dir: Path,
     *,
-    plot_start: str | pd.Timestamp = "1971-10-01",
-    plot_end: str | pd.Timestamp = "2018-09-30",
+    plot_start: str | pd.Timestamp = f"{DELIVERY_WY[0] - 1}-10-01",
+    plot_end: str | pd.Timestamp = f"{DELIVERY_WY[1]}-09-30",
     unit: str = "",
     label: str = "Product A",
     value_col: str = "wyt_monthly_avg",
 ) -> List[Path]:
-    """Write per-term TS+CDF + monthly error box plots comparing historical actuals vs a reconstruction.
+    """Per term, ``<part_b>.png`` (historical and reconstruction, time series and CDF) and
+    ``<part_b>_monthly_error.png`` (reconstruction - historical by month) in ``figures_dir``,
+    over ``plot_start`` to ``plot_end``. Returns the TS+CDF figure paths.
 
     Parameters
     ----------
     recon_long_df : DataFrame
-        Long-format reconstruction with columns ``date``, ``part_b``,
-        ``part_c``, and ``value_col`` (default ``wyt_monthly_avg``).
-        Works for WYT-only, QM-only, or hybrid reconstructions.
+        Reconstruction (WYT, QM or hybrid) with columns ``date``, ``part_b``, ``part_c`` and
+        ``value_col``.
     hist_cmp_df : DataFrame
-        Wide-format historical comparison from
-        :func:`compute_wyt_pattern`, with ``date`` and ``<term>_actual``
-        columns per term.
-    term_specs : list of TermSpec
-        Term metadata (b_part / c_part / term_name) to iterate over.
-    figures_dir : Path
-        Output directory. Each term writes ``<part_b>.png`` (TS+CDF) and
-        ``<part_b>_monthly_error.png`` (signed error = reconstruction - actual).
+        The historical comparison of :func:`compute_wyt_pattern`.
     label : str
-        Legend / error-axis label for the reconstruction series.
+        Legend and error-axis label of the reconstruction.
     """
     from utils.validation_plots import Series, plot_ts_cdf, plot_monthly_box
 
@@ -710,7 +633,7 @@ def plot_actual_vs_recon_validation(
         out_path = figures_dir / f"{spec.b_part}.png"
         plot_ts_cdf(
             series=[
-                Series("Historical", hist_sub_dates, actual),
+                Series(BASELINE_LABEL, hist_sub_dates, actual),
                 Series(label, recon_dates, recon),
             ],
             title=spec.b_part,
@@ -754,27 +677,42 @@ def compute_product_targets(
     pat_wide: pd.DataFrame,
     term_specs: List[TermSpec],
 ) -> Dict[str, pd.DataFrame]:
-    """Compute targets for a single product using a precomputed pattern.
-
-    Returns:
-      dict { name: df_long }
-    """
-    prod = product.strip().upper()
-    if prod not in {"A", "B"}:
-        raise ValueError("product must be 'A' or 'B'.")
+    """The targets of one climate set (a key of utils.paths.CLIMATE_SETS) from the pattern
+    (module docstring)."""
+    if product not in CLIMATE_SETS:
+        raise ValueError(f"product must be one of {list(CLIMATE_SETS)}")
 
     basin_tags = sorted({spec.wyt_tag for spec in term_specs})
     targets: Dict[str, pd.DataFrame] = {}
 
-    if prod == "A":
-        wyt_tables = _load_product_a_wyts(Path(wyt_target_dir), basin_tags)
-        name = "product_a"
-        targets[name] = compute_target_from_wyt(wyt_tables, pat_wide, term_specs)
+    if product != "B":
+        wyt_tables = _load_single_wyts(Path(wyt_target_dir), basin_tags)
+        targets[product] = compute_target_from_wyt(wyt_tables, pat_wide, term_specs)
     else:
-        for i in range(1, 11):
-            ensemble = f"n{str(i).zfill(2)}"
+        for i in range(1, N_CHUNKS + 1):
+            ensemble = f"n{i:02d}"
             wyt_tables = _load_product_b_wyts(Path(wyt_target_dir), basin_tags, ensemble)
             name = f"product_b_{ensemble}"
             targets[name] = compute_target_from_wyt(wyt_tables, pat_wide, term_specs)
 
     return targets
+
+
+def target_sv(df: pd.DataFrame) -> pd.DataFrame:
+    """A target of :func:`compute_product_targets` (part_b, part_c, date, wyt_monthly_avg) in
+    SV format: Part B, Part C, Year, Month, Value."""
+    return pd.DataFrame({
+        "Part B": df["part_b"],
+        "Part C": df["part_c"],
+        "Year": df["date"].dt.year,
+        "Month": df["date"].dt.month,
+        "Value": df["wyt_monthly_avg"],
+    })
+
+
+def product_b_target_table(targets: Dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """The Product B targets of :func:`compute_product_targets` (``{"product_b_n01": frame,
+    ...}``) as one SV-format table with a ``chunk`` column, for
+    utils.wgen_calendar.write_chunk_csvs."""
+    return pd.concat([target_sv(df).assign(chunk=int(name.removeprefix("product_b_n")))
+                      for name, df in targets.items()], ignore_index=True)

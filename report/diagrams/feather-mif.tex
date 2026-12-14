@@ -1,0 +1,28 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{diagram-style}
+\begin{document}
+\begin{tikzpicture}[ask/.append style={minimum width=61mm,minimum height=23mm},
+    key/.append style={text width=48mm,minimum height=18mm}]
+  \node[box,fill=dwrtint,text width=61mm] (start) at (0,0)
+    {Oroville unimpaired runoff\\for the April to March schedule};
+  \node[ask] (annual) at (0,-2.65)
+    {Water-year total\\below 1,246.0 TAF?};
+  \node[ask] (two) at (0,-6.1)
+    {Two-year mean\\below 3,170.6 TAF?};
+  \node[ask] (season) at (0,-9.55)
+    {April-July total\\below 1,068.1 TAF?};
+  \node[key] (driest) at (7.9,-4.375)
+    {\textbf{Condition 3 (driest)}\\Oct-Feb: 900 cfs\\Mar-Sep: 750 cfs};
+  \node[key] (dry) at (7.9,-9.55)
+    {\textbf{Condition 2 (dry)}\\Oct-Feb: 1,200 cfs\\Mar-Sep: 1,000 cfs};
+  \node[key] (wet) at (0,-12.75)
+    {\textbf{Condition 1 (wet)}\\Oct-Mar: 1,700 cfs\\Apr-Sep: 1,000 cfs};
+  \draw[flow] (start) -- (annual);
+  \draw[flow] (annual) -- node[lbl,right] {No} (two);
+  \draw[flow] (two) -- node[lbl,right] {No} (season);
+  \draw[flow] (annual.east) -| node[lbl,pos=0.22,above] {Yes} (driest.north);
+  \draw[flow] (two.east) -| node[lbl,pos=0.22,above] {Yes} (driest.south);
+  \draw[flow] (season) -- node[lbl,above] {Yes} (dry);
+  \draw[flow] (season) -- node[lbl,right] {No} (wet);
+\end{tikzpicture}
+\end{document}

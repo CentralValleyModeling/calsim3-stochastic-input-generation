@@ -1,0 +1,38 @@
+\section{Reservoir evaporation}\label{sec:mod-reservoir-evaporation}
+
+CalSim 3 computes the evaporation of a reservoir at model run time as the product of a monthly evaporation rate and the reservoir's surface area. The rates are preprocessed inputs in inches, one SV for each of 95 reservoirs (named ER\_ and the reservoir code): 52 in the Sacramento Valley, 38 in the San Joaquin Valley and 5 grouped as Other. For each climate set, the module computes the rate of a reservoir from the daily maximum and minimum temperature at the grid cell nearest the reservoir, through the Hargreaves-Samani equation and the calibration held in the reservoir's evaporation workbook. Over WY1922-2018 the Historical\_Unsplit rates average 51.5 in/yr over the 95 reservoirs against the baseline's 51.2 in/yr, and 90 reservoirs are within 10\% of the baseline. Of the other five, four are State Water Project reservoirs whose baseline rate is net of precipitation while the generated rate is gross evaporation, and the fifth, ALDER, takes its temperature from the wrong grid cell because its workbook carries the coordinates of another lake.
+
+\subsection{Methodology}
+
+Each reservoir's Excel workbook holds five methods of estimating its evaporation. Most reservoirs use the monthly regression calibration of the Hargreaves-Samani equation, which is the method the module computes. The equation estimates reference evapotranspiration from temperature and extraterrestrial radiation, approximately as
+
+\[ET_0 = 0.0023 \cdot (T_{mean} + 17.8) \cdot (T_{max} - T_{min})^{0.5} \cdot R_a\]
+
+with temperatures in C and \(R_a\) the extraterrestrial radiation. The module applies the equation month by month, with the month's mean daily maximum and minimum temperature, the workbook's radiation value for the reservoir and month, and an elevation factor that depends on the reservoir's elevation and takes its coefficients from a lookup table by mean temperature. A regression for each calendar month and an adjustment factor, both from the workbook, then fit the estimate to the historical evaporation observations or water balance estimates behind the workbook. Because evaporation grows with the square root of the daily temperature range, a climate set with a narrower range gives less evaporation at the same mean temperature.
+
+The module reads the parameters of the 95 reservoirs (location and elevation, monthly radiation, calibration and adjustment factor) from the workbooks once and computes the evaporation of every set from them, so no set requires a run of the 95 workbooks.
+
+\subsection{Comparison with the baseline}
+
+The computed evaporation was checked first against the workbooks. Each workbook holds 120 months of temperature and evaporation, WY1922-1931, and the Hargreaves-Samani evaporation recomputed from the workbook's own maximum and minimum temperatures matches the workbook's evaporation exactly for all 95 reservoirs. The workbooks in turn reproduce the baseline SVs of 89 of the 90 Sacramento Valley and San Joaquin Valley reservoirs within 0.005 in/month over the 120 months; the baseline of RVPHB departs from its workbook by up to 1.4 in/month.
+
+Figure~\ref{fig:j-evaporation-vs-baseline} compares the mean annual evaporation of each reservoir on the historical non-detrended climate (WGEN Historical\_Unsplit) with the baseline SV over WY1922-2018. The median difference across the 95 reservoirs is -0.1\%, and 84 reservoirs are within 5\% of the baseline. The figure names the five reservoirs more than 10\% from the baseline: four State Water Project reservoirs and ALDER.
+
+\begin{figure}[htbp]
+\caption{Mean annual evaporation of the 95 reservoirs, Historical\_Unsplit against the baseline, WY1922-2018}\label{fig:j-evaporation-vs-baseline}
+\includegraphics[width=\textwidth,alt={On the left, box plots of mean annual evaporation in inches per year for the Sacramento Valley, San Joaquin Valley and Other regions, the CalSim 3 baseline beside Historical_Unsplit. On the right, a scatter of each reservoir, Historical_Unsplit against the baseline with a 1:1 line, labelling SVRWD 53 percent above, PYRMD 40 percent above, CSTIC 31 percent above, DELVE 21 percent above and ALDER 33 percent below.}]{figures/input-generation/evaporation_annual-vs-baseline.png}
+\dwrnote{Box plots of the baseline and Historical\_Unsplit by region (left), and each reservoir against the baseline with a 1:1 line (right), naming the reservoirs more than 10\% from the baseline.}
+\end{figure}
+
+The four reservoirs furthest above the baseline are State Water Project terminal reservoirs in the Other region: SVRWD is 53\% above the baseline, PYRMD 40\%, CSTIC 31\% and DELVE 21\%. PRRIS, the fifth reservoir of the region, is 6.5\% above. For these five reservoirs the baseline SV is a net rate, evaporation less the precipitation at the reservoir, and it is negative in 51 to 301 of its 1,200 months of WY1922-2021. The generated rate of every set is the gross Hargreaves-Samani evaporation, without the precipitation term. Subtracting each set's precipitation at the five reservoirs is an open item (Section~\ref{sec:open-items}).
+
+ALDER is 33\% below the baseline although its workbook reproduces the baseline SV, because the workbook gives ALDER the coordinates of Caples Lake (CAPLS, 38.70 N, 120.06 W). At the grid cell nearest those coordinates the historical non-detrended climate (WGEN Historical\_Unsplit) averages a daily maximum temperature of 53.8 F and a minimum of 28.3 F over WY1922-1931, where the workbook holds 65.5 F and 37.1 F. The workbook's temperatures match those of the cell at 38.78 N, 120.41 W, 30 km west of Caples Lake and near Alder Creek in the CalSim 3 schematic (monthly maximum temperature correlation 1.00, RMSE 0.8 F). Computed on that cell, ALDER's evaporation over WY1922-2018 is 3.4\% below the baseline. The Caples Lake coordinates are therefore an error, and the delivered ALDER evaporation of all three sets carries it until the coordinates are corrected and the evaporation is recomputed.
+
+\begin{codenotes}
+\codeitem{Reservoir evaporation module}{\texttt{mod\_reservoir/evaporation/}}
+\codeitem{Parameters read from the workbooks}{\texttt{\_0\_extract\_reservoir\_database.py}, \texttt{reference/reservoir\_parameters.json}}
+\codeitem{Equation and calibration}{\texttt{evaporation.py}}
+\codeitem{Check against the workbooks}{\texttt{\_1\_excel\_to\_python\_validation.py}}
+\codeitem{Evaporation of a set and comparison with the baseline}{\texttt{\_2\_run\_reservoir\_evap.py}}
+\codeitem{Evaporation workbooks}{\texttt{BASE/CalSim3/ReservoirEvaporationSpreadsheets}}
+\end{codenotes}

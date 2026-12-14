@@ -1,0 +1,14 @@
+\section{Salinity}\label{sec:mod-other-salinity}
+
+CalSim 3 uses five monthly salinity concentrations (mg/L) as boundary conditions for Delta water quality modeling. No process model generates these inputs from the WGEN climate. All three climate sets repeat the monthly concentrations from WY2021, the last complete water year of the baseline.
+
+The baseline also repeats monthly concentrations near the end of its record. WQ406A\_MS is constant at 250 mg/L throughout the record. The three WQ408 series vary by year through WY2016 and repeat their respective seasonal patterns over WY2017-2021. WQ422\_INFLOW varies through WY2009 and repeats over WY2010-2021. Historical\_Unsplit and Product A use the same assumption as Product B so that comparisons with the baseline include the effect of replacing the earlier salinity record.
+
+Repeating WY2021 removes substantial year-to-year variation even where the long-term means change little. For example, baseline annual means for WQ408\_OR range from 19.0 to 139.1 mg/L over WY1922-2018. The Historical\_Unsplit mean for the period is 74.2 mg/L, compared with 73.2 mg/L in the baseline. The corresponding means are 71.9 and 70.8 mg/L for WQ408\_RS and 68.7 and 67.7 mg/L for WQ408\_VC. All three series differ from the baseline in 95 of the 97 water years.
+
+WQ422\_INFLOW shows the largest difference in mean concentration: 122.7 mg/L for Historical\_Unsplit compared with 95.9 mg/L for the baseline over WY1922-2018. The monthly concentrations differ in 88 water years.
+
+\begin{codenotes}
+\codeitem{Screening of the salinity terms}{\texttt{inventory/screening/salinity/}}
+\codeitem{Fill of the SVs the inventory flags as constant or repeating, at compile}{\texttt{postprocessing/sv\_compile/single\_series\_compilation.py}, \texttt{product\_b\_compilation.py}}
+\end{codenotes}

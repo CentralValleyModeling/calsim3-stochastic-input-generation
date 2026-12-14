@@ -1,37 +1,61 @@
-"""Diagnose high-flow SJR cycle 14 infeasibilities: n01, n04, n05, n06.
+"""
+Chunks n01, n04, n05, n06 High-Flow Infeasibility Diagnostics
+=============================================================
+Prints the SJR rim inflows and SVs of v1.0 Product B chunks n01, n04, n05 and n06
+around their WRIMS failures, against every chunk and the CalSim 3 historical SVs, and the
+rows of the high-flow table in Appendix E of the report (report/E-sjr-infeasibility.tex).
+Diagnostic; not part of the pipeline.
 
-All four chunks fail in June with the identical mechanism: extreme Millerton
-inflow overflows the Mendota Pool DMC water balance bookkeeping cap
-(mdota_max = 10000 cfs in SJR_Cycle_Defs_Local.wresl).
+Each chunk fails in June, cycle 14 (sjrbase, "Linear relaxation not feasible"): n01
+1980, n04 2006, n05 1968, n06 1944. Extreme Millerton inflow overflows the Mendota
+Pool bookkeeping cap, mdota_max = 10000 cfs (SJR_Cycle_Defs_Local.wresl, lines
+~147-163):
 
-Failure timestamps:
-  n01 -- 1980_06_c14 Solve_c__ infeasible (Linear relaxation not feasible)
-  n04 -- 2006_06_c14 Solve_c__ infeasible (Linear relaxation not feasible)
-  n05 -- 1968_06_c14 Solve_c__ infeasible (Linear relaxation not feasible)
-  n06 -- 1944_06_c14 Solve_c__ infeasible (Linear relaxation not feasible)
-
-Root cause: SJR_Cycle_Defs_Local.wresl lines ~147-163
    - MendotaBalance:  mdota_above - mdota_below = mp_inflow - mp_deliveries - Sack_short
    - MPInf_abv_force: mdota_above < INT_MPInflow_abv * 10000
    - MPInf_blw_force: mdota_below < 10000 - INT_MPInflow_abv * 10000
-   When mp_inflow (= C_FSL005 + C_SJR205) - mp_deliveries - Sack_short > 10000,
-   neither integer setting can satisfy MendotaBalance: mdota_above hits 10000 cap
-   (INT=1) or mdota_below goes negative (INT=0). LP infeasible under both settings.
 
-The physical routing is NOT the bottleneck -- all SJR channel arcs are unbounded.
-The infeasibility is purely in the bookkeeping layer.
+When mp_inflow (C_FSL005 + C_SJR205) - mp_deliveries - Sack_short exceeds 10000, no
+integer setting satisfies MendotaBalance: mdota_above passes the cap (INT=1) or
+mdota_below turns negative (INT=0). The SJR channel arcs are unbounded, so the
+physical routing does not bind; only the bookkeeping does. Fix: mdota_max 50000 in
+wresl_modifications/SJR_Cycle_Defs_Local.wresl.
 
-IIS co-member constraints (not independently infeasible, same across all 4):
-  1. Millerton storage zones (friant adj fld spc.wresl)
-  2. SJR East connectivity/seepage (setpossg*/setnegsg* for sjr205..sjr265)
-  3. SJR channel splits (meetsjrr, boundd_sjr214_ebp001, mp_inflow_alias)
-  4. Contract limits (limitd_mdota_64_xa, limitd_mdota_90_pa1)
-  5. Friant-Kern delivery (split_d910_16b, lim_d910_16b_pc)
-  6. SJR West wufactors (parcels 72_pr2, 72_pr3, 64_pa3, 91_pr)
-  7. XCC connectivity (continuityxcc010, continuityxcc025, continuityxcc033)
-  8. Millerton continuity (continuitymlrtn)
+Other members of the irreducible infeasible set, the same in all four chunks and not
+infeasible on their own: Millerton storage zones (friant adj fld spc.wresl); SJR East
+connectivity and seepage (setpossg*/setnegsg*, sjr205-sjr265); SJR channel splits
+(meetsjrr, boundd_sjr214_ebp001, mp_inflow_alias); contract limits
+(limitd_mdota_64_xa, limitd_mdota_90_pa1); Friant-Kern delivery (split_d910_16b,
+lim_d910_16b_pc); SJR West wufactors (72_pr2, 72_pr3, 64_pa3, 91_pr); XCC connectivity
+(continuityxcc010/025/033); Millerton continuity (continuitymlrtn).
 
-Fix: increase mdota_max from 10000 to 50000 in SJR_Cycle_Defs_Local.wresl.
+Sections printed, per chunk: (1) rim inflows over the failure water year;
+(2) historical SVs over that year; (3) the failure month in every chunk and the
+historical record; (4) percentile among all chunks' Junes and against the historical
+maximum; (5) the failure water year and the one before; (6) compiled SVs against n02.
+Then (7) the rim inflows of the four failures side by side, with the quantile-map ceiling
+shared by I_MLRTN and I_MCLRE, (8) the report table and (9) the figure of the n06
+Millerton inflow around its failure.
+
+Inputs
+------
+- reference/v1.0_rim_inflow.csv and reference/v1.0_compiled_sv.csv: the rows this script
+  reads of the v1.0 rim inflows and of compiled chunk CSVs n01, n02, n04, n05 and n06,
+  written by build_v10_extract.py, which names the archive files
+- <base>/CalSim3/__calsim_sv_default__.dss
+
+Outputs
+-------
+- Tables on stdout
+- <generated>/postprocessing/calsim_runs/infeasibilities/fig2_mlrtn_traces_wy1944.png
+
+Dependencies
+------------
+utils.dss_io, utils.paths, utils.wgen_calendar; numpy, pandas, matplotlib, pydsstools
+
+Usage
+-----
+    python postprocessing/calsim_runs/infeasibilities/n1_n4_n5_n6.py
 """
 # %% Imports and paths
 import sys
@@ -39,22 +63,38 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pydsstools.heclib.dss import HecDss
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from utils.paths import get_base_dir, get_generated_dir
-RIM_DIR = (get_generated_dir() / "postprocessing" / "sv_compile"
-           / "product_b_compilation" / "compiled_input_files" / "rim_inflow")
+from utils import dss_io
+from utils.paths import BASELINE_LABEL, get_base_dir, get_generated_dir
+from utils.wgen_calendar import water_year
+REF_DIR = Path(__file__).resolve().parent / "reference"
 DSS_PATH = get_base_dir() / "CalSim3" / "__calsim_sv_default__.dss"
-SV_DIR = (get_generated_dir() / "postprocessing" / "sv_compile"
-          / "product_b_compilation" / "_product_b_compiled_sv")
-OUT_DIR = Path(__file__).resolve().parent
+OUT_DIR = get_generated_dir() / "postprocessing" / "calsim_runs" / "infeasibilities"
+
+
+def read_reference(name):
+    """A CSV of reference/ with its values as written."""
+    return pd.read_csv(REF_DIR / name, float_precision="round_trip")
+
+
+RIM = read_reference("v1.0_rim_inflow.csv")
+COMPILED_SV = read_reference("v1.0_compiled_sv.csv")
+
+
+def read_rim(var, chunk_id):
+    """Rim-inflow rows (Year, Month, qmap_postAdj) of ``var`` in chunk ``chunk_id``; raises
+    FileNotFoundError when v1.0 has no rim-inflow file for them."""
+    df = RIM[(RIM['SV'] == var) & (RIM['chunk'] == chunk_id)]
+    if df.empty:
+        raise FileNotFoundError(f"{var}_qmo_n{chunk_id:02d}.csv")
+    return df.reset_index(drop=True)
 
 
 def load_calsim_hist(wanted_vars):
-    """Read monthly inflows from CalSim default DSS (WY1922-WY2021)."""
+    """Return the monthly values of ``wanted_vars`` in the CalSim 3 default SV DSS, 1921-2021."""
     full_idx = pd.date_range("1921-01-31", "2021-12-31", freq="ME")
-    with HecDss.Open(str(DSS_PATH), version=6, catalog_flag=True) as fid:
+    with dss_io.open_dss(DSS_PATH) as fid:
         paths = fid.getPathnameList("/*/*/*/*/1MON/*")
         buckets = {}
         for p in paths:
@@ -138,9 +178,8 @@ for chunk_id, fail_year, fail_month in FAILURES:
 
     for var in SJR_INFLOW_VARS:
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
-            mask = ((df['Year'] == fail_year - 1) & (df['Month'] >= 10)) | \
-                   ((df['Year'] == fail_year) & (df['Month'] <= 9))
+            df = read_rim(var, chunk_id)
+            mask = water_year(df['Year'], df['Month']) == fail_year
             sub = df[mask]
             print(f"\n{var}:")
             for _, r in sub.iterrows():
@@ -154,8 +193,7 @@ for chunk_id, fail_year, fail_month in FAILURES:
     print(f"SECTION 2: CALSIM HISTORICAL BASELINE -- WY{fail_year}")
     print("=" * 80)
 
-    mask = ((hist['Year'] == fail_year - 1) & (hist['Month'] >= 10)) | \
-           ((hist['Year'] == fail_year) & (hist['Month'] <= 9))
+    mask = water_year(hist['Year'], hist['Month']) == fail_year
     sub_hist = hist[mask]
 
     for var in avail_vars:
@@ -180,7 +218,7 @@ for chunk_id, fail_year, fail_month in FAILURES:
         row = f"{var:<20}"
         for i in range(1, 11):
             try:
-                df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{i:02d}.csv")
+                df = read_rim(var, i)
                 val = df[(df['Year'] == fail_year) &
                          (df['Month'] == fail_month)]['qmap_postAdj']
                 row += f"{val.iloc[0]:10.2f}" if not val.empty else f"{'N/A':>10}"
@@ -204,12 +242,12 @@ for chunk_id, fail_year, fail_month in FAILURES:
         try:
             all_jun = []
             for i in range(1, 11):
-                df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{i:02d}.csv")
+                df = read_rim(var, i)
                 jun = df[df['Month'] == fail_month]['qmap_postAdj'].values
                 all_jun.extend(jun)
             all_jun = np.array(all_jun)
 
-            dfn = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            dfn = read_rim(var, chunk_id)
             n_val = dfn[(dfn['Year'] == fail_year) &
                         (dfn['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
 
@@ -233,7 +271,7 @@ for chunk_id, fail_year, fail_month in FAILURES:
         h_max_mo = hist.loc[h_max_idx, 'Month']
 
         try:
-            dfn = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            dfn = read_rim(var, chunk_id)
             n_val = dfn[(dfn['Year'] == fail_year) &
                         (dfn['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
         except (FileNotFoundError, IndexError):
@@ -252,10 +290,8 @@ for chunk_id, fail_year, fail_month in FAILURES:
 
     for var in ['I_MLRTN', 'I_MLRTN_IMP', 'I_MCLRE', 'I_PEDRO', 'I_MOK079']:
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
-            mask = ((df['Year'] == fail_year - 2) & (df['Month'] >= 10)) | \
-                   (df['Year'] == fail_year - 1) | \
-                   ((df['Year'] == fail_year) & (df['Month'] <= 9))
+            df = read_rim(var, chunk_id)
+            mask = np.isin(water_year(df['Year'], df['Month']), (fail_year - 1, fail_year))
             sub = df[mask]
             print(f"\n{var}:")
             for _, r in sub.iterrows():
@@ -270,30 +306,13 @@ for chunk_id, fail_year, fail_month in FAILURES:
           f" AT {MO_NAMES[fail_month-1].upper()} {fail_year}")
     print("=" * 80)
 
-    print(f"Reading compiled SV {tag} (chunked)...")
-    target_rows_nX = []
-    for chunk in pd.read_csv(SV_DIR / f"ProductB_SV_{tag}.csv",
-                             chunksize=100000):
-        match = chunk[(chunk['Year'] == fail_year) &
-                      (chunk['Month'] == fail_month) &
-                      (chunk['Part B'].isin(SV_VARS))]
-        if not match.empty:
-            target_rows_nX.append(match)
+    match = COMPILED_SV[(COMPILED_SV['Year'] == fail_year) &
+                        (COMPILED_SV['Month'] == fail_month) &
+                        (COMPILED_SV['Part B'].isin(SV_VARS))]
+    resultX = match[match['chunk'] == chunk_id]
+    resultR = match[match['chunk'] == REFERENCE_CHUNK]
 
-    print(f"Reading compiled SV n{REFERENCE_CHUNK:02d} (chunked)...")
-    target_rows_ref = []
-    for chunk in pd.read_csv(
-            SV_DIR / f"ProductB_SV_n{REFERENCE_CHUNK:02d}.csv",
-            chunksize=100000):
-        match = chunk[(chunk['Year'] == fail_year) &
-                      (chunk['Month'] == fail_month) &
-                      (chunk['Part B'].isin(SV_VARS))]
-        if not match.empty:
-            target_rows_ref.append(match)
-
-    if target_rows_nX and target_rows_ref:
-        resultX = pd.concat(target_rows_nX)
-        resultR = pd.concat(target_rows_ref)
+    if not resultX.empty and not resultR.empty:
         ref_tag = f"n{REFERENCE_CHUNK:02d}"
         print(f"\n{'Variable':<30} {tag:>12} {ref_tag:>12}"
               f" {'Diff':>12} {'Diff%':>8}")
@@ -331,9 +350,8 @@ print("-" * len(header))
 for var in SJR_INFLOW_VARS:
     row = f"{var:<20}"
     for chunk_id, fail_year, fail_month in FAILURES:
-        tag = f"n{chunk_id:02d}"
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             val = df[(df['Year'] == fail_year) &
                      (df['Month'] == fail_month)]['qmap_postAdj']
             row += f"{val.iloc[0]:18.2f}" if not val.empty else f"{'N/A':>18}"
@@ -346,9 +364,8 @@ print("\nQM ceiling analysis (I_MLRTN, I_MCLRE -- vars that saturate at QM max):
 for var in ['I_MLRTN', 'I_MCLRE']:
     vals = []
     for chunk_id, fail_year, fail_month in FAILURES:
-        tag = f"n{chunk_id:02d}"
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             v = df[(df['Year'] == fail_year) &
                    (df['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
             vals.append(v)
@@ -362,10 +379,10 @@ for var in ['I_MLRTN', 'I_MCLRE']:
 
 
 # ============================================================================
-# %% Section 8: Markdown report table (for sjr_infeasibility_report.md)
+# %% Section 8: Report table (LaTeX rows for report/E-sjr-infeasibility.tex)
 # ============================================================================
 print("\n" + "=" * 80)
-print("SECTION 8: REPORT TABLE -- paste into sjr_infeasibility_report.md")
+print("SECTION 8: REPORT TABLE -- LaTeX rows for report/E-sjr-infeasibility.tex")
 print("=" * 80)
 
 # Variable name labels for the report
@@ -381,7 +398,7 @@ for var in REPORT_VARS:
     all_jun = []
     for i in range(1, 11):
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_n{i:02d}.csv")
+            df = read_rim(var, i)
             jun = df[df['Month'] == FAIL_MONTH]['qmap_postAdj'].values
             all_jun.extend(jun)
         except FileNotFoundError:
@@ -391,17 +408,16 @@ for var in REPORT_VARS:
 # Collect values for each failure x variable
 fail_vals = {}  # (chunk_id, var) -> value
 for chunk_id, fail_year, fail_month in FAILURES:
-    tag = f"n{chunk_id:02d}"
     for var in REPORT_VARS:
         try:
-            df = pd.read_csv(RIM_DIR / f"{var}_qmo_{tag}.csv")
+            df = read_rim(var, chunk_id)
             v = df[(df['Year'] == fail_year) &
                    (df['Month'] == fail_month)]['qmap_postAdj'].iloc[0]
             fail_vals[(chunk_id, var)] = v
         except (FileNotFoundError, IndexError):
             fail_vals[(chunk_id, var)] = np.nan
 
-# Historical max per variable (June only for consistency with report)
+# Historical maximum of each variable over all months
 hist_max_info = {}
 for var in REPORT_VARS:
     if var not in hist.columns:
@@ -413,35 +429,28 @@ for var in REPORT_VARS:
     h_max_mo = hist.loc[h_max_idx, 'Month']
     hist_max_info[var] = (h_max, MO_NAMES[int(h_max_mo) - 1], int(h_max_yr))
 
-# Build markdown table
+# Build the table rows: cells joined by " & ", each row ending in " \\"
 chunk_cols = [f"n{c:02d} {MO_NAMES[m-1]} {y}" for c, y, m in FAILURES]
-md_header = "| Variable | " + " | ".join(chunk_cols) + " | Hist. Max (all time) | Stochastic Pctile |"
-md_sep = "|----------" + "|".join(["-------------|"] * len(FAILURES)) + "|--------------------|-------------------|"
-
-md_lines = [md_header, md_sep]
+tex_lines = [" & ".join(["Variable"] + chunk_cols + ["Hist. Max (all time)", "Stochastic Pctile"]) + " \\\\"]
 for var in ['I_MLRTN', 'I_MCLRE', 'I_PEDRO']:
-    label = VAR_LABELS.get(var, var)
-    row = f"| {label} |"
+    cells = [VAR_LABELS.get(var, var).replace("_", "\\_")]
     pctiles = []
     for chunk_id, fail_year, fail_month in FAILURES:
         v = fail_vals.get((chunk_id, var), np.nan)
-        row += f" {v:.1f} |" if not np.isnan(v) else " N/A |"
+        cells.append(f"{v:.1f}" if not np.isnan(v) else "N/A")
         if not np.isnan(v) and var in june_dist and len(june_dist[var]) > 0:
             pct = (june_dist[var] < v).sum() / len(june_dist[var]) * 100
-            pctiles.append(f"{pct:.1f}%")
+            pctiles.append(f"{pct:.1f}\\%")
         else:
             pctiles.append("N/A")
     h_max, h_mo, h_yr = hist_max_info.get(var, (np.nan, "?", 0))
-    row += f" {h_max:.1f} ({h_mo} {h_yr}) |"
+    cells.append(f"{h_max:.1f} ({h_mo} {h_yr})")
     # Collapse identical percentiles
-    if len(set(pctiles)) == 1:
-        row += f" {pctiles[0]} |"
-    else:
-        row += f" {' / '.join(pctiles)} |"
-    md_lines.append(row)
+    cells.append(pctiles[0] if len(set(pctiles)) == 1 else " / ".join(pctiles))
+    tex_lines.append(" & ".join(cells) + " \\\\")
 
 print()
-for line in md_lines:
+for line in tex_lines:
     print(line)
 
 # Also note QM ceiling observations
@@ -452,6 +461,56 @@ print("that independently saturate the same bound.")
 
 print("\nAll flow values in TAF. Stochastic Pctile: rank within the all-chunk "
       "June distribution (10 chunks x 100 Junes).")
+
+# ============================================================================
+# %% Section 9: Figure of the n06 Millerton inflow, WY1944-1945
+# ============================================================================
+print("\n" + "=" * 80)
+print("SECTION 9: FIGURE -- n06 MILLERTON INFLOW, WY1944-1945")
+print("=" * 80)
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+plt.rcParams.update({'font.size': 8})
+FIG_CHUNK, FIG_YEAR = 6, 1944
+fig_months = ([(FIG_YEAR - 1, m) for m in (10, 11, 12)] + [(FIG_YEAR, m) for m in range(1, 13)]
+              + [(FIG_YEAR + 1, m) for m in range(1, 10)])
+fig_x = range(len(fig_months))
+
+
+def month_values(df, col):
+    """Values of ``col`` in ``df`` (Year, Month columns) over fig_months; NaN where missing."""
+    s = df.set_index(['Year', 'Month'])[col]
+    return [s.get(ym, np.nan) for ym in fig_months]
+
+
+fig, ax = plt.subplots(figsize=(6.5, 2.6))
+for i in range(1, 11):
+    vals = month_values(read_rim('I_MLRTN', i), 'qmap_postAdj')
+    if i == FIG_CHUNK:
+        ax.plot(fig_x, vals, color='#d62728', alpha=0.9, lw=1.2, label=f'n{i:02d}', zorder=5)
+    else:
+        ax.plot(fig_x, vals, color='#999999', alpha=0.3, lw=0.6,
+                label='Other chunks' if i == 1 else None, zorder=2)
+ax.plot(fig_x, month_values(hist, 'I_MLRTN'), color='#1f77b4', lw=1.2, alpha=0.9,
+        label=BASELINE_LABEL, zorder=6)
+ax.axvline(fig_months.index((FIG_YEAR, FAIL_MONTH)), color='black', ls=':', lw=0.7, alpha=0.5)
+ax.set_xlim(0, len(fig_months) - 1)
+ax.set_xticks(range(0, len(fig_months), 2))
+ax.set_xticklabels([f"{y}-{m:02d}" for y, m in fig_months[::2]], rotation=45, ha='right')
+ax.set_xlabel('Month')
+ax.set_ylabel('TAF/month')
+ax.set_title(f'Millerton Inflow (I_MLRTN) -- WY {FIG_YEAR}-{FIG_YEAR + 1} '
+             f'(n{FIG_CHUNK:02d} Failure at {MO_NAMES[FAIL_MONTH - 1]} {FIG_YEAR})', fontweight='bold')
+ax.legend(loc='upper right', ncol=2, handlelength=1.5, handletextpad=0.4, columnspacing=0.8)
+plt.tight_layout()
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+fig_path = OUT_DIR / 'fig2_mlrtn_traces_wy1944.png'
+fig.savefig(fig_path, dpi=300, bbox_inches='tight')
+print(f"Saved {fig_path}")
+plt.close()
 
 print("\nDone.")
 

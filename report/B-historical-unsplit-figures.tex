@@ -1,0 +1,198 @@
+\appendixchapter{Historical\_Unsplit Validation Figures}\label{app:hu-figures}
+
+Chapter~\ref{ch:results-historical} evaluates the Historical\_Unsplit inputs and the resulting simulation. Section~\ref{sec:hu-inputs} compares the generated input state variables (SVs) with the baseline inputs by category and period. Section~\ref{sec:hu-run} compares the CalSim 3 run using Historical\_Unsplit inputs with the baseline run over WY1922-2018 and during the drought of WY1987-1992.
+
+\section{Scores by input category and period}
+
+Each box plot shows the distribution of scores calculated from monthly values of the SVs in one input category. Figures~\ref{fig:05-nse-wy1922-2018} through~\ref{fig:05-nse-wy1972-2018} present the Nash-Sutcliffe efficiency (NSE) for WY1922-2018 and both the coefficient of determination (\(R^2\)) and NSE for WY1922-1971 and WY1972-2018. Figure~\ref{fig:05-r2-wy1922-2018} presents monthly \(R^2\) for WY1922-2018. Table~\ref{tab:05-2} gives the median scores by category and period.
+
+\begin{figure}[htbp]
+\caption{Monthly NSE of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1922-2018}\label{fig:05-nse-wy1922-2018}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly NSE, drawn as 1 / (2 - NSE), of the scored SVs in each input category, Historical_Unsplit against the baseline over WY1922-2018. The right axis marks NSE, and the categories are grouped by module. The median NSE is lowest for CalSimHydroEE (0.43), the small watersheds (0.45) and the Tulare groundwater terms (0.67).}]{figures/results-historical-validation/inputs/nnse_monthly_by_category.png}
+\dwrnote{The left axis shows 1 / (2 - NSE) on a scale from 0 to 1. A value of 0.5 corresponds to an NSE of 0, and a value of 1 to an NSE of 1. The right axis shows NSE directly.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly \(R^2\) of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1922-1971}\label{fig:05-r2-wy1922-1971}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly R-squared of the scored SVs in each input category, Historical_Unsplit against the baseline over WY1922-1971. The categories are grouped by module, with the SV count of each in its label. The median is lowest for the Tulare groundwater terms (0.65), the category named Other (0.66) and CalSimHydroEE (0.68).}]{figures/results-historical-validation/inputs/r2_monthly_by_category_WY1922_1971.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly NSE of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1922-1971}\label{fig:05-nse-wy1922-1971}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly NSE, drawn as 1 / (2 - NSE), of the scored SVs in each input category, Historical_Unsplit against the baseline over WY1922-1971. The right axis marks NSE, and the categories are grouped by module. The median NSE is lowest for the small watersheds (0.14), CalSimHydroEE (0.31) and the reservoir storage curves (0.55).}]{figures/results-historical-validation/inputs/nnse_monthly_by_category_WY1922_1971.png}
+\dwrnote{The left axis shows 1 / (2 - NSE) on a scale from 0 to 1. A value of 0.5 corresponds to an NSE of 0, and a value of 1 to an NSE of 1. The right axis shows NSE directly.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly \(R^2\) of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1972-2018}\label{fig:05-r2-wy1972-2018}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly R-squared of the scored SVs in each input category, Historical_Unsplit against the baseline over WY1972-2018. The categories are grouped by module, with the SV count of each in its label. The median is lowest for the Tulare groundwater terms (0.70), the small watersheds (0.76) and CalSimHydroEE (0.79).}]{figures/results-historical-validation/inputs/r2_monthly_by_category_WY1972_2018.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly NSE of the scored SVs by input category, Historical\_Unsplit against the baseline, WY1972-2018}\label{fig:05-nse-wy1972-2018}
+\includegraphics[width=\textwidth,alt={Box plots of the monthly NSE, drawn as 1 / (2 - NSE), of the scored SVs in each input category, Historical_Unsplit against the baseline over WY1972-2018. The right axis marks NSE, and the categories are grouped by module. The median NSE is lowest for the small watersheds (0.41), CalSimHydroEE (0.54) and the Tulare groundwater terms (0.70).}]{figures/results-historical-validation/inputs/nnse_monthly_by_category_WY1972_2018.png}
+\dwrnote{The left axis shows 1 / (2 - NSE) on a scale from 0 to 1. A value of 0.5 corresponds to an NSE of 0, and a value of 1 to an NSE of 1. The right axis shows NSE directly.}
+\end{figure}
+
+\clearpage
+
+\section{Historical\_Unsplit and baseline CalSim 3 runs, WY1922-2018}
+
+Figures~\ref{fig:05-hu-full-freeport} through~\ref{fig:05-hu-full-san-luis-swp} compare flows, exports, deliveries and reservoir storage in the Historical\_Unsplit and baseline runs. Deliveries are shown for the State Water Project (SWP) and Central Valley Project (CVP). Figures~\ref{fig:05-hu-full-delta-inflow} and~\ref{fig:05-hu-full-san-luis-cvp} present Delta inflow and the CVP share of San Luis storage in the same format. The monthly time series show when the runs differ. The cumulative distribution function (CDF) for each run gives the fraction of months in which the quantity shown did not exceed a given value.
+
+The statistics for the monthly comparison are \(R^2\), NSE and percent bias (PBIAS). PBIAS is the sum of the differences between runs (Historical\_Unsplit minus baseline) as a percentage of the sum of the baseline values. A negative PBIAS indicates a lower total in the Historical\_Unsplit run.
+
+The lower panel shows PBIAS for the 10 water years ending in each year on the horizontal axis. The calculation uses water-year totals for flows, exports and deliveries and end-of-September values for reservoir storage.
+
+\begin{figure}[htbp]
+\caption{Monthly Sacramento River flow at Freeport, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-freeport}
+\includegraphics[width=\textwidth,alt={Monthly Sacramento River flow at Freeport for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.97, NSE 0.97, PBIAS -2.2 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -12 percent for the 10 years ending WY1936 to 5 percent for the period ending WY1994. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/C_SAC048.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly flow at Cache Slough, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-cache-slough}
+\includegraphics[width=\textwidth,alt={Monthly flow at Cache Slough for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.97, NSE 0.96, PBIAS -7.9 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -49 percent for the 10 years ending WY1936 to 24 percent for the period ending WY2016. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/C_CSL004A.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly San Joaquin River flow at Vernalis, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-vernalis}
+\includegraphics[width=\textwidth,alt={Monthly San Joaquin River flow at Vernalis for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.91, NSE 0.91, PBIAS -6.6 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -23 percent for the 10 years ending WY2018 to 15 percent for the period ending WY1951. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/C_SJR070.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly Delta outflow, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-delta-outflow}
+\includegraphics[width=\textwidth,alt={Monthly Delta outflow for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.98, NSE 0.98, PBIAS -4.7 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -15 percent for the 10 years ending WY1935 to 2 percent for the period ending WY2016. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly exports at Banks Pumping Plant, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-banks}
+\includegraphics[width=\textwidth,alt={Monthly exports at Banks Pumping Plant for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.81, NSE 0.80, PBIAS -4.2 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -16 percent for the 10 years ending WY1935 to 6 percent for the period ending WY1945. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly exports at Jones Pumping Plant, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-jones}
+\includegraphics[width=\textwidth,alt={Monthly exports at Jones Pumping Plant for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.61, NSE 0.50, PBIAS -2.9 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -23 percent for the 10 years ending WY1939 to 3 percent for the period ending WY1993. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/C_DMC000.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly total CVP deliveries, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-cvp}
+\includegraphics[width=\textwidth,alt={Monthly total CVP deliveries for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.96, NSE 0.95, PBIAS -1.8 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -17 percent for the 10 years ending WY1939 to 2 percent for the period ending WY2000. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/DEL_CVP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly CVP deliveries north of the Delta, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-cvp-north}
+\includegraphics[width=\textwidth,alt={Monthly CVP deliveries north of the Delta for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.99, NSE 0.99, PBIAS -0.5 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -13 percent for the 10 years ending WY1939 to 3 percent for the period ending WY1970. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/DEL_CVP_TOTAL_N.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly CVP deliveries south of the Delta, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-cvp-south}
+\includegraphics[width=\textwidth,alt={Monthly CVP deliveries south of the Delta for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.88, NSE 0.84, PBIAS -2.9 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -21 percent for the 10 years ending WY1939 to 3 percent for the period ending WY1998. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/DEL_CVP_TOTAL_S.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly total SWP deliveries, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-swp}
+\includegraphics[width=\textwidth,alt={Monthly total SWP deliveries for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.87, NSE 0.86, PBIAS -4.8 percent. Below, trailing 10-year PBIAS for water-year totals ranges from -19 percent for the 10 years ending WY1934 to 7 percent for the period ending WY1945. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/DEL_SWP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly Shasta storage, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-shasta}
+\includegraphics[width=\textwidth,alt={Monthly Shasta storage for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.86, NSE 0.70, PBIAS -5.8 percent. Below, trailing 10-year PBIAS for end-of-September storage ranges from -42 percent for the 10 years ending WY1937 to -1 percent for the period ending WY1949. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/S_SHSTA.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly Oroville storage, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-oroville}
+\includegraphics[width=\textwidth,alt={Monthly Oroville storage for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.91, NSE 0.89, PBIAS -2.2 percent. Below, trailing 10-year PBIAS for end-of-September storage ranges from -29 percent for the 10 years ending WY1934 to 4 percent for the period ending WY1994. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/S_OROVL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly total storage in San Luis Reservoir, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-san-luis}
+\includegraphics[width=\textwidth,alt={Monthly total storage in San Luis Reservoir for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.81, NSE 0.80, PBIAS -1.1 percent. Below, trailing 10-year PBIAS for end-of-September storage ranges from -24 percent for the 10 years ending WY2013 to 36 percent for the period ending WY1943. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/S_SLUIS_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly SWP storage in San Luis Reservoir, Historical\_Unsplit and baseline runs, WY1922-2018}\label{fig:05-hu-full-san-luis-swp}
+\includegraphics[width=\textwidth,alt={Monthly SWP storage in San Luis Reservoir for the Historical_Unsplit and baseline runs, WY1922-2018. Monthly scores relative to the baseline: R-squared 0.72, NSE 0.69, PBIAS -3.0 percent. Below, trailing 10-year PBIAS for end-of-September storage ranges from -16 percent for the 10 years ending WY2014 to 32 percent for the period ending WY1937. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/full/S_SLUIS_SWP.png}
+\end{figure}
+
+\clearpage
+
+\section{Historical\_Unsplit and baseline CalSim 3 runs, WY1987-1992}
+
+Figures~\ref{fig:05-hu-drought-delta-inflow} through~\ref{fig:05-hu-drought-san-luis-swp} compare monthly values in the Historical\_Unsplit and baseline runs during the drought. Each figure shows the time series and non-exceedance CDFs for both runs and gives \(R^2\), NSE and PBIAS for the monthly comparison. Figure~\ref{fig:05-hu-drought-shasta} presents the comparison for Shasta storage. Table~\ref{tab:05-7} gives mean annual flows, exports and deliveries and mean end-of-September storage for the six water years.
+
+\begin{figure}[htbp]
+\caption{Monthly Delta inflow, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-delta-inflow}
+\includegraphics[width=\textwidth,alt={Monthly Delta inflow for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.95, NSE 0.94, PBIAS 2.8 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/DELTAINFLOWFORNDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly Sacramento River flow at Freeport, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-freeport}
+\includegraphics[width=\textwidth,alt={Monthly Sacramento River flow at Freeport for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.94, NSE 0.93, PBIAS 4.9 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/C_SAC048.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly flow at Cache Slough, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-cache-slough}
+\includegraphics[width=\textwidth,alt={Monthly flow at Cache Slough for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.88, NSE 0.86, PBIAS 22.6 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/C_CSL004A.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly San Joaquin River flow at Vernalis, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-vernalis}
+\includegraphics[width=\textwidth,alt={Monthly San Joaquin River flow at Vernalis for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.95, NSE 0.92, PBIAS -7.9 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/C_SJR070.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly Delta outflow, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-delta-outflow}
+\includegraphics[width=\textwidth,alt={Monthly Delta outflow for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.94, NSE 0.94, PBIAS 3.0 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/NDOI.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly exports at Banks Pumping Plant, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-banks}
+\includegraphics[width=\textwidth,alt={Monthly exports at Banks Pumping Plant for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.64, NSE 0.57, PBIAS 1.1 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/C_CAA003.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly exports at Jones Pumping Plant, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-jones}
+\includegraphics[width=\textwidth,alt={Monthly exports at Jones Pumping Plant for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.66, NSE 0.63, PBIAS -1.2 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/C_DMC000.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly total CVP deliveries, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-cvp}
+\includegraphics[width=\textwidth,alt={Monthly total CVP deliveries for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.98, NSE 0.97, PBIAS -2.4 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_CVP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly CVP deliveries north of the Delta, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-cvp-north}
+\includegraphics[width=\textwidth,alt={Monthly CVP deliveries north of the Delta for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 1.00, NSE 0.99, PBIAS -2.1 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_CVP_TOTAL_N.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly CVP deliveries south of the Delta, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-cvp-south}
+\includegraphics[width=\textwidth,alt={Monthly CVP deliveries south of the Delta for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.88, NSE 0.84, PBIAS -2.7 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_CVP_TOTAL_S.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly total SWP deliveries, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-swp}
+\includegraphics[width=\textwidth,alt={Monthly total SWP deliveries for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.92, NSE 0.91, PBIAS 2.3 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/DEL_SWP_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly Oroville storage, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-oroville}
+\includegraphics[width=\textwidth,alt={Monthly Oroville storage for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.88, NSE 0.67, PBIAS 8.6 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/S_OROVL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly total storage in San Luis Reservoir, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-san-luis}
+\includegraphics[width=\textwidth,alt={Monthly total storage in San Luis Reservoir for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.70, NSE 0.66, PBIAS -6.5 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/S_SLUIS_TOTAL.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly CVP storage in San Luis Reservoir, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-san-luis-cvp}
+\includegraphics[width=\textwidth,alt={Monthly CVP storage in San Luis Reservoir for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.90, NSE 0.88, PBIAS 7.3 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/S_SLUIS_CVP.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Monthly SWP storage in San Luis Reservoir, Historical\_Unsplit and baseline runs, WY1987-1992}\label{fig:05-hu-drought-san-luis-swp}
+\includegraphics[width=\textwidth,alt={Monthly SWP storage in San Luis Reservoir for the Historical_Unsplit and baseline runs, WY1987-1992. Monthly scores relative to the baseline: R-squared 0.38, NSE 0.21, PBIAS -16.8 percent. At right, non-exceedance curves show the distribution of monthly values for each run.}]{figures/results-historical-validation/historical-unsplit/drought/S_SLUIS_SWP.png}
+\end{figure}
+
+\clearpage

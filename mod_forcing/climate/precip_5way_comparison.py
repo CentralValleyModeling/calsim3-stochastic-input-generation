@@ -1,26 +1,43 @@
-"""Five-way precipitation comparison at the UHH basins.
+"""
+Five-Way Precipitation Comparison at the UHH Basins
+===================================================
+Water-year precipitation (inches) of five sources at each UHH location, with Trinity (TR_UHH)
+highlighted (issue #78).
 
-Compares annual (water-year) precipitation from five sources, area-weighted to
-each UHH location, with Trinity (TR_UHH) highlighted for GitHub issue #78:
+Sources
+-------
+- PRISM_AN       : PRISM all-networks monthly, <base>/PRISM/an/data_<lat>_<lon>[.txt]
+- PRISM_LT       : PRISM long-term monthly, <base>/PRISM/lt/data_<lat>_<lon>[.txt]
+- Hist_CalSim    : CalSim historical PPT_*_UHH, <base>/CalSim3/__calsim_sv_default__.dss
+- LIVNEH_UNSPLIT : WGEN Historical_Unsplit, x10 days corrected (utils.wgen.read_met)
+- LIVNEH_SPLIT   : Historical_Climate_LTO/1_Historical (utils.wgen.read_met)
 
-  1. PRISM_AN        PRISM all-networks, 4km      (independent reference)
-  2. PRISM_LT        PRISM long-term/stable, 800m (independent reference)
-  3. Hist_CalSim     CalSim historical SV precip  (__calsim_sv_default__.dss)
-  4. LIVNEH_UNSPLIT  Livneh "unsplit" forcing     (WGEN/Historical_Unsplit, col 3)
-  5. LIVNEH_SPLIT    Livneh "split" forcing       (Historical_Climate_LTO/1_Historical, col 0)
+The gridded sources keep complete water years and are weighted by each cell's area inside the
+basin, renormalized over the cells the source holds.
 
-The four gridded per-cell sources (all named data_<lat>_<lon>) are area-weighted
-to each UHH location using the GridInfo weights (mod_forcing/vic/reference/
-GridInfo); Hist_CalSim is read per location from the default CalSim SV DSS. All
-series are annual WY totals in inches.
+Inputs
+------
+- reference/uhh_locations.csv, reference/GridInfo/<grid_info_file>
+- the five sources above
 
-Repo data is resolved through utils.paths (so it follows config.json). The DSS
-reader and GridInfo/location helpers are reused from _2_uhh_basin_averages.
+Outputs
+-------
+<generated>/mod_forcing/climate/output/precip_5way_comparison/:
+- precip_5way_annual_stats.csv: location, source, period (full WY1922-2018, pre1950,
+  post1950), mean/min/max (in/yr), n_WY
+- precip_5way_panel_<location>.png: annual series, and period means as percent difference
+  from Hist_CalSim
+- precip_5way_fullmean_bar.png: WY1922-2018 mean per source and location, as percent
+  difference from Hist_CalSim
 
-Outputs (GENERATED/mod_forcing/climate/output/precip_5way_comparison/):
-  precip_5way_annual_stats.csv     tidy: location, source, period, mean/min/max (in/yr), n_WY
-  precip_5way_panel_<LOC>.png      per basin: time-series overlay + full/pre-1950/post-1950 bars
-  precip_5way_fullmean_bar.png     full-period mean per source, grouped by location
+Dependencies
+------------
+utils.paths, utils.wgen, utils.wgen_calendar, _2_uhh_basin_averages (GridInfo, location and DSS
+readers); pydsstools, matplotlib
+
+Usage
+-----
+    python mod_forcing/climate/precip_5way_comparison.py
 """
 import os
 import re
@@ -34,32 +51,31 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# Resolve repo data through utils.paths (the sanctioned resolver).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils.paths import get_base_dir, get_module_generated_dir
+from utils.wgen import dates, met_dir, read_met
+from utils.wgen_calendar import water_year
 
-# Reuse the DSS historical reader and GridInfo/location helpers from the sibling
-# UHH module (module name starts with a digit-friendly underscore, so import by name).
+# the DSS, GridInfo and location readers of the UHH script
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 uhh = importlib.import_module("_2_uhh_basin_averages")
 
 BASE = get_base_dir()
-# Plain strings for os.listdir (the long-path prefix get_base_dir adds is harmless
-# here and these dirs are well under MAX_PATH).
+# strings for os.listdir
 PRISM_AN_DIR = os.path.normpath(str(BASE / "PRISM" / "an"))
 PRISM_LT_DIR = os.path.normpath(str(BASE / "PRISM" / "lt"))
-SPLIT_DIR    = os.path.normpath(str(BASE / "Historical_Climate_LTO" / "1_Historical"))  # col 0 = prcp
-UNSPLIT_DIR  = os.path.normpath(str(BASE / "WGEN" / "Historical_Unsplit"))          # col 3 = prcp
+SPLIT_DIR    = os.path.normpath(str(met_dir("LTO")))
+UNSPLIT_DIR  = os.path.normpath(str(met_dir("historical")))
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GRIDINFO_DIR = REPO_ROOT / "mod_forcing" / "vic" / "reference" / "GridInfo"
+GRIDINFO_DIR = REPO_ROOT / "mod_forcing" / "climate" / "reference" / "GridInfo"
 LOCS_CSV = Path(__file__).resolve().parent / "reference" / "uhh_locations.csv"
 
 MM_PER_IN = 25.4
 TRINITY = "TR_UHH"
 
-# Common-overlap water-year windows for the period-mean table:
-#   Hist_CalSim 1922-2021, Split/Unsplit 1916-2018, PRISM 1916-2025 -> common 1922-2018.
+# Water years every source covers (Hist_CalSim 1922-2021, Split and Unsplit 1916-2018, PRISM
+# 1916-2025): 1922-2018.
 PERIODS = [("full", 1922, 2018), ("pre1950", 1922, 1949), ("post1950", 1950, 2018)]
 
 SOURCES = ["PRISM_AN", "PRISM_LT", "Hist_CalSim", "LIVNEH_SPLIT", "LIVNEH_UNSPLIT"]
@@ -75,7 +91,7 @@ DIR_OF = {"PRISM_AN": PRISM_AN_DIR, "PRISM_LT": PRISM_LT_DIR,
 
 
 def index_dir(d):
-    """Map (round(lat,5), round(lon,5)) -> file path for a data_<lat>_<lon>[.txt] dir."""
+    """(lat, lon) rounded to 5 decimals -> path, for the data_<lat>_<lon>[.txt] files of ``d``."""
     idx = {}
     if not os.path.isdir(d):
         return idx
@@ -87,22 +103,22 @@ def index_dir(d):
 
 
 def _prism_cell_wy(path):
-    """PRISM monthly txt (header Year Month ppt tmin tmax) -> Series WY -> inches/yr.
-    Keeps only complete (12-month) water years."""
+    """WY totals (inches) of a PRISM monthly file (Year Month ppt tmin tmax), complete water
+    years only."""
     df = pd.read_csv(path, sep="\t")
     df = df.dropna(subset=["ppt"])
-    df["WY"] = df["Year"] + (df["Month"] >= 10).astype(int)
+    df["WY"] = water_year(df["Year"], df["Month"])
     g = df.groupby("WY")["ppt"]
     tot, cnt = g.sum(), g.count()
     return (tot[cnt == 12]) / MM_PER_IN
 
 
-def _daily_cell_wy(path, usecol):
-    """Daily per-cell file (no dates; row i = 1915-01-01 + i days) -> Series WY -> inches/yr.
-    usecol selects the precip column (Split col 0, Unsplit col 3). Keeps complete WYs (>=365 days)."""
-    v = np.loadtxt(path, usecols=usecol)
-    dates = pd.date_range("1915-01-01", periods=len(v), freq="D")
-    df = pd.DataFrame({"p": v, "WY": dates.year + (dates.month >= 10).astype(int)})
+def _daily_cell_wy(path, product):
+    """WY totals (inches) of a daily file of ``product`` ("LTO" for Split, "historical" for
+    Unsplit), water years of 365 days or more only."""
+    w = read_met(product, path, usecols=["precip"])
+    d = dates(w)
+    df = pd.DataFrame({"p": w["precip"].to_numpy(), "WY": water_year(d.year, d.month)})
     g = df.groupby("WY")["p"]
     tot, cnt = g.sum(), g.count()
     return (tot[cnt >= 365]) / MM_PER_IN
@@ -117,15 +133,16 @@ def _cell_wy(source, path):
         if source in ("PRISM_AN", "PRISM_LT"):
             _CACHE[key] = _prism_cell_wy(path)
         elif source == "LIVNEH_SPLIT":
-            _CACHE[key] = _daily_cell_wy(path, 0)
+            _CACHE[key] = _daily_cell_wy(path, "LTO")
         elif source == "LIVNEH_UNSPLIT":
-            _CACHE[key] = _daily_cell_wy(path, 3)
+            _CACHE[key] = _daily_cell_wy(path, "historical")
     return _CACHE[key]
 
 
 def location_series(gi_df, source, idx):
-    """Area-weight a gridded source over a basin's GridInfo cells -> Series WY -> inches/yr.
-    Renormalizes weights over the cells actually present in the source; inner-joins on WY."""
+    """WY totals (inches) of a gridded source over a basin's GridInfo cells, weighted by
+    basin_area renormalized over the cells the source holds, on the water years they share;
+    with the counts of cells matched and missing."""
     cols, weights = [], []
     for _, r in gi_df.iterrows():
         key = (round(float(r["lat"]), 5), round(float(r["lon"]), 5))
@@ -136,7 +153,7 @@ def location_series(gi_df, source, idx):
         if s is None or s.empty:
             continue
         cols.append(s.rename(len(cols)))
-        weights.append(float(r["weight1"]))
+        weights.append(float(r["basin_area"]))
     if not cols:
         return None, 0, len(gi_df)
     df = pd.concat(cols, axis=1, join="inner")
@@ -156,8 +173,7 @@ def period_stats(s, lo, hi):
             "max": float(v.max()), "n": int(len(v))}
 
 
-# Sources other than the CalSim historical reference (which is the 0 baseline in
-# the period-mean bar charts).
+# every source but Hist_CalSim, the zero of the bar charts
 OTHER_SOURCES = [s for s in SOURCES if s != "Hist_CalSim"]
 
 
@@ -170,8 +186,8 @@ def _pct_vs_hist(mean_src, mean_hist):
 
 
 def plot_panel(loc, series_by_source, stats_by_period, out_png, highlight=False):
-    """Two-panel figure for one basin: annual WY time-series overlay (left) +
-    period-mean bars full/pre-1950/post-1950 (right), all 5 sources."""
+    """One basin: the annual WY series of the five sources (left) and their period means as
+    percent difference from Hist_CalSim (right)."""
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 5.2),
                                    gridspec_kw={"width_ratios": [2.0, 1.0]})
     # left: time series
@@ -190,7 +206,7 @@ def plot_panel(loc, series_by_source, stats_by_period, out_png, highlight=False)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
     ax1.legend(fontsize=9, ncol=3, loc="upper center", framealpha=0.9)
-    # right: period-mean bars as % change vs CalSim historical (the 0 reference)
+    # right: period means
     period_names = [p[0] for p in PERIODS]
     x = np.arange(len(period_names))
     nsrc = len(OTHER_SOURCES)
@@ -217,7 +233,7 @@ def plot_panel(loc, series_by_source, stats_by_period, out_png, highlight=False)
 
 
 def plot_fullmean_bar(locations, full_means, out_png):
-    """Grouped bar: full-period mean precip as % change vs CalSim historical (0), per location."""
+    """Per location, each source's WY1922-2018 mean as percent difference from Hist_CalSim."""
     fig, ax = plt.subplots(figsize=(13, 5.5))
     x = np.arange(len(locations))
     nsrc = len(OTHER_SOURCES)
@@ -288,7 +304,6 @@ def main():
         series_by_loc[loc] = sbs
         locations.append(loc)
 
-        # per-location period stats (feeds both the table and the figure)
         stats_by_period = {pname: {src: period_stats(sbs.get(src), lo, hi)
                                    for src in SOURCES}
                            for pname, lo, hi in PERIODS}
@@ -305,21 +320,18 @@ def main():
                     "n_WY": st["n"],
                 })
 
-        # per-location two-panel figure (time series + period means)
         plot_panel(loc, sbs, stats_by_period, out_dir / f"precip_5way_panel_{loc}.png",
                    highlight=(loc == TRINITY))
 
-    # stats CSV
     stats_df = pd.DataFrame(stats_rows)
     stats_csv = out_dir / "precip_5way_annual_stats.csv"
     stats_df.to_csv(stats_csv, index=False)
     print(f"\n-> {stats_csv}")
 
-    # full-mean grouped bar across all locations
     plot_fullmean_bar(locations, full_means, out_dir / "precip_5way_fullmean_bar.png")
     print(f"-> {out_dir / 'precip_5way_fullmean_bar.png'}")
 
-    # console highlight for Trinity (the issue #78 focus)
+    # Trinity, the subject of issue #78
     if TRINITY in panel_stats:
         tr = panel_stats[TRINITY]
         print("\n=== Trinity (TR_UHH) mean annual WY precip (inches) ===")

@@ -1,0 +1,52 @@
+\section{Basin and point climate}\label{sec:mod-forcing-climate}
+
+CalSim 3 reads monthly precipitation at 26 reservoir locations and, for 10 upper watershed basins, the basin averages of precipitation, temperature and vapor pressure deficit (VPD) from which it projects the water supply of the year. The climate module builds these 56 SVs from the WGEN grid of each set: the nearest grid cell for a reservoir location, an area-weighted mean of the grid cells for a basin, and a quantile map from basin temperature for VPD. The module also builds the reference ET and crop ET of CalSimHydro (Section~\ref{sec:reference-et}). On the historical non-detrended climate (WGEN Historical\_Unsplit), mean annual basin precipitation over WY1922-2018 is within 3.2\% of the baseline at seven of the ten basins and mean temperature within 0.7 F at eight. The exceptions lie in the upper Sacramento basins. Precipitation is below the baseline at Shasta and Whiskeytown and far above it at Trinity, whose baseline series is low, and temperature is below the baseline at Trinity and Whiskeytown, whose baseline series are warmer than the average of the basins' grid cells.
+
+\subsection{Point precipitation and basin averages}
+
+Each of the 26 point precipitation SVs comes from the WGEN grid cell nearest the reservoir coordinates. WGEN precipitation is used as it is, with no bias correction, so a point series carries any difference between the WGEN grid and the record behind the baseline.
+
+The 10 basins are the headwater watersheds of the major CVP and SWP reservoirs: Shasta, Trinity, Whiskeytown, Oroville, Yuba and Folsom on the Sacramento side, and New Melones, Don Pedro, McClure and Millerton on the San Joaquin side. CalSim 3 passes the Upper Headwater Hydrology (UHH) basin averages of precipitation, temperature and vapor pressure deficit to its hydroforecast DLL to develop water-year outlooks (DWR 2023a). Each grid cell contributes in proportion to its area inside the basin boundary used for averaging.
+
+The Shasta climate grid (SH\_UHH) covers 7,672 sq mi. Of that area, 1,084 sq mi lie outside the modeled Shasta drainage, mostly in the normally closed Goose Lake basin. This boundary affects the climate averages used for forecasting. The rim-inflow model uses a separate boundary, so the extra area does not enter the delivered Shasta rim inflows (Section~\ref{sec:open-items}).
+
+\subsection{Vapor pressure deficit reconstruction}
+
+WGEN produces neither the relative humidity nor the dew point temperature that a calculation of VPD requires. At basin scale, temperature and VPD correlate at R \textgreater{} 0.97 in all 10 basins, because the saturation vapor pressure rises with temperature and raises the VPD at a given absolute humidity. The module therefore quantile-maps VPD from basin-averaged temperature (Section~\ref{sec:quantile-mapping}). Each basin's map is fitted once, on Historical\_Unsplit temperature against the baseline VPD over WY1922-2018, and applied to every set.
+
+\subsection{Comparison with the baseline}
+
+The basin averages of Historical\_Unsplit are compared with the baseline SVs over WY1922-2018, as means of the water-year values.
+
+Mean annual precipitation is within 3.2\% of the baseline at seven of the ten basins, from 2.5\% below at Yuba to 3.2\% above at McClure (Figure~\ref{fig:b-annual-precip}). The Historical\_Unsplit precipitation is 8.8\% below the baseline at Shasta and 9.7\% below at Whiskeytown, and 83\% above at Trinity, where the baseline series is low (Section~\ref{sec:trinity-precip}).
+
+Mean temperature is within 0.7 F of the baseline at eight basins. The Historical\_Unsplit temperature is 3.6 F below the baseline at Trinity and 5.9 F below at Whiskeytown, where it averages 54.9 F against the baseline's 60.7 F (Figure~\ref{fig:b-annual-temperature}). At both basins the baseline's temperature series is warmer than the average of the basin's grid cells. The baseline's Whiskeytown series is warmer than every one of the basin's 27 grid cells in the historical non-detrended climate (WGEN Historical\_Unsplit); the warmest of them, the cell nearest Whiskeytown Dam, averages 60.3 F over WY1922-2018. The baseline's Trinity series, at 52.5 F, lies close to the 52.8 F of the valley cell nearest Weaverville, while the area-weighted mean of the basin's 71 cells is 48.9 F. Table~\ref{tab:05-5} gives the means of all climate SVs by period.
+
+The VPD comparison is in-sample. The VPD maps are fitted on the same water years, so the mapped series holds the baseline values of each calendar month in the order of the temperatures, and its annual and monthly means match the baseline by construction. Product A's VPD differs from that of Historical\_Unsplit through its temperature alone. Figures~\ref{fig:b-annual-vpd} to~\ref{fig:b-monthly-vpd} in Appendix~\ref{app:input-figures} give the annual VPD and the monthly means of all three variables.
+
+\begin{figure}[htbp]
+\caption{Annual averages of the 10 UHH basins, CalSim 3 baseline against Historical\_Unsplit, WY1922-2018: precipitation (inches)}\label{fig:b-annual-precip}
+\includegraphics[width=\textwidth,alt={Paired bars of annual average precipitation in inches for the 10 UHH basins, the CalSim 3 baseline in light blue and Historical_Unsplit in red. The pairs are close at most basins, and at Trinity the Historical_Unsplit bar stands far above the baseline bar.}]{figures/input-generation/climate-uhh_annual-precip.png}
+\dwrnote{Trinity (TR) stands out because the baseline's Trinity series is low.}
+\end{figure}
+
+\begin{figure}[htbp]
+\caption{Annual averages of the 10 UHH basins, CalSim 3 baseline against Historical\_Unsplit, WY1922-2018: temperature (deg F)}\label{fig:b-annual-temperature}
+\includegraphics[width=\textwidth,alt={Paired bars of annual average temperature in degrees Fahrenheit for the 10 UHH basins, the CalSim 3 baseline in light blue and Historical_Unsplit in red.}]{figures/input-generation/climate-uhh_annual-temperature.png}
+\dwrnote{The baseline is warmer than Historical\_Unsplit by 5.9 F at Whiskeytown (WH) and 3.6 F at Trinity (TR).}
+\end{figure}
+
+\subsection{Trinity precipitation in the baseline}\label{sec:trinity-precip}
+
+Trinity has the largest precipitation difference of the ten basins, and independent data place that difference in the baseline's series. Over WY1922-2018 the baseline's Trinity precipitation SV averages 35.2 in/yr. PRISM (PRISM Climate Group 2025), averaged over the basin's grid cells with the same area weights, gives 58.2 in/yr in its all-networks series and 59.3 in/yr in its long-term series, so the baseline SV is about 40\% below PRISM. The gridded Livneh data lie near PRISM or above it: 57.7 in/yr in the split version and 64.4 in/yr in the unsplit version (Pierce et al. 2021), which is the historical non-detrended climate (WGEN Historical\_Unsplit). The baseline SV is about as far below PRISM over WY1922-1949 as over WY1950-2018, and the cause of the low series is open.
+
+At the other basins the baseline SV and PRISM agree more closely over the same water years. The baseline is 7.2\% and 6.6\% above the two PRISM series at Shasta and 3.9\% and 3.3\% above at Whiskeytown, and at the other seven basins it lies between 1.4\% below and 1.8\% above them.
+
+\begin{codenotes}
+\codeitem{Climate module}{\texttt{mod\_forcing/climate/}}
+\codeitem{Point precipitation}{\texttt{\_1\_pp\_point\_locations.py}}
+\codeitem{Basin averages, VPD maps and the comparison with the baseline}{\texttt{\_2\_uhh\_basin\_averages.py}, option \texttt{-\/-validate-outputs}}
+\codeitem{Basins and their grid cells}{\texttt{reference/uhh\_locations.csv}, \texttt{reference/GridInfo/}}
+\codeitem{Baseline climate SVs}{\texttt{reference/calsim\_climate\_sv.xlsx}}
+\codeitem{Comparison with PRISM and the Livneh data}{\texttt{precip\_5way\_comparison.py}; repository issue 78}
+\end{codenotes}
