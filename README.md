@@ -1,6 +1,6 @@
 # CalSim 3 stochastic hydroclimate inputs
 
-This project generates monthly inputs for CalSim 3, California's water system planning model. It compares simulated flows, reservoir storage and water deliveries under three climate sets.
+This project generates monthly inputs for CalSim 3, California's water system planning model, using three climate datasets from the [California Statewide Weather Generator](https://data.cnra.ca.gov/dataset/ca-weather-generator-gridded-climate-pr-tmin-tmax-2023):
 
 | Climate set | Weather record | Water years |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ This project generates monthly inputs for CalSim 3, California's water system pl
 
 ## Project status
 
-Version 1.1 is under technical review. The studies use the 2023 Delivery Capability Report baseline, SAC-SMA for rim inflows and the 2025 report's evapotranspiration method. The [Verona closure term issue](https://github.com/CentralValleyModeling/calsim3-stochastic-input-generation/issues/135) must be resolved before release.
+Version 1.1 is under review. The studies use the 2023 Delivery Capability Report baseline and a dPL-calibrated SAC-SMA model for rim inflows. CalSimHydro uses reference evapotranspiration adjusted to Spatial CIMIS and crop evapotranspiration calculated with PyCUP.
 
 See the [v1.0 pre-release](https://github.com/CentralValleyModeling/calsim3-stochastic-input-generation/releases/tag/v1.0), [changelog](CHANGELOG.md) and [open issues](https://github.com/CentralValleyModeling/calsim3-stochastic-input-generation/issues).
 
@@ -20,4 +20,4 @@ See the [v1.0 pre-release](https://github.com/CentralValleyModeling/calsim3-stoc
 2. [Generate and validate Historical_Unsplit and Product A](Product_A_Validation_Manifest.md). Historical_Unsplit provides the starting state for Product B.
 3. [Generate Product B and run the ten CalSim 3 studies](Product_B_Production_Manifest.md).
 
-For the methods and results, see the [draft report source](report/) and [PDF build instructions](SETUP.md#build-the-report).
+For the methods and results, see the [draft report source](report/).
